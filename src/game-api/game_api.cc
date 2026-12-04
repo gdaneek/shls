@@ -91,12 +91,9 @@ constexpr char kFinishGame[] = R"sql(
 struct GameState {
   std::string id;
   std::string status;
-  std::string board;
-  std::string current_turn;
+  Position position;
   std::string winner;  // empty when there is no winner
   int version = 0;
-  int capture_from = -1;
-  std::vector<int> captured;
 };
 
 Json::Value ParseJson(const std::string& text) {
@@ -108,10 +105,6 @@ Json::Value ParseJson(const std::string& text) {
     throw std::runtime_error("invalid stored JSON");
   }
   return value;
-}
-
-Position ToPosition(const GameState& game) {
-  return {game.board, ParseSide(game.current_turn).value(), game.capture_from, game.captured};
 }
 
 Json::Value CellJson(int index) {
@@ -126,36 +119,39 @@ GameState ReadGameState(const drogon::orm::Row& row) {
   GameState game;
   game.id = row["id"].as<std::string>();
   game.status = row["status"].as<std::string>();
-  game.board = row["board"].as<std::string>();
-  game.current_turn = row["current_turn"].as<std::string>();
+  game.position.board = row["board"].as<std::string>();
+  game.position.turn = ParseSide(row["current_turn"].as<std::string>()).value();
   if (!row["winner"].isNull()) game.winner = row["winner"].as<std::string>();
   game.version = row["version"].as<int>();
-  if (!row["capture_from"].isNull()) game.capture_from = row["capture_from"].as<int>();
+  if (!row["capture_from"].isNull()) {
+    game.position.capture_from = row["capture_from"].as<int>();
+  }
   for (const auto& index : ParseJson(row["captured_cells"].as<std::string>())) {
-    game.captured.push_back(index.asInt());
+    game.position.captured.push_back(index.asInt());
   }
   return game;
 }
 
 Json::Value ToJson(const GameState& game) {
+  const auto& position = game.position;
   Json::Value json;
   json["game_id"] = game.id;
   json["status"] = game.status;
-  json["current_turn"] = game.current_turn;
+  json["current_turn"] = std::string(SideName(position.turn));
   json["winner"] = game.winner.empty() ? Json::Value() : Json::Value(game.winner);
   json["version"] = game.version;
   Json::Value board(Json::arrayValue);
   for (int row = 0; row < kBoardSize; ++row) {
-    board.append(game.board.substr(row * kBoardSize, kBoardSize));
+    board.append(position.board.substr(row * kBoardSize, kBoardSize));
   }
   json["board"] = board;
   json["rules_version"] = 2;
-  json["capture_from"] = CellJson(game.capture_from);
+  json["capture_from"] = CellJson(position.capture_from);
   json["captured_cells"] = Json::Value(Json::arrayValue);
-  for (int index : game.captured) json["captured_cells"].append(CellJson(index));
+  for (int index : position.captured) json["captured_cells"].append(CellJson(index));
   json["legal_moves"] = Json::Value(Json::arrayValue);
   if (game.status == "active") {
-    for (const auto& move : LegalMoves(ToPosition(game))) {
+    for (const auto& move : LegalMoves(position)) {
       Json::Value value;
       value["from"] = CellJson(CellIndex(move.from));
       value["to"] = CellJson(CellIndex(move.to));
@@ -603,7 +599,6 @@ Task<GameApi::Response> GameApi::MakeMove(Request request,
   const std::string request_id = RequestId(request);
 
   GameState game;
-  std::string mover;
   int move_no = 0;
   try {
     auto result = co_await db_->execSqlCoro(kSelectGame, *game_id);
@@ -617,19 +612,17 @@ Task<GameApi::Response> GameApi::MakeMove(Request request,
     if (game.status != "active") {
       co_return ErrorResponse(drogon::k409Conflict, "the game is not active");
     }
-    if (game.current_turn != SideName(*side)) {
+    if (game.position.turn != *side) {
       co_return ErrorResponse(drogon::k409Conflict, "it is not your turn");
     }
-    if (const auto error = ValidateMove(ToPosition(game), *from, *to)) {
+    if (const auto error = ValidateMove(game.position, *from, *to)) {
       co_return ErrorResponse(drogon::k422UnprocessableEntity, *error);
     }
 
-    mover = SideName(*side);
-    const auto outcome = ApplyMove(ToPosition(game), *from, *to);
+    auto outcome = ApplyMove(std::move(game.position), *from, *to);
     const auto& position = outcome.position;
-    const std::string next_turn(SideName(position.turn));
-    const std::string status = outcome.winner ? "finished" : "active";
-    const std::string winner = outcome.winner ? std::string(SideName(*outcome.winner)) : "";
+    game.status = outcome.winner ? "finished" : "active";
+    game.winner = outcome.winner ? std::string(SideName(*outcome.winner)) : "";
     Json::Value captured(Json::arrayValue);
     for (int index : position.captured) captured.append(index);
     Json::Value data;
@@ -637,22 +630,17 @@ Task<GameApi::Response> GameApi::MakeMove(Request request,
     data["promoted"] = outcome.promoted;
     data["capture_from"] = CellJson(position.capture_from);
     auto moved = co_await db_->execSqlCoro(
-        kMakeMove, *game_id, position.board, next_turn, game.version,
-        mover, CellIndex(*from), CellIndex(*to), request_id,
-        position.capture_from, Serialize(captured), status, winner,
-        Serialize(data), outcome.captured_cell, outcome.promoted);
+        kMakeMove, *game_id, position.board, std::string(SideName(position.turn)),
+        game.version, std::string(SideName(*side)), CellIndex(*from), CellIndex(*to),
+        request_id, position.capture_from, Serialize(captured), game.status,
+        game.winner, Serialize(data), outcome.captured_cell, outcome.promoted);
     if (moved.empty()) {
       co_return ErrorResponse(drogon::k409Conflict,
                               "the game was changed by another request, "
                               "read it again and retry");
     }
     move_no = moved[0]["move_no"].as<int>();
-    game.board = position.board;
-    game.current_turn = next_turn;
-    game.capture_from = position.capture_from;
-    game.captured = position.captured;
-    game.status = status;
-    game.winner = winner;
+    game.position = std::move(outcome.position);
     game.version += 1;
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
@@ -693,22 +681,17 @@ Task<GameApi::Response> GameApi::FinishGame(Request request,
     }
     // Finishing an active game means resigning: the opponent wins.
     // A game that nobody has joined yet is simply closed.
-    const std::string winner =
+    game.winner =
         game.status == "active" ? std::string(SideName(Opponent(*side))) : "";
-    auto position = ToPosition(game);
-    ClearCapturedPieces(position);
-    auto finished = co_await db_->execSqlCoro(kFinishGame, *game_id, winner,
-                                              game.version, request_id, position.board);
+    ClearCapturedPieces(game.position);
+    auto finished = co_await db_->execSqlCoro(kFinishGame, *game_id, game.winner,
+                                              game.version, request_id, game.position.board);
     if (finished.empty()) {
       co_return ErrorResponse(drogon::k409Conflict,
                               "the game was changed by another request, "
                               "read it again and retry");
     }
     game.status = "finished";
-    game.winner = winner;
-    game.board = position.board;
-    game.capture_from = -1;
-    game.captured.clear();
     game.version = finished[0]["version"].as<int>();
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
