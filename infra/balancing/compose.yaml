@@ -1,11 +1,11 @@
-name: mini-checkers-t6
+name: mini-checkers-balancing
 
 services:
   node:
     image: rancher/k3s:v1.35.2-k3s1
     # Kubelet and containerd run inside this single local development node.
     privileged: true
-    command: ["server", "--node-name=t6-node", "--disable=traefik,servicelb,metrics-server,local-storage"]
+    command: ["server", "--node-name=k3s-node", "--disable=traefik,servicelb,metrics-server,local-storage"]
     tmpfs:
       - /run
       - /var/run
