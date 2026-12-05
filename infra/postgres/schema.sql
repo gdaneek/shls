@@ -3,6 +3,12 @@
 -- one result without needing a SQL statement parser or a migration framework.
 DO $schema$
 BEGIN
+    CREATE TABLE IF NOT EXISTS app_users (
+        username text PRIMARY KEY CHECK (username ~ '^[a-z][a-z0-9_-]{0,31}$'),
+        role text NOT NULL CHECK (role IN ('viewer', 'player', 'admin')),
+        token_hash text NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$')
+    );
+
     CREATE TABLE IF NOT EXISTS games (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         status text NOT NULL CHECK (status IN ('waiting', 'active', 'finished')),
