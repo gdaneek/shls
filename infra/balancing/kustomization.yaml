@@ -10,3 +10,4 @@ configMapGenerator:
   - name: haproxy-config
     files:
       - haproxy.cfg
+      - clients.acl
