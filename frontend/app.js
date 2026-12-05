@@ -6,6 +6,8 @@ const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const sideName = { white: "Белые", black: "Чёрные" };
 const statusName = { waiting: "Ожидание игрока", active: "Идёт игра", finished: "Завершена" };
 const errors = {
+  "a valid bearer access token is required": "Проверьте ключ учётной записи.",
+  "insufficient access role": "У этой учётной записи нет прав на действие.",
   "game not found": "Игра не найдена. Проверьте ID.",
   "the game is not waiting for a second player": "В этой игре уже нельзя занять место. Можно открыть её для просмотра.",
   "invalid player token": "Ключ игрока недействителен. В этой вкладке нельзя управлять этим игроком.",
@@ -112,6 +114,11 @@ function message(text, tone = "") {
 async function request(path, method = "GET", body) {
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (method === "POST") {
+    const key = $("account-token").value.trim();
+    if (!/^[a-f0-9]{64}$/.test(key)) throw new Error("Введите ключ учётной записи, выданный администратором.");
+    headers.Authorization = `Bearer ${key}`;
+  }
   if (player && method === "POST" && /\/(moves|finish)$/.test(path)) {
     headers["X-Player-Token"] = player.player_token;
   }
@@ -352,6 +359,10 @@ $("copy-id").addEventListener("click", async () => {
   catch { $("game-id").select(); message("Скопируйте выделенный ID вручную (Ctrl+C)."); }
 });
 
+$("account-token").value = storageRead("mini-checkers:account") || "";
+$("account-token").addEventListener("change", () => {
+  storageWrite("mini-checkers:account", $("account-token").value.trim());
+});
 render();
 const savedId = storageRead("mini-checkers:game");
 if (savedId && uuid.test(savedId)) {

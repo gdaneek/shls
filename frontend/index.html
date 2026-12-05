@@ -24,6 +24,9 @@
       <aside class="sidebar" aria-label="Управление игрой">
         <section class="card">
           <h2>Начать партию</h2>
+          <label for="account-token">Ключ учётной записи</label>
+          <input id="account-token" type="password" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="account-help">
+          <p id="account-help" class="privacy-note">Для игры введите ключ, выданный администратором. Смотреть партию можно без ключа.</p>
           <button id="create" class="primary wide" type="button">Создать игру</button>
           <div class="divider"><span>или введите ID игры</span></div>
           <form id="connect-form">
