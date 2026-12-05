@@ -3,10 +3,12 @@
 """
 
 from contextlib import contextmanager
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
 import signal
+import ssl
 import subprocess
 import time
 import unittest
@@ -61,14 +63,37 @@ def redis(*args):
     return compose("exec", "-T", "redis", "redis-cli", *map(str, args))
 
 
-def request(method, path, token=None, body=None):
-    args = ["exec", "-T", "game-api", "curl", "-sS", "--max-time", "8",
-            "-X", method, "-D", "-", f"http://127.0.0.1:8000{path}"]
+@lru_cache(maxsize=1)
+def client_tls():
+    return ssl.create_default_context(cafile=os.environ.get("CHECKERS_CA_FILE", ROOT / ".local/tls/ca.crt"))
+
+
+def player_access_key():
+    key = os.environ.get("CHECKERS_ACCESS_TOKEN", "")
+    if len(key) != 64 or any(ch not in "0123456789abcdef" for ch in key):
+        raise RuntimeError("Set CHECKERS_ACCESS_TOKEN to the access key of a test player")
+    return key
+
+
+def request(method, path, token=None, body=None, *, access=None, via_frontend=False):
+    if via_frontend:
+        args = ["exec", "-T", "frontend", "curl", "--cacert", "/etc/mini-checkers/ca.crt",
+                f"https://127.0.0.1:8080/api{path}"]
+    else:
+        args = ["exec", "-T", "game-api", "curl", f"http://127.0.0.1:8000{path}"]
+    args += ["-sS", "--max-time", "8", "-X", method, "-D", "-"]
+    headers = []
+    if access is None and method != "GET":
+        access = player_access_key()
+    if access:
+        headers.append(f"Authorization: Bearer {access}")
     if token:
-        args += ["-H", f"X-Player-Token: {token}"]
+        headers.append(f"X-Player-Token: {token}")
+    if headers:
+        args += ["-H", "@-"]
     if body is not None:
         args += ["-H", "Content-Type: application/json", "--data", json.dumps(body)]
-    raw = compose(*args).replace("\r\n", "\n")
+    raw = compose(*args, input_text="\n".join(headers) + "\n").replace("\r\n", "\n")
     head, payload = raw.split("\n\n", 1)
     lines = head.splitlines()
     status = int(lines[0].split()[1])

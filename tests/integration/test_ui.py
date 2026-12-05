@@ -1,88 +1,90 @@
 #!/usr/bin/env python3
 """Проверяет HTTP и игру в настоящем Firefox: вкладки игроков, автообновление, взятия и дамки.
-Для браузерных сценариев нужны Firefox и geckodriver, а --http-only оставляет только HTTP-проверки.
-Флаг --docker-bridge обходит блокировку хостового порта через тестовый прокси, но не проверяет сам этот порт.
+Для браузерных сценариев нужны Firefox, geckodriver и certutil. --http-only оставляет проверки HTTPS.
+--docker-bridge передаёт TLS-соединение в Nginx через Docker. Проверка опубликованного порта запускается без этого флага.
 """
 
 import argparse
 import base64
-import http.client
-import http.server
+from functools import lru_cache
+import io
 import json
 import os
 from pathlib import Path
 import shutil
 import socket
+import socketserver
 import subprocess
 import tempfile
 import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
-from support import ROOT, seed_position, wait_for
+from support import ROOT, client_tls, player_access_key, seed_position, wait_for
+
 HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def fetch(url, method="GET", data=None):
+@lru_cache(maxsize=1)
+def frontend_http():
+    return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=client_tls()))
+
+
+def fetch(url, method="GET", data=None, *, authorize=False):
     payload = None if data is None else json.dumps(data).encode()
     request = urllib.request.Request(url, data=payload, method=method,
                                      headers={"Content-Type": "application/json"})
+    if authorize:
+        if request.type != "https":
+            raise ValueError("Player credentials require an HTTPS frontend URL")
+        request.add_unredirected_header("Authorization", "Bearer " + player_access_key())
+    opener = frontend_http() if request.type == "https" else HTTP
     try:
-        response = HTTP.open(request, timeout=20)
+        response = opener.open(request, timeout=20)
     except urllib.error.HTTPError as error:
         response = error
     with response:
         return response.status, response.headers, response.read()
 
 
-class Bridge(http.server.BaseHTTPRequestHandler):
-    """A test-only transport, never part of deployment or application code."""
+class Bridge(socketserver.BaseRequestHandler):
+    """Pass TLS bytes directly between the local client and the frontend container."""
 
-    def log_message(self, *_):
-        pass
-
-    def do_GET(self):
-        body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-        headers = "".join(f"{key}: {value}\r\n" for key, value in self.headers.items()
-                          if key.lower() not in {"host", "connection", "accept-encoding"})
-        raw = (f"{self.command} {self.path} HTTP/1.1\r\nHost: localhost:8080\r\n"
-               f"Connection: close\r\n{headers}\r\n").encode() + body
-        # Keep stdin open until the response arrives. Closing it immediately
-        # makes BusyBox nc close the socket while an asynchronous POST runs.
+    def handle(self):
         with subprocess.Popen(
             ["docker", "compose", "exec", "-T", "frontend", "nc", "-w", "15", "127.0.0.1", "8080"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            cwd=ROOT) as process:
-            process.stdin.write(raw)
-            process.stdin.flush()
+            stdin=self.request, stdout=self.request, stderr=subprocess.DEVNULL, cwd=ROOT,
+        ) as process:
+            try:
+                process.wait(timeout=180)
+            except subprocess.TimeoutExpired:
+                process.kill()
 
-            class RawSocket:
-                def makefile(self, *_):
-                    return process.stdout
 
-            response = http.client.HTTPResponse(RawSocket())
-            response.begin()
-            decoded = response.read()
-            process.stdin.close()
-            process.wait(timeout=20)
-        self.send_response(response.status)
-        for key, value in response.getheaders():
-            if key.lower() not in {"connection", "transfer-encoding", "content-length"}:
-                self.send_header(key, value)
-        self.send_header("Content-Length", str(len(decoded)))
-        self.end_headers()
-        self.wfile.write(decoded)
-
-    do_POST = do_GET
+def firefox_profile():
+    ca = Path(os.environ.get("CHECKERS_CA_FILE", ROOT / ".local/tls/ca.crt")).resolve()
+    with tempfile.TemporaryDirectory() as directory:
+        database = "sql:" + directory
+        subprocess.run(["certutil", "-N", "-d", database, "--empty-password"], check=True)
+        subprocess.run(["certutil", "-A", "-d", database, "-n", "Mini Checkers test CA",
+                        "-t", "C,,", "-i", ca], check=True)
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as profile:
+            for name in ("cert9.db", "key4.db"):
+                profile.write(Path(directory) / name, name)
+        return base64.b64encode(data.getvalue()).decode("ascii")
 
 
 class Browser:
     def __init__(self, address):
         self.address = address
         self.session = self.call("POST", "/session", {"capabilities": {"alwaysMatch": {
-            "browserName": "firefox", "moz:firefoxOptions": {
+            "browserName": "firefox", "acceptInsecureCerts": False, "moz:firefoxOptions": {
                 "args": ["-headless"], "prefs": {"network.proxy.type": 0},
+                "profile": firefox_profile(),
             },
         }}})["sessionId"]
 
@@ -139,11 +141,13 @@ def http_checks(url):
     assert json.loads(fetch(url + "/hello")[2]) == {"message": "hello-world"}
     assert fetch(url + "/missing")[0] == 404
     assert fetch(url + "/nginx.conf")[0] == 404
-    created = json.loads(fetch(url + "/api/games", "POST")[2])
-    game = created["game_id"]
+    assert fetch(url + "/api/games", "POST")[0] == 401
+    status, _, created = fetch(url + "/api/games", "POST", authorize=True)
+    assert status == 201
+    game = json.loads(created)["game_id"]
     assert fetch(url + f"/api/games/{game}/moves", "POST",
-                 {"from": [5, 0], "to": [4, 1]})[0] == 401
-    print("PASS HTTP: static assets, security headers, proxy, 404 and move authorization")
+                 {"from": [5, 0], "to": [4, 1]}, authorize=True)[0] == 401
+    print("PASS HTTPS: static assets, security headers, proxy, 404, account and game authorization")
 
 
 def trace_requests(browser):
@@ -183,10 +187,12 @@ def trace_requests(browser):
 
 def capture_checks(b, url, screenshot):
     white = b.new_tab(url)
+    b.fill("#account-token", player_access_key())
     b.click("#create")
     b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'")
     game = b.js("return document.querySelector('#game-id').value")
     black = b.new_tab(url)
+    b.fill("#account-token", player_access_key())
     b.fill("#connect-id", game)
     b.click("#join")
     b.wait("document.querySelector('#player-side').textContent === 'Чёрные'")
@@ -240,6 +246,7 @@ def capture_checks(b, url, screenshot):
 def browser_checks(browser, url, screenshot):
     b = browser
     white = b.new_tab(url)
+    b.fill("#account-token", player_access_key())
     b.fill("#connect-id", "not-a-game")
     b.click("#join")
     b.wait("document.querySelector('#message').classList.contains('error')")
@@ -260,6 +267,7 @@ def browser_checks(browser, url, screenshot):
     b.switch(black)
     b.wait("document.querySelectorAll('.cell').length === 64")
     assert b.js("return sessionStorage.length") == 0
+    b.fill("#account-token", player_access_key())
     b.fill("#connect-id", game)
     b.click("#join")
     b.wait("document.querySelector('#player-side').textContent === 'Чёрные'")
@@ -307,10 +315,12 @@ def browser_checks(browser, url, screenshot):
     b.command("POST", "/refresh", {})
     b.wait("document.querySelector('#game-id').value !== '' && !document.querySelector('#refresh').disabled")
     assert b.js("return document.querySelector('#player-side').textContent") == "Белые"
+    assert b.js("return document.querySelector('#account-token').value.length === 64")
     b.wait("document.querySelector('#turn-badge').textContent === 'Ваш ход'")
     print("PASS polling: join and both moves arrive automatically, hidden tab pauses, return refreshes; reload preserves white")
 
     b.new_tab(url)
+    assert b.js("return document.querySelector('#account-token').value === ''")
     b.fill("#connect-id", game)
     b.click("#open")
     b.wait("document.querySelector('#player-side').textContent === 'Зритель'")
@@ -318,7 +328,11 @@ def browser_checks(browser, url, screenshot):
     b.click("#join")
     b.wait("document.querySelector('#message').classList.contains('error')")
     assert b.js("return document.querySelector('#player-side').textContent") == "Зритель"
-    print("PASS UI: spectator cannot move/resign; third join fails without changing role")
+    b.fill("#account-token", player_access_key())
+    b.click("#join")
+    b.wait("document.querySelector('#message').textContent.includes('нельзя занять место')")
+    assert b.js("return document.querySelector('#player-side').textContent") == "Зритель"
+    print("PASS UI: spectator watches without account key; third join fails without changing role")
 
     b.switch(black)
     b.click("#finish")
@@ -364,17 +378,20 @@ def main():
     driver = None
     browser = None
     try:
-        url = os.environ.get("FRONTEND_URL", "http://127.0.0.1:8000").rstrip("/")
+        url = os.environ.get("FRONTEND_URL", "https://127.0.0.1:8000").rstrip("/")
         if args.docker_bridge:
-            server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Bridge)
+            server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Bridge)
+            server.daemon_threads = True
             threading.Thread(target=server.serve_forever, daemon=True).start()
-            url = f"http://127.0.0.1:{server.server_port}"
+            url = f"https://127.0.0.1:{server.server_address[1]}"
             print("INFO Docker test bridge active; the published host port is NOT tested")
+        if not url.startswith("https://"):
+            raise SystemExit("FRONTEND_URL must use https://")
         http_checks(url)
         if args.http_only:
             return
-        if not shutil.which("geckodriver"):
-            raise SystemExit("Browser checks need Firefox and geckodriver (or use --http-only)")
+        if not shutil.which("geckodriver") or not shutil.which("certutil"):
+            raise SystemExit("Browser checks need Firefox, geckodriver and NSS certutil (or use --http-only)")
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]

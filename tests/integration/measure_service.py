@@ -2,6 +2,7 @@
 
 import argparse
 from datetime import datetime, timezone
+from functools import lru_cache
 import json
 import math
 import os
@@ -10,11 +11,16 @@ import time
 import urllib.error
 import urllib.request
 
-from support import ROOT, inspect, interruptible, run
+from support import ROOT, client_tls, inspect, interruptible, player_access_key, run
 
 
-BASE_URL = os.environ.get("BASE_URL", "http://127.0.0.1:8000/api").rstrip("/")
-HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+BASE_URL = os.environ.get("BASE_URL", "https://127.0.0.1:8000/api").rstrip("/")
+
+
+@lru_cache(maxsize=1)
+def http_client():
+    return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=client_tls()))
 
 
 def request(method, path):
@@ -22,7 +28,9 @@ def request(method, path):
     status, body, error = None, None, None
     try:
         req = urllib.request.Request(BASE_URL + path, method=method)
-        with HTTP.open(req, timeout=2) as response:
+        if method == "POST":
+            req.add_unredirected_header("Authorization", f"Bearer {player_access_key()}")
+        with http_client().open(req, timeout=2) as response:
             status = response.status
             body = json.load(response)
     except urllib.error.HTTPError as caught:
@@ -155,6 +163,8 @@ def main():
     parser.add_argument("--seconds", type=int, default=180)
     parser.add_argument("--repeats", type=int, default=5)
     args = parser.parse_args()
+    if not BASE_URL.startswith("https://"):
+        parser.error("BASE_URL must use https")
     if args.seconds < 1 or args.repeats < 1:
         parser.error("seconds and repeats must be positive")
     if args.mode == "mttr" and os.environ.get("CHECKERS_DISRUPTIVE") != "1":

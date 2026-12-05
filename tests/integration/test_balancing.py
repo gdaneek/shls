@@ -13,6 +13,8 @@ import sys
 import time
 import uuid
 
+from support import client_tls, player_access_key
+
 
 CLIENTS = 4
 READS_PER_CLIENT = 30
@@ -23,8 +25,10 @@ INITIAL_BOARD = [".b.b.b.b", "b.b.b.b.", ".b.b.b.b", "........",
 
 def request(port, method, path, status, token=None):
     headers = {"X-Player-Token": token} if token else {}
+    if method == "POST":
+        headers["Authorization"] = f"Bearer {player_access_key()}"
     try:
-        with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=3)) as conn:
+        with closing(http.client.HTTPSConnection("127.0.0.1", port, timeout=3, context=client_tls())) as conn:
             conn.request(method, path, headers=headers)
             response = conn.getresponse()
             if response.status != status:
@@ -137,6 +141,7 @@ def main():
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
     try:
+        client_tls()
         run = static if args.scenario == "static" else game
         return 0 if run(args.port) else 1
     except (OSError, RuntimeError) as error:

@@ -8,7 +8,7 @@ import os
 import unittest
 import urllib.request
 
-from support import SERVICES, compose, container_id, healthy, primary, queue, redis, run, sql
+from support import SERVICES, client_tls, compose, container_id, healthy, primary, queue, redis, run, sql
 
 
 class Startup(unittest.TestCase):
@@ -22,7 +22,8 @@ class Startup(unittest.TestCase):
         self.assertEqual(json.loads(reply), {"message": "hello-world"})
         for path in ("/", "/api/hello"):
             with self.subTest(path=path):
-                compose("exec", "-T", "frontend", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080" + path)
+                compose("exec", "-T", "frontend", "curl", "-fsS", "--cacert", "/etc/mini-checkers/ca.crt",
+                        "-o", "/dev/null", "https://127.0.0.1:8080" + path)
 
     def test_storage_and_broker(self):
         self.assertIn(primary(), {"postgres", "postgres-standby"})
@@ -45,8 +46,8 @@ class Startup(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("CHECKERS_HOST_TEST") == "1", "set CHECKERS_HOST_TEST=1 to check the published host port")
     def test_frontend_from_host(self):
         address = compose("port", "frontend", "8080")
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(f"http://{address}/api/hello", timeout=3) as response:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=client_tls()))
+        with opener.open(f"https://{address}/api/hello", timeout=3) as response:
             self.assertEqual(json.load(response), {"message": "hello-world"})
 
 

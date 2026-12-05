@@ -1,0 +1,84 @@
+"""Проверки внешнего TLS-входа, стандартного списка IP и прав пользователей."""
+
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import os
+import unittest
+import uuid
+
+from support import compose, request, sql
+
+
+class Ingress(unittest.TestCase):
+    def status(self, *options, url="https://127.0.0.1:8080/"):
+        return compose("exec", "-T", "frontend", "curl", "--cacert", "/etc/mini-checkers/ca.crt",
+                       "--max-time", "5", "-sS", "-o", "/dev/null", "-w", "%{http_code}", *options, url)
+
+    def test_tls_versions_and_cleartext(self):
+        for version in ("1.2", "1.3"):
+            with self.subTest(version=version):
+                self.assertEqual(self.status("--tlsv" + version, "--tls-max", version), "200")
+        self.assertEqual(self.status(url="http://127.0.0.1:8080/api/hello"), "400")
+
+    def test_default_allowlist_on_ui_and_api(self):
+        for path in ("/", "/api/hello", "/api/users"):
+            url = "https://127.0.0.1:8080" + path
+            with self.subTest(path=path):
+                self.assertEqual(self.status("--interface", "127.0.0.2", "-H",
+                                             "X-Forwarded-For: 127.0.0.1", url=url), "403")
+        self.assertEqual(self.status("--interface", "127.0.0.1", url="https://127.0.0.1:8080/api/hello"), "200")
+
+
+@unittest.skipUnless(os.environ.get("CHECKERS_ADMIN_TOKEN"), "set CHECKERS_ADMIN_TOKEN for account administration")
+class Roles(unittest.TestCase):
+    def setUp(self):
+        self.admin = os.environ["CHECKERS_ADMIN_TOKEN"]
+
+    def call(self, method, path, key, **kwargs):
+        return request(method, path, access=key, via_frontend=True, **kwargs)
+
+    def new_user(self, role):
+        name = "test_" + uuid.uuid4().hex[:20]
+        status, _, user = self.call("POST", "/users", self.admin, body={"username": name, "role": role})
+        self.assertEqual(status, 201)
+        self.addCleanup(sql, f"DELETE FROM app_users WHERE username='{name}'")
+        self.assertEqual((user["username"], user["role"]), (name, role))
+        key = user["access_token"]
+        self.assertEqual(sql(f"SELECT token_hash FROM app_users WHERE username='{name}'"),
+                         hashlib.sha256(key.encode()).hexdigest())
+        return name, key
+
+    def test_role_changes_apply_to_existing_keys(self):
+        name, key = self.new_user("viewer")
+        target = f"/users/{name}"
+        self.assertEqual(self.call("POST", "/users", self.admin, body={"username": name, "role": "player"})[0], 409)
+        self.assertEqual(self.call("POST", "/games", "")[0], 401)
+        self.assertEqual(request("POST", "/games", access="")[0], 401)
+        self.assertEqual(self.call("POST", "/games", "0" * 64)[0], 401)
+        self.assertEqual(self.call("POST", "/games", key)[0], 403)
+        self.assertEqual(self.call("PATCH", target, key, body={"role": "admin"})[0], 403)
+        self.assertEqual(self.call("PATCH", target, self.admin, body={"role": "invalid"})[0], 400)
+        self.assertEqual(self.call("PATCH", target, self.admin, body={"role": "player"})[0], 200)
+        status, _, game = self.call("POST", "/games", key)
+        self.assertEqual(status, 201)
+        path = "/games/" + game["game_id"]
+        self.assertEqual(self.call("POST", path + "/finish", self.admin)[0], 401)
+        self.assertEqual(self.call("PATCH", target, self.admin, body={"role": "viewer"})[0], 200)
+        self.assertEqual(self.call("GET", path, key)[0], 200)
+        for operation in ("join", "moves", "finish"):
+            self.assertEqual(self.call("POST", path + "/" + operation, key, token=game["player_token"])[0], 403)
+        self.assertEqual(self.call("POST", path + "/finish", self.admin, token=game["player_token"])[0], 200)
+
+    def test_concurrent_admin_demotion(self):
+        a, a_key = self.new_user("admin")
+        b, b_key = self.new_user("admin")
+        def demote(name, key):
+            return self.call("PATCH", f"/users/{name}", key, body={"role": "viewer"})[0]
+        self.assertEqual(demote(a, a_key), 409)
+        with ThreadPoolExecutor(2) as pool:
+            attempts = [pool.submit(demote, b, a_key), pool.submit(demote, a, b_key)]
+            self.assertEqual(sorted(result.result() for result in attempts), [200, 403])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
