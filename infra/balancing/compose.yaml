@@ -1,0 +1,36 @@
+name: mini-checkers-t6
+
+services:
+  node:
+    image: rancher/k3s:v1.35.2-k3s1
+    # Kubelet and containerd run inside this single local development node.
+    privileged: true
+    command: ["server", "--node-name=t6-node", "--disable=traefik,servicelb,metrics-server,local-storage"]
+    tmpfs:
+      - /run
+      - /var/run
+    volumes:
+      - cluster:/var/lib/rancher/k3s
+      - node-identity:/etc/rancher/node
+      - ../../build/t6:/var/lib/rancher/k3s/agent/images
+      - ./:/opt/mini-checkers/t6:ro
+    healthcheck:
+      test: ["CMD", "kubectl", "get", "--raw=/readyz"]
+      interval: 5s
+      timeout: 4s
+      retries: 18
+      start_period: 60s
+    ports:
+      - "127.0.0.1:18080:30080"
+    networks:
+      public:
+        ipv4_address: 10.10.1.4
+
+volumes:
+  cluster:
+  node-identity:
+
+networks:
+  public:
+    external: true
+    name: mini-checkers_public
