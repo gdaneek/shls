@@ -1,6 +1,7 @@
 .git
 .env
 .env.*
+.local/
 build/
 build-*/
 cmake-build-*/

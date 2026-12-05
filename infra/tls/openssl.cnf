@@ -1,0 +1,41 @@
+[ca]
+default_ca = local_ca
+
+[local_ca]
+dir = $ENV::TLS_DIR
+certificate = $dir/private/ca.crt
+private_key = $dir/private/ca.key
+database = $dir/private/index.txt
+serial = $dir/private/serial
+crlnumber = $dir/private/crlnumber
+new_certs_dir = $dir/certs
+default_md = sha256
+default_days = 90
+default_crl_days = 30
+policy = subject
+unique_subject = no
+copy_extensions = none
+crl_extensions = crl_ext
+
+[subject]
+commonName = supplied
+
+[req]
+distinguished_name = subject
+
+[root_ca]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid:always
+
+[server_tls]
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = serverAuth
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid:always
+subjectAltName = DNS:localhost,DNS:frontend,DNS:haproxy,IP:127.0.0.1,IP:::1
+
+[crl_ext]
+authorityKeyIdentifier = keyid:always
