@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Проверяет HTTP и игру в настоящем Firefox: вкладки игроков, автообновление, взятия и дамки.
-Для браузерных сценариев нужны Firefox, geckodriver и certutil. --http-only оставляет проверки HTTPS.
---docker-bridge передаёт TLS-соединение в Nginx через Docker. Проверка опубликованного порта запускается без этого флага.
+"""Короткая проверка HTTPS и Firefox через публичный WAF. Нужны Firefox, geckodriver и certutil.
+--http-only проверяет HTTP-ответы. --full запускает игровые сценарии через отдельный тестовый Nginx.
 """
 
 import argparse
 import base64
+from contextlib import ExitStack, suppress
 from functools import lru_cache
 import io
 import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import socket
 import socketserver
 import subprocess
@@ -22,7 +23,7 @@ import urllib.error
 import urllib.request
 import zipfile
 
-from support import ROOT, client_tls, player_access_key, seed_position, wait_for
+from support import ROOT, client_tls, container_id, interruptible, player_access_key, run, seed_position, wait_for
 
 HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -55,13 +56,35 @@ class Bridge(socketserver.BaseRequestHandler):
 
     def handle(self):
         with subprocess.Popen(
-            ["docker", "compose", "exec", "-T", "frontend", "nc", "-w", "15", "127.0.0.1", "8080"],
+            self.server.forward,
             stdin=self.request, stdout=self.request, stderr=subprocess.DEVNULL, cwd=ROOT,
         ) as process:
             try:
                 process.wait(timeout=180)
             except subprocess.TimeoutExpired:
                 process.kill()
+
+
+def start_ui_origin(frontend):
+    image = run("docker", "inspect", "--format", "{{.Image}}", frontend).stdout.strip()
+    config = Path(__file__).with_name("ui-origin.conf").resolve()
+    return run("docker", "run", "-d", "--rm", "--read-only", "--cap-drop", "ALL",
+               "--security-opt", "no-new-privileges", "--network", "container:" + frontend,
+               "--volumes-from", frontend + ":ro", "--tmpfs", "/tmp", "--tmpfs", "/var/lib/nginx:mode=1777",
+               "-v", f"{config}:/etc/nginx/ui-origin.conf:ro", "--entrypoint", "nginx", image,
+               "-c", "/etc/nginx/ui-origin.conf", "-g", "daemon off;").stdout.strip()
+
+
+def stop_webdriver(driver):
+    # Firefox and geckodriver share the test's private process group.
+    with suppress(ProcessLookupError):
+        os.killpg(driver.pid, signal.SIGTERM)
+    try:
+        driver.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        with suppress(ProcessLookupError):
+            os.killpg(driver.pid, signal.SIGKILL)
+        driver.wait()
 
 
 def firefox_profile():
@@ -101,7 +124,7 @@ class Browser:
     def js(self, script):
         return self.command("POST", "/execute/sync", {"script": script, "args": []})
 
-    def wait(self, expression, seconds=20):
+    def wait(self, expression, seconds=40):
         wait_for(lambda: self.js("return " + expression), seconds, interval=0.15)
 
     def element(self, css):
@@ -128,16 +151,19 @@ class Browser:
         self.command("POST", "/window", {"handle": handle})
 
 
-def http_checks(url):
+def http_checks(url, full):
     status, headers, page = fetch(url + "/")
     assert status == 200 and b'id="board"' in page and b'/app.js' in page
     assert headers["X-Content-Type-Options"] == "nosniff"
     assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
     assert headers["Cache-Control"] == "no-store"
+    assert json.loads(fetch(url + "/api/hello")[2]) == {"message": "hello-world"}
+    if not full:
+        print("PASS HTTPS: frontend, security headers and Game API")
+        return
     for path, mime in [("/app.js", "javascript"), ("/style.css", "text/css")]:
         status, headers, body = fetch(url + path)
         assert status == 200 and mime in headers["Content-Type"] and body
-    assert json.loads(fetch(url + "/api/hello")[2]) == {"message": "hello-world"}
     assert json.loads(fetch(url + "/hello")[2]) == {"message": "hello-world"}
     assert fetch(url + "/missing")[0] == 404
     assert fetch(url + "/nginx.conf")[0] == 404
@@ -170,7 +196,13 @@ def trace_requests(browser):
               const reply = p.reply; p.reply = null;
               return new Response(JSON.stringify(reply), {status: 200});
             }
-          } else p.posts++;
+          } else {
+            p.posts++;
+            if (p.limitNextPost) {
+              p.limitNextPost = false;
+              return new Response(null, {status: 429, headers: {'Retry-After': '5'}});
+            }
+          }
           return await window.__originalFetch(url, options);
         } finally { p.active--; }
       };
@@ -241,6 +273,36 @@ def capture_checks(b, url, screenshot):
     b.click('[data-row="4"][data-col="3"]')
     b.wait("document.querySelector('[data-row=\"4\"][data-col=\"3\"] .piece.black.king') !== null")
     print("PASS captures UI: black promotion and distant king move through the real API")
+
+
+def rate_limit_checks(b):
+    trace_requests(b)
+    b.js("window.__pollProbe.limitNextPost = true")
+    b.click("#finish")
+    b.command("POST", "/alert/accept", {})
+    b.wait("document.querySelector('#message').textContent.includes('Слишком много запросов')")
+    b.click("#refresh")
+    b.js("document.dispatchEvent(new Event('visibilitychange'))")
+    assert b.js("return window.__pollProbe.gets === 0 && window.__pollProbe.posts === 1")
+    b.command("POST", "/refresh", {})
+    b.wait("document.querySelector('#sync-status').textContent.includes('Слишком много запросов')")
+    b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'", seconds=12)
+    print("PASS 429: manual refresh, visibility change and reload respect Retry-After; game recovered")
+
+
+def browser_smoke(b, url):
+    b.new_tab(url)
+    b.click("#create")
+    b.wait("document.querySelector('#message').textContent.includes('ключ учётной записи')")
+    if os.environ.get("CHECKERS_ACCESS_TOKEN"):
+        b.fill("#account-token", player_access_key())
+        b.click("#create")
+        b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'")
+        assert b.js("return document.querySelectorAll('.piece').length") == 24
+        b.click("#finish")
+        b.command("POST", "/alert/accept", {})
+        b.wait("document.querySelector('#game-status').textContent === 'Завершена'")
+    print("PASS Firefox: game board and player controls")
 
 
 def browser_checks(browser, url, screenshot):
@@ -351,15 +413,16 @@ def browser_checks(browser, url, screenshot):
     b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'")
     trace_requests(b)
     b.js("window.__pollProbe.fail = true")
-    b.wait("document.querySelector('#sync-status').textContent.includes('Повтор через 4 с')")
+    b.wait("document.querySelector('#sync-status').textContent.includes('Повтор через 30 с')")
     count = b.js("return window.__pollProbe.gets")
     time.sleep(2.2)
     assert b.js("return window.__pollProbe.gets") == count
     assert b.js("return document.querySelector('#finish').disabled")
     b.js("window.__pollProbe.fail = false")
-    b.wait("!document.querySelector('#finish').disabled && document.querySelector('#sync-status').textContent.includes('каждые 2 секунды')")
+    b.wait("!document.querySelector('#finish').disabled && document.querySelector('#sync-status').textContent.includes('каждые 20 с')")
     assert b.js("return window.__pollProbe.posts") == 0
     print("PASS polling: injected network error backs off, marks stale state and recovers with GET only")
+    rate_limit_checks(b)
     b.click("#finish")
     b.command("POST", "/alert/accept", {})
     b.wait("document.querySelector('#turn-status').textContent === 'Игра закрыта'")
@@ -370,24 +433,32 @@ def browser_checks(browser, url, screenshot):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--docker-bridge", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--docker-bridge", action="store_true", help="проверить WAF через TCP-туннель Docker")
+    mode.add_argument("--full", action="store_true", help="проверить игру на отдельном тестовом входе")
     parser.add_argument("--http-only", action="store_true")
     args = parser.parse_args()
     os.chdir(ROOT)
-    server = None
-    driver = None
-    browser = None
-    try:
+    with interruptible(), ExitStack() as cleanup:
         url = os.environ.get("FRONTEND_URL", "https://127.0.0.1:8000").rstrip("/")
-        if args.docker_bridge:
-            server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Bridge)
+        if args.docker_bridge or args.full:
+            frontend = container_id("frontend")
+            target = frontend
+            if args.full:
+                player_access_key()
+                target = start_ui_origin(frontend)
+                cleanup.callback(run, "docker", "stop", "-t", "1", target)
+            server = cleanup.enter_context(socketserver.ThreadingTCPServer(("127.0.0.1", 0), Bridge))
             server.daemon_threads = True
+            server.forward = ["docker", "exec", "-i", target, "nc", "-w", "15", "127.0.0.1",
+                              "18443" if args.full else "8080"]
             threading.Thread(target=server.serve_forever, daemon=True).start()
+            cleanup.callback(server.shutdown)
             url = f"https://127.0.0.1:{server.server_address[1]}"
-            print("INFO Docker test bridge active; the published host port is NOT tested")
+            print("INFO TLS bridge to " + ("private UI test origin" if args.full else "public WAF"))
         if not url.startswith("https://"):
             raise SystemExit("FRONTEND_URL must use https://")
-        http_checks(url)
+        http_checks(url, args.full)
         if args.http_only:
             return
         if not shutil.which("geckodriver") or not shutil.which("certutil"):
@@ -398,7 +469,8 @@ def main():
         address = f"http://127.0.0.1:{port}"
         with tempfile.TemporaryFile() as log:
             driver = subprocess.Popen(["geckodriver", "--host", "127.0.0.1", "--port", str(port)],
-                                      stdout=log, stderr=log)
+                                      stdout=log, stderr=log, start_new_session=True)
+            cleanup.callback(stop_webdriver, driver)
             deadline = time.monotonic() + 20
             while time.monotonic() < deadline:
                 try:
@@ -407,21 +479,16 @@ def main():
                 except OSError:
                     time.sleep(0.2)
             browser = Browser(address)
+            cleanup.callback(browser.command, "DELETE", "", None)
             browser.command("POST", "/window/rect", {"width": 1280, "height": 1100})
+            if not args.full:
+                browser_smoke(browser, url)
+                return
             screenshot = Path(os.environ.get("UI_SCREENSHOT", str(ROOT / "build/test-artifacts/t01-ui.png")))
             screenshot.parent.mkdir(parents=True, exist_ok=True)
             browser_checks(browser, url, screenshot)
             capture_checks(browser, url, screenshot.parent / "t01-capture.png")
             print(f"PASS browser scenarios; screenshot: {screenshot}")
-    finally:
-        if browser:
-            browser.command("DELETE", "", None)
-        if driver:
-            driver.terminate()
-            driver.wait(timeout=15)
-        if server:
-            server.shutdown()
-            server.server_close()
 
 
 if __name__ == "__main__":
