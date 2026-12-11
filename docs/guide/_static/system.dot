@@ -9,7 +9,7 @@ digraph MiniCheckers {
     label="public · 10.10.1.0/24";
     color="#a7c1d4";
     style="rounded";
-    frontend [label="frontend .3:8080\nNginx + HTML/CSS/JS"];
+    frontend [label="frontend .3:8080\nNginx + WAF + HTML/CSS/JS"];
     api [label="game-api .2:8000\nC++20 + Drogon\nтакже в data и messaging", fillcolor="#dfeffa"];
   }
 

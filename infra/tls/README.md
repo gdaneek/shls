@@ -18,7 +18,7 @@ infra/tls/pki.sh rotate
 docker compose up -d --no-deps --force-recreate frontend
 ```
 
-Если используется HAProxy, обновите его командой `infra/balancing/start.sh`. Сверьте номер сертификата на каждом входе со значением `Active certificate` из вывода `rotate`. Для HAProxy подставьте порт `18080`.
+При включённой балансировке `infra/balancing/start.sh` обновляет сертификат HAProxy и перезапускает входной Nginx. Сверьте номер сертификата Nginx со значением `Active certificate` из вывода `rotate`. Ответ `ready` от `https://localhost:18080/health/ready` подтверждает TLS-соединение от Nginx до HAProxy.
 
 ```bash
 openssl s_client -connect localhost:8000 -servername localhost -verify_hostname localhost \
