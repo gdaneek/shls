@@ -27,7 +27,8 @@ let player = null;
 let selected = null;
 let busy = false;
 let stale = false;
-const pollInterval = 2000;
+const pollInterval = 20000;
+let retryAt = Number(storageRead("mini-checkers:retry-at")) || 0;
 let pollDelay = pollInterval;
 let pollTimer = null;
 let pollRequest = null;
@@ -37,8 +38,9 @@ function syncStatus() {
   let text = "Автообновление включится после открытия игры.";
   if (game?.status === "finished") text = "Игра завершена. Автообновление остановлено.";
   else if (game && document.hidden) text = "Автообновление приостановлено в скрытой вкладке.";
+  else if (game && retryAt > Date.now()) text = rateLimitMessage();
   else if (game && pollFailed) text = `Не удалось обновить игру. Повтор через ${pollDelay / 1000} с.`;
-  else if (game) text = "Автообновление: каждые 2 секунды.";
+  else if (game) text = `Автообновление каждые ${pollInterval / 1000} с.`;
   if ($("sync-status").textContent !== text) $("sync-status").textContent = text;
 }
 
@@ -51,13 +53,14 @@ function schedulePoll() {
   stopPollTimer();
   syncStatus();
   if (game && game.status !== "finished" && !busy && !pollRequest && !document.hidden) {
-    pollTimer = setTimeout(pollNow, pollDelay);
+    pollTimer = setTimeout(pollNow, retryAt > Date.now() ? retryAt - Date.now() : pollDelay);
   }
 }
 
 function pollNow() {
   stopPollTimer();
   if (!game || game.status === "finished" || busy || pollRequest || document.hidden) return;
+  if (retryAt > Date.now()) { schedulePoll(); return; }
   const id = game.game_id;
   pollRequest = (async () => {
     try {
@@ -111,7 +114,12 @@ function message(text, tone = "") {
   $("message").className = `message ${tone}`;
 }
 
+function rateLimitMessage() {
+  return `Слишком много запросов. Повторите через ${Math.ceil((retryAt - Date.now()) / 1000)} с.`;
+}
+
 async function request(path, method = "GET", body) {
+  if (retryAt > Date.now()) throw new Error(rateLimitMessage());
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method === "POST") {
@@ -129,6 +137,12 @@ async function request(path, method = "GET", body) {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store", signal: controller.signal,
     });
+    if (response.status === 429) {
+      const seconds = Number(response.headers.get("Retry-After"));
+      retryAt = Date.now() + (seconds > 0 ? seconds : 60) * 1000;
+      storageWrite("mini-checkers:retry-at", String(retryAt));
+      throw new Error(rateLimitMessage());
+    }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const error = new Error(errors[data.error] || `Ошибка сервера (HTTP ${response.status}).`);
