@@ -1,8 +1,11 @@
-FROM nginx:1.28-alpine
+FROM debian:bookworm-slim
 
-RUN command -v curl >/dev/null || apk add --no-cache curl
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      nginx libnginx-mod-http-modsecurity libnginx-mod-http-lua curl netcat-openbsd \
+    && rm -rf /var/lib/apt/lists/*
 COPY nginx.conf /etc/nginx/nginx.conf
-COPY api-upstream.conf /etc/nginx/mini-checkers/api-upstream.conf
+COPY api-upstream.conf site.conf /etc/nginx/mini-checkers/
+COPY waf/ /etc/nginx/mini-checkers/waf/
 COPY access/ /etc/nginx/mini-checkers/access/
 COPY index.html style.css app.js /usr/share/nginx/html/
 

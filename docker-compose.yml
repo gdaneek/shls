@@ -42,7 +42,7 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "--cacert", "/etc/mini-checkers/ca.crt", "https://127.0.0.1:8080/"]
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8081/health/live"]
       interval: 10s
       timeout: 3s
       retries: 5
