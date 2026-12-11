@@ -45,6 +45,7 @@ table bridge mini_checkers {
 
     # Explicit ALLOW rules (new TCP connections only).
     meta ibrname $PUBLIC_BRIDGE ip saddr $FRONTEND ip daddr $GAME_API_PUBLIC tcp dport 8000 ct state new counter accept comment "ALLOW frontend -> game-api"
+    meta ibrname $PUBLIC_BRIDGE ip saddr $FRONTEND ip daddr $K3S_NODE tcp dport 30080 ct state new counter accept comment "ALLOW WAF -> HAProxy NodePort"
     meta ibrname $PUBLIC_BRIDGE ip saddr $K3S_NODE ip daddr $GAME_API_PUBLIC tcp dport 8000 ct state new counter accept comment "ALLOW frontend pods -> game-api"
     meta ibrname $DATA_BRIDGE ip saddr $GAME_API_DATA ip daddr $POSTGRES tcp dport 5432 ct state new counter accept comment "ALLOW game-api -> postgres"
     meta ibrname $DATA_BRIDGE ip saddr $GAME_API_DATA ip daddr $POSTGRES_STANDBY tcp dport 5432 ct state new counter accept comment "ALLOW game-api -> postgres-standby"

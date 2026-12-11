@@ -20,11 +20,10 @@ services:
       timeout: 4s
       retries: 18
       start_period: 60s
-    ports:
-      - "127.0.0.1:18080:30080"
     networks:
       public:
         ipv4_address: 10.10.1.4
+        aliases: [k3s-node]
 
 volumes:
   cluster:

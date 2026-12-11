@@ -1,5 +1,0 @@
-# Loopback (kubectl port-forward), the Compose gateway, the K3s node and its CNI gateway.
-127.0.0.1/32
-10.10.1.1/32
-10.10.1.4/32
-10.42.0.1/32

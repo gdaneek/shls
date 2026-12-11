@@ -151,10 +151,6 @@ spec:
               mountPath: /usr/local/etc/haproxy/haproxy.cfg
               subPath: haproxy.cfg
               readOnly: true
-            - name: config
-              mountPath: /etc/mini-checkers/access/clients.acl
-              subPath: clients.acl
-              readOnly: true
             - name: tls
               mountPath: /etc/mini-checkers/tls
               readOnly: true

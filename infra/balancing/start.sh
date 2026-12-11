@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 cluster=(docker compose -f infra/balancing/compose.yaml)
+ingress=(docker compose -f docker-compose.yml -f infra/balancing/ingress.yaml)
 leaf=.local/tls/runtime/server.pem
 if [[ ! -s "$leaf" ]]; then
   echo "Missing $leaf. Initialize the local TLS certificate before starting K3s." >&2
@@ -28,3 +29,4 @@ json.dump({"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "haproxy-t
 "${node[@]}" kubectl rollout restart deployment/frontend deployment/haproxy
 "${node[@]}" kubectl rollout status deployment/frontend --timeout=120s
 "${node[@]}" kubectl rollout status deployment/haproxy --timeout=120s
+"${ingress[@]}" up -d --no-deps --force-recreate --wait frontend
