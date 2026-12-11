@@ -28,6 +28,9 @@ class Ingress(unittest.TestCase):
                                              "X-Forwarded-For: 127.0.0.1", url=url), "403")
         self.assertEqual(self.status("--interface", "127.0.0.1", url="https://127.0.0.1:8080/api/hello"), "200")
 
+    def test_game_write_needs_account_at_ingress(self):
+        self.assertEqual(request("POST", "/games", access="", via_frontend=True)[0], 401)
+
 
 @unittest.skipUnless(os.environ.get("CHECKERS_ADMIN_TOKEN"), "set CHECKERS_ADMIN_TOKEN for account administration")
 class Roles(unittest.TestCase):
@@ -35,7 +38,7 @@ class Roles(unittest.TestCase):
         self.admin = os.environ["CHECKERS_ADMIN_TOKEN"]
 
     def call(self, method, path, key, **kwargs):
-        return request(method, path, access=key, via_frontend=True, **kwargs)
+        return request(method, path, access=key, **kwargs)
 
     def new_user(self, role):
         name = "test_" + uuid.uuid4().hex[:20]
@@ -53,7 +56,6 @@ class Roles(unittest.TestCase):
         target = f"/users/{name}"
         self.assertEqual(self.call("POST", "/users", self.admin, body={"username": name, "role": "player"})[0], 409)
         self.assertEqual(self.call("POST", "/games", "")[0], 401)
-        self.assertEqual(request("POST", "/games", access="")[0], 401)
         self.assertEqual(self.call("POST", "/games", "0" * 64)[0], 401)
         self.assertEqual(self.call("POST", "/games", key)[0], 403)
         self.assertEqual(self.call("PATCH", target, key, body={"role": "admin"})[0], 403)

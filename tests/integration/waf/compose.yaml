@@ -1,0 +1,36 @@
+x-nginx: &nginx
+  image: ${CHECKERS_WAF_TEST_IMAGE:-mini-checkers-frontend:latest}
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  game-api:
+    <<: *nginx
+    entrypoint: [nginx, -c, /etc/nginx/origin.conf, -g, "daemon off;"]
+    volumes:
+      - ./origin.conf:/etc/nginx/origin.conf:ro
+      - ${WAF_TEST_TLS:?}/runtime/server.crt:/etc/mini-checkers/tls/server.crt:ro
+      - ${WAF_TEST_TLS:?}/runtime/server.key:/etc/mini-checkers/tls/server.key:ro
+    networks:
+      default:
+        aliases: [k3s-node]
+
+  frontend:
+    <<: *nginx
+    volumes:
+      - ${WAF_TEST_TLS:?}/runtime/server.crt:/etc/mini-checkers/tls/server.crt:ro
+      - ${WAF_TEST_TLS:?}/runtime/server.key:/etc/mini-checkers/tls/server.key:ro
+      - ${WAF_TEST_TLS:?}/ca.crt:/etc/mini-checkers/ca.crt:ro
+      - ./clients.conf:/etc/nginx/mini-checkers/access/clients.conf:ro
+      - ../../../frontend/balancing.conf:/etc/nginx/mini-checkers/extra/balancing.conf:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/health/live"]
+      interval: 1s
+      timeout: 2s
+      retries: 10
+
+networks:
+  default:
+    internal: true
