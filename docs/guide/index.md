@@ -12,5 +12,6 @@ architecture/events
 architecture/security
 architecture/reliability
 architecture/service-levels
+architecture/monitoring
 api/library_root
 ```

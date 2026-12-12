@@ -2,17 +2,19 @@
 
 ## Сети и правила
 
-IP-план задан в `docker-compose.yml`, правила — в
+IP-план задан в `docker-compose.yml` и `infra/monitoring/compose.yaml`, правила — в
 `infra/firewall/mini-checkers.nft` (таблица `bridge mini_checkers`).
 
 | Сеть / мост | Подсеть | Узлы: последний октет |
 |---|---|---|
-| `public` / `mc-public` | `10.10.1.0/24` | API `.2`, frontend `.3` |
-| `data` / `mc-data` | `10.10.2.0/24` | API `.2`, PostgreSQL `.3` и `.5`, Redis `.4`, maintenance `.6` |
-| `messaging` / `mc-msg` | `10.10.3.0/24` | API `.2`, RabbitMQ `.3` / `.5` / `.6`, worker `.4` |
+| `public` / `mc-public` | `10.10.1.0/24` | API `.2`, frontend `.3`, K3s `.4`, Prometheus `.5`, Nginx Exporter `.6`, Grafana `.7` |
+| `data` / `mc-data` | `10.10.2.0/24` | API `.2`, PostgreSQL `.3` и `.5`, Redis `.4`, maintenance `.6`, экспортёры PostgreSQL `.8` и `.9`, Redis Exporter `.10` |
+| `messaging` / `mc-msg` | `10.10.3.0/24` | API `.2`, RabbitMQ `.3` / `.5` / `.6`, worker `.4`, Prometheus `.7` |
+| `monitoring` / `mc-monitor` | `10.10.4.0/24` | Prometheus `.2`, Grafana `.3`, Node Exporter `.4`, экспортёры PostgreSQL `.10` и `.11`, Redis Exporter `.12` |
 
-`data` и `messaging` — внутренние Docker-сети. На хост опубликован только
-frontend: `127.0.0.1:8000` по умолчанию.
+`data`, `messaging` и `monitoring` — внутренние Docker-сети. Вход в игру
+по умолчанию опубликован на `127.0.0.1:8000`. При включении
+[мониторинга](monitoring.md) Grafana доступна на `127.0.0.1:3000` по HTTPS.
 
 | Новое соединение | TCP-порт назначения | Решение |
 |---|---|---|
