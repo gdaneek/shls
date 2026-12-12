@@ -13,5 +13,6 @@ architecture/security
 architecture/reliability
 architecture/service-levels
 architecture/monitoring
+architecture/security-monitoring
 api/library_root
 ```

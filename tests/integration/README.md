@@ -120,6 +120,7 @@ python3 -B tests/integration/test_waf.py -v
 | Файл | Что проверяет |
 |---|---|
 | `test_monitoring.py` | Через Grafana проверяет сбор штатных и прикладных метрик. На [стенде мониторинга](../../docs/guide/architecture/monitoring.md) запустите `CHECKERS_MONITORING=1 python3 -B tests/integration/test_monitoring.py -v`. |
+| `test_security_monitoring.py` | На [стенде Graylog](../../docs/guide/architecture/security-monitoring.md) проверяет журналы сервисов. С `CHECKERS_DISRUPTIVE=1` воспроизводит сбой API и ограничение WAF и проверяет получение двух уведомлений. |
 | `test_access.py` | Версии TLS, допуск и отказ по IP, выдача ключей, применение ролей и конкурентная смена прав |
 | `test_certificates.py` | Выпуск, замена и отзыв в отдельном временном CA, проверка нового и отозванного сертификатов |
 | `test_startup.py` | Health, hello, БД/кеш/quorum, опубликованные порты |
