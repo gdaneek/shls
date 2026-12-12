@@ -3,8 +3,10 @@
 # physical contents in a host-side archive before making any changes.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-case "${1:-}" in
-  postgres|postgres-standby) target="$1" ;;
+target="${1:-}"
+case "$target" in
+  postgres) pgdata=/var/lib/postgresql/data ;;
+  postgres-standby) pgdata=/var/lib/postgresql/data/cluster ;;
   *) echo "usage: $0 STOPPED_NODE" >&2; exit 2 ;;
 esac
 source="$(infra/postgres/postgres-primary.sh)"
@@ -20,8 +22,9 @@ umask 077
 mkdir -p backups
 partial="$(mktemp "$PWD/backups/postgres-before-rejoin-${target}-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX.tar.gz.partial")"
 trap 'rm -f "$partial"' EXIT
-docker compose --profile tools run --rm -T --no-deps postgres-maintenance archive "$target" >"$partial"
-tar -tzf "$partial" >/dev/null
+# Read the stopped volume through Docker. Container stdout is sent to syslog.
+docker cp "$target_id:$pgdata/." - | gzip >"$partial"
+tar -tzf "$partial" | grep -Ex '(\./)?PG_VERSION' >/dev/null
 archive="${partial%.partial}"
 mv "$partial" "$archive"
 echo "Old node archived: $archive"

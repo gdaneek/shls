@@ -14,8 +14,10 @@ if pg_isready -h "$target" -U "$POSTGRES_USER" -d "$POSTGRES_DB" -t 2 >/dev/null
   exit 1
 fi
 case "$operation" in
-  fence) touch "$directory/.mini-checkers-fenced" ;;
-  archive) tar -C "$directory" -czf - . ;;
+  fence)
+    touch "$directory/.mini-checkers-fenced"
+    echo "Fenced $target"
+    ;;
   rewind)
     source="${3:-}"
     [[ "$source" == postgres || "$source" == postgres-standby ]] && [[ "$source" != "$target" ]]
@@ -33,5 +35,5 @@ case "$operation" in
     rm -f "$directory/.mini-checkers-fenced"
     trap - EXIT
     ;;
-  *) echo 'usage: postgres-maintenance.sh fence|archive|rewind TARGET [SOURCE]' >&2; exit 2 ;;
+  *) echo 'usage: postgres-maintenance.sh fence|rewind TARGET [SOURCE]' >&2; exit 2 ;;
 esac
