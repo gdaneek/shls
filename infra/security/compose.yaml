@@ -1,0 +1,104 @@
+x-security-service: &security-service
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  depends_on:
+    notifications: {condition: service_healthy}
+  logging:
+    driver: syslog
+    options:
+      syslog-address: "unixgram://${SECURITY_SYSLOG_DIR:-${PWD}/.local/security/syslog}/input.sock"
+      syslog-format: rfc5424micro
+      tag: "{{.Name}}"
+
+services:
+  mongodb:
+    <<: *security-service
+    image: mongo:8.0.26
+    volumes:
+      - mongodb-data:/data/db
+      - mongodb-config:/data/configdb
+    networks: [security-data]
+
+  opensearch:
+    <<: *security-service
+    image: opensearchproject/opensearch:2.19.4
+    environment:
+      discovery.type: single-node
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    networks: [security-data]
+
+  graylog:
+    <<: *security-service
+    image: graylog/graylog:7.2.3
+    depends_on:
+      notifications: {condition: service_healthy}
+      mongodb: {condition: service_started}
+      opensearch: {condition: service_started}
+    environment:
+      GRAYLOG_PASSWORD_SECRET: ${GRAYLOG_PASSWORD_SECRET:?set GRAYLOG_PASSWORD_SECRET in .env}
+      GRAYLOG_ROOT_PASSWORD_SHA2: ${GRAYLOG_ROOT_PASSWORD_SHA2:?set GRAYLOG_ROOT_PASSWORD_SHA2 in .env}
+      GRAYLOG_MONGODB_URI: mongodb://mongodb:27017/graylog
+      GRAYLOG_ELASTICSEARCH_HOSTS: http://opensearch:9200
+      GRAYLOG_SERVER_JAVA_OPTS: "-Xms512m -Xmx512m -XX:ActiveProcessorCount=2"
+      GRAYLOG_HTTP_BIND_ADDRESS: 0.0.0.0:9000
+      GRAYLOG_HTTP_ENABLE_TLS: "true"
+      GRAYLOG_HTTP_TLS_CERT_FILE: /etc/graylog/tls/server.crt
+      GRAYLOG_HTTP_TLS_KEY_FILE: /etc/graylog/tls/server.key
+      GRAYLOG_HTTP_PUBLISH_URI: https://127.0.0.1:9000/
+      GRAYLOG_HTTP_EXTERNAL_URI: ${GRAYLOG_HTTP_EXTERNAL_URI:-https://localhost:${GRAYLOG_PORT:-9000}/}
+    ports:
+      - "127.0.0.1:${GRAYLOG_PORT:-9000}:9000"
+    volumes:
+      - graylog-data:/usr/share/graylog/data
+      - ./.local/tls/runtime/server.crt:/etc/graylog/tls/server.crt:ro
+      - ./.local/tls/runtime/server.key:/etc/graylog/tls/server.key:ro
+      - ./.local/tls/ca.crt:/certificates/mini-checkers.crt:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--cacert", "/certificates/mini-checkers.crt", "https://127.0.0.1:9000/api/system/lbstatus"]
+      start_period: 2m
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      security: {gw_priority: 1}
+      security-data: {}
+
+  notifications:
+    restart: unless-stopped
+    hostname: notifications
+    image: nginx:1.28-alpine
+    entrypoint: ["/bin/sh", "-ec", "rm -f /run/mini-checkers-syslog/input.sock && exec nginx -g 'daemon off;'"]
+    user: "101:101"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+    volumes:
+      - ./infra/security/notifications.conf:/etc/nginx/nginx.conf:ro
+      - type: bind
+        source: ${SECURITY_SYSLOG_DIR:-${PWD}/.local/security/syslog}
+        target: /run/mini-checkers-syslog
+        bind: {create_host_path: false}
+    healthcheck:
+      test: ["CMD-SHELL", "test -S /run/mini-checkers-syslog/input.sock"]
+      interval: 3s
+      timeout: 2s
+      retries: 5
+    networks: [security]
+
+networks:
+  security: {}
+  security-data:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+
+volumes:
+  mongodb-data:
+  mongodb-config:
+  opensearch-data:
+  graylog-data:

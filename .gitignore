@@ -55,6 +55,7 @@ Testing/
 
 # Local environment and secrets
 /.local/tls/
+/.local/security/
 .env
 .env.*
 !.env.example
