@@ -12,6 +12,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <strings.h>
 #include <utility>
@@ -353,6 +354,31 @@ void GameApi::RegisterRoutes() {
       {drogon::Post});
 }
 
+void GameApi::RegisterMetrics(const std::string& prometheus_ip) {
+  drogon::app().registerHandler(
+      "/metrics",
+      [this, prometheus_ip](Request request) -> Task<Response> {
+        if (request->peerAddr().toIp() != prometheus_ip) {
+          co_return drogon::HttpResponse::newNotFoundResponse(request);
+        }
+        std::ostringstream metrics;
+        metrics << "# HELP mini_checkers_games_created_total Games created by this API process.\n"
+                << "# TYPE mini_checkers_games_created_total counter\n"
+                << "mini_checkers_games_created_total " << games_created_.load() << '\n'
+                << "# HELP mini_checkers_moves_total Moves committed by this API process.\n"
+                << "# TYPE mini_checkers_moves_total counter\n"
+                << "mini_checkers_moves_total " << moves_.load() << '\n'
+                << "# HELP mini_checkers_game_reads_total Successful game reads by data source.\n"
+                << "# TYPE mini_checkers_game_reads_total counter\n"
+                << "mini_checkers_game_reads_total{source=\"redis\"} " << redis_reads_.load() << '\n'
+                << "mini_checkers_game_reads_total{source=\"postgres\"} " << postgres_reads_.load() << '\n';
+        auto response = drogon::HttpResponse::newHttpResponse();
+        response->setContentTypeString("text/plain; version=0.0.4; charset=utf-8");
+        response->setBody(metrics.str());
+        co_return response;
+      }, {drogon::Get});
+}
+
 Task<GameApi::Response> GameApi::CheckAccess(std::string token_hash, Access access) {
   if (token_hash.empty()) co_return BearerRequired();
   try {
@@ -466,6 +492,7 @@ Task<GameApi::Response> GameApi::CreateGame(Request request) {
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
   }
+  ++games_created_;
   co_await InvalidateCache(game_id);
   LOG_INFO << "game created game_id=" << game_id
            << " request_id=" << request_id;
@@ -518,6 +545,7 @@ Task<GameApi::Response> GameApi::GetGame(Request request,
         response->setContentTypeCode(drogon::CT_APPLICATION_JSON);
         response->setBody(cached.asString());
         response->addHeader("X-Cache", "HIT");
+        ++redis_reads_;
         LOG_INFO << "game read game_id=" << *game_id << " cache=HIT";
         co_return response;
       }
@@ -547,6 +575,7 @@ Task<GameApi::Response> GameApi::GetGame(Request request,
       LOG_WARN << "Redis write failed: " << error.what();
     }
   }
+  ++postgres_reads_;
   LOG_INFO << "game read game_id=" << *game_id << " cache=" << cache_status;
   auto response = JsonResponse(drogon::k200OK, body);
   response->addHeader("X-Cache", cache_status);
@@ -629,6 +658,7 @@ Task<GameApi::Response> GameApi::MakeMove(Request request,
     co_return ServiceUnavailable(error.base().what());
   }
 
+  ++moves_;
   co_await InvalidateCache(*game_id);
   LOG_INFO << "move made game_id=" << *game_id << " move_no=" << move_no
            << " request_id=" << request_id;

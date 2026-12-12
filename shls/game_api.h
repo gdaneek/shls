@@ -12,6 +12,8 @@
 #include <drogon/utils/coroutine.h>
 #include <json/value.h>
 
+#include <atomic>
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -57,6 +59,9 @@ class GameApi {
    * начинаются с /games и /users; внешний префикс /api добавляется обратным прокси.
    */
   void RegisterRoutes();
+
+  /// @brief Регистрирует GET /metrics для TCP-соединений с IP Prometheus.
+  void RegisterMetrics(const std::string& prometheus_ip);
 
  private:
   /// @brief Указатель с совместным владением на HTTP-ответ обработчика.
@@ -158,6 +163,10 @@ class GameApi {
   drogon::orm::DbClientPtr db_; ///< Основное хранилище партий и событий outbox.
   drogon::nosql::RedisClientPtr redis_; ///< Необязательный клиент кеша.
   int cache_ttl_seconds_; ///< Время жизни записи кеша в секундах.
+  std::atomic<std::uint64_t> games_created_{0}; ///< Созданные партии.
+  std::atomic<std::uint64_t> moves_{0}; ///< Ходы, сохранённые в PostgreSQL.
+  std::atomic<std::uint64_t> redis_reads_{0}; ///< Чтения партии из кеша.
+  std::atomic<std::uint64_t> postgres_reads_{0}; ///< Чтения партии из PostgreSQL.
 };
 
 }  // namespace mini_checkers

@@ -114,6 +114,8 @@ int main() {
   CreateSchemaWithRetry(api, Env("POSTGRES_SCHEMA_FILE", "infra/postgres/schema.sql"));
   publisher.Start();
   api.RegisterRoutes();
+  const auto prometheus_ip = Env("PROMETHEUS_IP", "");
+  if (!prometheus_ip.empty()) api.RegisterMetrics(prometheus_ip);
 
   drogon::app().registerHandler(
       "/health/live",
