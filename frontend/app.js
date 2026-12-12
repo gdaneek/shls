@@ -28,7 +28,7 @@ let selected = null;
 let busy = false;
 let stale = false;
 const pollInterval = 20000;
-let retryAt = Number(storageRead("mini-checkers:retry-at")) || 0;
+let retryAt = 0;
 let pollDelay = pollInterval;
 let pollTimer = null;
 let pollRequest = null;
@@ -140,7 +140,6 @@ async function request(path, method = "GET", body) {
     if (response.status === 429) {
       const seconds = Number(response.headers.get("Retry-After"));
       retryAt = Date.now() + (seconds > 0 ? seconds : 60) * 1000;
-      storageWrite("mini-checkers:retry-at", String(retryAt));
       throw new Error(rateLimitMessage());
     }
     const data = await response.json().catch(() => ({}));

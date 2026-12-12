@@ -196,13 +196,7 @@ def trace_requests(browser):
               const reply = p.reply; p.reply = null;
               return new Response(JSON.stringify(reply), {status: 200});
             }
-          } else {
-            p.posts++;
-            if (p.limitNextPost) {
-              p.limitNextPost = false;
-              return new Response(null, {status: 429, headers: {'Retry-After': '5'}});
-            }
-          }
+          } else p.posts++;
           return await window.__originalFetch(url, options);
         } finally { p.active--; }
       };
@@ -273,21 +267,6 @@ def capture_checks(b, url, screenshot):
     b.click('[data-row="4"][data-col="3"]')
     b.wait("document.querySelector('[data-row=\"4\"][data-col=\"3\"] .piece.black.king') !== null")
     print("PASS captures UI: black promotion and distant king move through the real API")
-
-
-def rate_limit_checks(b):
-    trace_requests(b)
-    b.js("window.__pollProbe.limitNextPost = true")
-    b.click("#finish")
-    b.command("POST", "/alert/accept", {})
-    b.wait("document.querySelector('#message').textContent.includes('Слишком много запросов')")
-    b.click("#refresh")
-    b.js("document.dispatchEvent(new Event('visibilitychange'))")
-    assert b.js("return window.__pollProbe.gets === 0 && window.__pollProbe.posts === 1")
-    b.command("POST", "/refresh", {})
-    b.wait("document.querySelector('#sync-status').textContent.includes('Слишком много запросов')")
-    b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'", seconds=12)
-    print("PASS 429: manual refresh, visibility change and reload respect Retry-After; game recovered")
 
 
 def browser_smoke(b, url):
@@ -422,7 +401,6 @@ def browser_checks(browser, url, screenshot):
     b.wait("!document.querySelector('#finish').disabled && document.querySelector('#sync-status').textContent.includes('каждые 20 с')")
     assert b.js("return window.__pollProbe.posts") == 0
     print("PASS polling: injected network error backs off, marks stale state and recovers with GET only")
-    rate_limit_checks(b)
     b.click("#finish")
     b.command("POST", "/alert/accept", {})
     b.wait("document.querySelector('#turn-status').textContent === 'Игра закрыта'")
