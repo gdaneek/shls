@@ -1,0 +1,25 @@
+x-syslog: &syslog
+  driver: syslog
+  options:
+    syslog-address: "udp://127.0.0.1:${SECURITY_SYSLOG_PORT:-1514}"
+    syslog-format: rfc5424micro
+    tag: "{{.Name}}"
+
+services:
+  frontend: {logging: *syslog}
+  game-api: {logging: *syslog}
+  event-worker: {logging: *syslog}
+  postgres: {logging: *syslog}
+  postgres-standby: {logging: *syslog}
+  postgres-maintenance: {logging: *syslog}
+  redis: {logging: *syslog}
+  rabbitmq: {logging: *syslog}
+  rabbitmq-2: {logging: *syslog}
+  rabbitmq-3: {logging: *syslog}
+  prometheus: {logging: *syslog}
+  grafana: {logging: *syslog}
+  node-exporter: {logging: *syslog}
+  nginx-exporter: {logging: *syslog}
+  postgres-exporter: {logging: *syslog}
+  postgres-standby-exporter: {logging: *syslog}
+  redis-exporter: {logging: *syslog}
