@@ -1,0 +1,135 @@
+x-exporter: &exporter
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+x-postgres-metrics: &postgres-metrics
+  <<: *exporter
+  image: prometheuscommunity/postgres-exporter:v0.18.1
+
+x-postgres-login: &postgres-login
+  DATA_SOURCE_USER: mini_checkers_monitor
+  DATA_SOURCE_PASS: ${POSTGRES_EXPORTER_PASSWORD:?set POSTGRES_EXPORTER_PASSWORD in .env}
+
+services:
+  prometheus:
+    <<: *exporter
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.listen-address=10.10.4.2:9090
+    volumes:
+      - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - type: bind
+        source: ./build/monitoring/balancing
+        target: /etc/prometheus/balancing
+        read_only: true
+        bind: {create_host_path: false}
+      - ./.local/tls/ca.crt:/etc/prometheus/ca.crt:ro
+      - prometheus-data:/prometheus
+    networks:
+      monitoring: {ipv4_address: 10.10.4.2}
+      public: {ipv4_address: 10.10.1.5}
+      messaging: {ipv4_address: 10.10.3.7}
+
+  grafana:
+    <<: *exporter
+    image: grafana/grafana:13.4.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_PROTOCOL: https
+      GF_SERVER_CERT_FILE: /etc/grafana/tls/server.crt
+      GF_SERVER_CERT_KEY: /etc/grafana/tls/server.key
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./.local/tls/runtime/server.crt:/etc/grafana/tls/server.crt:ro
+      - ./.local/tls/runtime/server.key:/etc/grafana/tls/server.key:ro
+      - ./infra/monitoring/datasource.yml:/etc/grafana/provisioning/datasources/prometheus.yaml:ro
+      - grafana-data:/var/lib/grafana
+    tmpfs: [/tmp]
+    networks:
+      monitoring: {ipv4_address: 10.10.4.3}
+      public: {ipv4_address: 10.10.1.7, gw_priority: 1}
+
+  node-exporter:
+    <<: *exporter
+    image: prom/node-exporter:v1.13.1
+    user: "65534:65534"
+    pid: host
+    uts: host
+    command:
+      - --path.rootfs=/host
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --no-collector.netdev.netlink
+    volumes:
+      - /:/host:ro,rslave
+      # Read host interface counters while serving HTTP on the monitoring bridge.
+      - /proc/1/net:/host/proc/net:ro
+    networks:
+      monitoring: {ipv4_address: 10.10.4.4}
+
+  nginx-exporter:
+    <<: *exporter
+    image: nginx/nginx-prometheus-exporter:1.5.1
+    command: [--nginx.scrape-uri=http://frontend:8082/stub_status]
+    networks:
+      public: {ipv4_address: 10.10.1.6}
+
+  game-api:
+    environment:
+      PROMETHEUS_IP: 10.10.1.5
+
+  postgres:
+    environment: &monitor-secret
+      POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?set POSTGRES_EXPORTER_PASSWORD in .env}
+
+  postgres-standby:
+    environment: *monitor-secret
+
+  postgres-exporter:
+    <<: *postgres-metrics
+    environment:
+      <<: *postgres-login
+      DATA_SOURCE_URI: postgres:5432/mini_checkers?sslmode=disable
+    networks:
+      monitoring: {ipv4_address: 10.10.4.10}
+      data: {ipv4_address: 10.10.2.8}
+
+  postgres-standby-exporter:
+    <<: *postgres-metrics
+    environment:
+      <<: *postgres-login
+      DATA_SOURCE_URI: postgres-standby:5432/mini_checkers?sslmode=disable
+    networks:
+      monitoring: {ipv4_address: 10.10.4.11}
+      data: {ipv4_address: 10.10.2.9}
+
+  redis-exporter:
+    <<: *exporter
+    image: oliver006/redis_exporter:v1.80.1
+    environment:
+      REDIS_ADDR: redis://redis:6379
+    networks:
+      monitoring: {ipv4_address: 10.10.4.12}
+      data: {ipv4_address: 10.10.2.10}
+
+networks:
+  monitoring:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: mc-monitor
+    ipam:
+      config:
+        - subnet: 10.10.4.0/24
+          gateway: 10.10.4.1
+
+volumes:
+  prometheus-data:
+  grafana-data:
