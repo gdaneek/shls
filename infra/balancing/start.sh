@@ -4,6 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 cluster=(docker compose -f infra/balancing/compose.yaml)
 ingress=(docker compose -f docker-compose.yml -f infra/balancing/ingress.yaml)
+if [[ ${CHECKERS_SECURITY_MONITORING:-0} == 1 ]]; then
+  cluster+=(-f infra/balancing/security.yaml)
+  ingress+=(-f infra/monitoring/compose.yaml -f infra/security/compose.yaml -f infra/security/logging.yaml)
+fi
 leaf=.local/tls/runtime/server.pem
 if [[ ! -s "$leaf" ]]; then
   echo "Missing $leaf. Initialize the local TLS certificate before starting K3s." >&2
