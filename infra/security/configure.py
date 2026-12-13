@@ -79,11 +79,20 @@ def configure_input(api):
             "store_full_message": False, "expand_structured_data": False,
         },
     })
-    api.save(f"/system/inputs/{input_id}/extractors", "extractors", {
-        "title": "Nginx access JSON", "extractor_type": "json", "source_field": "message",
-        "target_field": "http_access", "extractor_config": {"key_prefix": "http_"},
-        "condition_type": "regex", "condition_value": r'^\s*\{\s*"event"\s*:\s*"http_access"',
+    extractors = f"/system/inputs/{input_id}/extractors"
+    # Graylog can include the RFC 5424 application name and "-" before the Nginx JSON.
+    api.save(extractors, "extractors", {
+        "title": "Nginx access payload", "extractor_type": "regex", "source_field": "message",
+        "target_field": "nginx_access_json",
+        "extractor_config": {"regex_value": r'^\s*(?:[^\s{}]+ - )?(\{"event":"http_access",.*\})\s*$'},
+        "condition_type": "string", "condition_value": '"event":"http_access"',
         "order": 0, "cursor_strategy": "copy", "converters": [],
+    })
+    api.save(extractors, "extractors", {
+        "title": "Nginx access JSON", "extractor_type": "json", "source_field": "nginx_access_json",
+        "target_field": "http_access", "extractor_config": {"key_prefix": "http_"},
+        "condition_type": "none", "condition_value": "",
+        "order": 1, "cursor_strategy": "copy", "converters": [],
     })
     return input_id
 

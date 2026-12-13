@@ -41,6 +41,8 @@ infra/postgres/configure-monitoring.sh
 принять и стартовые журналы приложения. Настройки и индексы сохраняются
 в именованных томах. Повторный запуск `configure.py` обновляет правила.
 Веб-интерфейс доступен на `https://localhost:9000` с проектным CA.
+Если порт изменён в `.env`, укажите фактический адрес в `GRAYLOG_URL`
+перед запуском скрипта настройки или теста.
 
 Если VPN блокирует опубликованный порт Docker, задайте в `.env`
 `GRAYLOG_HTTP_EXTERNAL_URI=https://localhost:19000/` до запуска Graylog.
@@ -54,6 +56,9 @@ socat TCP-LISTEN:19000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -
 и проверок экспортируйте `GRAYLOG_URL=https://localhost:19000`.
 
 ## Что видно на стенде
+
+У строки Nginx Graylog сначала отделяет JSON от префикса syslog, затем
+извлекает поля `http_method`, `http_path` и числовой `http_status`.
 
 | Что искать в Graylog | Как интерпретировать |
 |---|---|
@@ -80,6 +85,8 @@ CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monito
 внутренний UDP-вход Graylog и принимает HTTP-уведомления. Внешнего порта syslog
 нет. Недоступность входа Graylog может привести к потере датаграмм.
 Доступ к каталогу сокета на хосте ограничен владельцем `.local/security`.
+Сам Nginx отправляет в Graylog копию журнала доставки. Его диагностические
+ошибки доступны через `docker compose logs notifications`.
 
 Для дополнительного стенда с балансировкой выполните
 `CHECKERS_SECURITY_MONITORING=1 infra/balancing/start.sh` после основного запуска.
