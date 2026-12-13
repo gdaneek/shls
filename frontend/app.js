@@ -49,17 +49,21 @@ function stopPollTimer() {
   pollTimer = null;
 }
 
+function canPoll() {
+  return game && game.status !== "finished" && !busy && !pollRequest && !document.hidden;
+}
+
 function schedulePoll() {
   stopPollTimer();
   syncStatus();
-  if (game && game.status !== "finished" && !busy && !pollRequest && !document.hidden) {
-    pollTimer = setTimeout(pollNow, retryAt > Date.now() ? retryAt - Date.now() : pollDelay);
-  }
+  if (!canPoll()) return;
+  const remaining = retryAt - Date.now();
+  pollTimer = setTimeout(pollNow, remaining > 0 ? remaining : pollDelay);
 }
 
 function pollNow() {
   stopPollTimer();
-  if (!game || game.status === "finished" || busy || pollRequest || document.hidden) return;
+  if (!canPoll()) return;
   if (retryAt > Date.now()) { schedulePoll(); return; }
   const id = game.game_id;
   pollRequest = (async () => {
@@ -163,23 +167,35 @@ function isCell(value) {
     value.every((coordinate) => Number.isInteger(coordinate) && coordinate >= 0 && coordinate < 8);
 }
 
-function setGame(value) {
-  if (!uuid.test(value.game_id) || !Array.isArray(value.board) || value.board.length !== 8 ||
-      !value.board.every((row) => typeof row === "string" && /^[.wbWB]{8}$/.test(row)) ||
+function isBoard(value) {
+  return Array.isArray(value) && value.length === 8 &&
+    value.every((row) => typeof row === "string" && /^[.wbWB]{8}$/.test(row));
+}
+
+function isMove(move) {
+  return isCell(move.from) && isCell(move.to) && (move.capture === null || isCell(move.capture));
+}
+
+function validateGame(value) {
+  if (!uuid.test(value.game_id) || !isBoard(value.board) ||
       !Object.hasOwn(statusName, value.status) || !Object.hasOwn(sideName, value.current_turn) ||
       !Number.isInteger(value.version) || value.version < 1 ||
       (value.winner !== null && !Object.hasOwn(sideName, value.winner)) ||
       (value.capture_from !== null && !isCell(value.capture_from)) ||
       !Array.isArray(value.captured_cells) || !value.captured_cells.every(isCell) ||
-      !Array.isArray(value.legal_moves) || !value.legal_moves.every((move) =>
-        isCell(move.from) && isCell(move.to) && (move.capture === null || isCell(move.capture)))) {
+      !Array.isArray(value.legal_moves) || !value.legal_moves.every(isMove)) {
     throw new Error("Сервер вернул некорректное состояние игры.");
   }
+}
+
+function setGame(value) {
+  validateGame(value);
+  const sameGame = game?.game_id === value.game_id;
   // Redis may briefly return an older version. Never roll back a known state.
-  if (game?.game_id === value.game_id && game.version > value.version) return false;
-  const changed = game?.game_id !== value.game_id || game.version !== value.version;
+  if (sameGame && game.version > value.version) return false;
+  const changed = !sameGame || game.version !== value.version;
   const recovering = stale;
-  if (game?.game_id !== value.game_id || !game.board) $("connect-id").value = value.game_id;
+  if (!sameGame || !game.board) $("connect-id").value = value.game_id;
   game = value;
   stale = false;
   if (changed) selected = canMove() && game.capture_from ? [...game.capture_from] : null;
