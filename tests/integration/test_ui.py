@@ -156,14 +156,18 @@ def http_checks(url, full):
     assert status == 200 and b'id="board"' in page and b'/app.js' in page
     assert headers["X-Content-Type-Options"] == "nosniff"
     assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+    assert "font-src 'self'" in headers["Content-Security-Policy"]
     assert headers["Cache-Control"] == "no-store"
-    assert json.loads(fetch(url + "/api/hello")[2]) == {"message": "hello-world"}
+    status, headers, body = fetch(url + "/api/hello")
+    assert status == 200 and json.loads(body) == {"message": "hello-world"}
+    assert headers["Cache-Control"] == "no-store"
     if not full:
         print("PASS HTTPS: frontend, security headers and Game API")
         return
     for path, mime in [("/app.js", "javascript"), ("/style.css", "text/css")]:
         status, headers, body = fetch(url + path)
         assert status == 200 and mime in headers["Content-Type"] and body
+        assert "max-age=60" in headers.get_all("Cache-Control")
     assert json.loads(fetch(url + "/hello")[2]) == {"message": "hello-world"}
     assert fetch(url + "/missing")[0] == 404
     assert fetch(url + "/nginx.conf")[0] == 404
@@ -243,10 +247,12 @@ def capture_checks(b, url, screenshot):
     print("PASS captures UI: compulsory capture, promotion during chain, forced selection after reload, ghost removal, automatic win")
 
     b.switch(white)
+    b.click("#switch-game")
     b.click("#create")
     b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'")
     game = b.js("return document.querySelector('#game-id').value")
     b.switch(black)
+    b.click("#switch-game")
     b.fill("#connect-id", game)
     b.click("#join")
     b.wait("document.querySelector('#game-id').value === " + json.dumps(game))
@@ -287,6 +293,14 @@ def browser_smoke(b, url):
 def browser_checks(browser, url, screenshot):
     b = browser
     white = b.new_tab(url)
+    b.wait("document.fonts.size > 0 && [...document.fonts].every(f => f.status === 'loaded')")
+    assert b.js("return document.querySelectorAll('.cell:not(:disabled)').length === 0")
+    position = "return Array.from(document.querySelectorAll('.cell'), c => c.getAttribute('aria-label'))"
+    preview = b.js(position)
+    b.click("#show-rules")
+    b.wait("document.querySelector('#rules').open")
+    b.click("#rules button")
+    b.wait("!document.querySelector('#rules').open")
     b.fill("#account-token", player_access_key())
     b.fill("#connect-id", "not-a-game")
     b.click("#join")
@@ -295,6 +309,7 @@ def browser_checks(browser, url, screenshot):
     b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'")
     game = b.js("return document.querySelector('#game-id').value")
     assert b.js("return document.querySelectorAll('.piece').length") == 24
+    assert b.js(position) == preview
     assert b.js("return document.querySelectorAll('.cell:not(:disabled)').length") == 0
     assert b.js("return document.querySelector('#player-side').textContent") == "Белые"
     assert b.js("return !document.body.textContent.includes(JSON.parse(sessionStorage.getItem('mini-checkers:player:' + document.querySelector('#game-id').value)).player_token) && !location.href.includes('token') && localStorage.length === 0")
@@ -320,10 +335,12 @@ def browser_checks(browser, url, screenshot):
     b.click('[data-row="5"][data-col="0"]')
     assert b.js("return document.querySelectorAll('.cell.legal').length") == 1
     b.js("window.__selectedCell = document.querySelector('.selected')")
+    b.click("#switch-game")
     b.fill("#connect-id", "draft")
     b.wait("window.__pollProbe.gets >= 1 && window.__pollProbe.active === 0")
     assert b.js("return document.querySelector('.selected') === window.__selectedCell && document.querySelector('#connect-id').value === 'draft'")
     b.fill("#connect-id", game)
+    b.click("#switch-game")
     print("PASS polling: unchanged state preserves selected piece, DOM and form input")
 
     # Start a manual refresh during a deliberately delayed automatic GET.
@@ -366,6 +383,7 @@ def browser_checks(browser, url, screenshot):
     b.click("#open")
     b.wait("document.querySelector('#player-side').textContent === 'Зритель'")
     assert b.js("return document.querySelector('#finish').disabled && document.querySelectorAll('.cell:not(:disabled)').length === 0")
+    b.click("#switch-game")
     b.click("#join")
     b.wait("document.querySelector('#message').classList.contains('error')")
     assert b.js("return document.querySelector('#player-side').textContent") == "Зритель"
@@ -388,6 +406,7 @@ def browser_checks(browser, url, screenshot):
     assert b.js("return window.__pollProbe.gets") == 0
     print("PASS polling: resignation arrives automatically and finished game stops polling")
 
+    b.click("#switch-game")
     b.click("#create")
     b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'")
     trace_requests(b)
