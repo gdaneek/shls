@@ -15,6 +15,8 @@
 #include <string>
 #include <thread>
 
+#include "shls/rabbitmq.h"
+
 /// @brief Непрозрачный тип соединения, определённый в rabbitmq-c.
 struct amqp_connection_state_t_;
 
@@ -29,18 +31,8 @@ namespace mini_checkers {
  */
 class EventPublisher {
  public:
-  /**
-   * @brief Настройки подключения к брокеру и долговечной очереди.
-   * @note Адреса перечисляются без пробелов и пустых элементов. Все брокеры
-   * используют один порт, учётные данные и виртуальный хост /.
-   */
-  struct Config {
-    std::string host; ///< Адреса брокеров через запятую для циклического перебора.
-    int port = 5672; ///< TCP-порт AMQP.
-    std::string user; ///< Имя пользователя брокера.
-    std::string password; ///< Пароль брокера.
-    std::string queue; ///< Имя долговечной кворумной очереди.
-  };
+  /// @brief Настройки подключения издателя к брокеру.
+  using Config = RabbitMqConfig;
 
   /**
    * @brief Задаёт настройки брокера и клиенты хранилищ без запуска потока.

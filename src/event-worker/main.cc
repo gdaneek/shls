@@ -11,7 +11,6 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <ctime>
 #include <iostream>
 #include <fstream>
@@ -19,6 +18,8 @@
 #include <string>
 #include <string_view>
 #include <thread>
+
+#include "shls/rabbitmq.h"
 
 namespace {
 
@@ -42,19 +43,6 @@ void MarkProgress() {
 }
 
 void HandleStopSignal(int) { g_stop = true; }
-
-struct Config {
-  std::string host;
-  int port = 5672;
-  std::string user;
-  std::string password;
-  std::string queue;
-};
-
-std::string Env(const char* name, const std::string& fallback) {
-  const char* value = std::getenv(name);
-  return value != nullptr && *value != '\0' ? value : fallback;
-}
 
 std::string JsonEscape(std::string_view text) {
   std::string escaped;
@@ -112,7 +100,8 @@ bool IsOk(const amqp_rpc_reply_t& reply) {
   return reply.reply_type == AMQP_RESPONSE_NORMAL;
 }
 
-bool Connect(amqp_connection_state_t connection, const Config& config,
+bool Connect(amqp_connection_state_t connection,
+             const mini_checkers::RabbitMqConfig& config,
              const std::string& host) {
   amqp_socket_t* socket = amqp_tcp_socket_new(connection);
   if (socket == nullptr ||
@@ -211,24 +200,18 @@ int main(int argc, char** argv) {
   sigaction(SIGTERM, &action, nullptr);
   sigaction(SIGINT, &action, nullptr);
 
-  const Config config{
-      .host = Env("RABBITMQ_HOST", "rabbitmq,rabbitmq-2,rabbitmq-3"),
-      .port = std::stoi(Env("RABBITMQ_PORT", "5672")),
-      .user = Env("RABBITMQ_USER", "mini_checkers"),
-      .password = Env("RABBITMQ_PASSWORD", ""),
-      .queue = Env("EVENTS_QUEUE", "game.events.quorum"),
-  };
-  if (config.password.empty()) {
-    Log("error", "environment variable RABBITMQ_PASSWORD is required");
+  mini_checkers::RabbitMqConfig config;
+  try {
+    config = mini_checkers::RabbitMqConfig::FromEnv();
+  } catch (const std::runtime_error& error) {
+    Log("error", error.what());
     return 1;
   }
 
   uint64_t processed_total = 0;
   std::size_t next_host = 0;
   while (!g_stop) {
-    const auto end = config.host.find(',', next_host);
-    const auto host = config.host.substr(next_host, end - next_host);
-    next_host = end == std::string::npos ? 0 : end + 1;
+    const auto host = config.NextHost(next_host);
     amqp_connection_state_t connection = amqp_new_connection();
     if (Connect(connection, config, host)) {
       MarkProgress();

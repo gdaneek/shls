@@ -27,6 +27,11 @@ endfunction()
 
 add_subdirectory(third-party)
 
+add_library(rabbitmq-client STATIC src/common/rabbitmq.cc)
+target_include_directories(rabbitmq-client PUBLIC "${PROJECT_SOURCE_DIR}")
+target_link_libraries(rabbitmq-client PUBLIC rabbitmq::rabbitmq-static)
+enable_project_coverage(rabbitmq-client)
+
 add_executable(game-api
   src/game-api/main.cc
   src/game-api/game_api.cc
@@ -34,11 +39,11 @@ add_executable(game-api
   src/game-api/event_publisher.cc
 )
 target_include_directories(game-api PRIVATE "${PROJECT_SOURCE_DIR}")
-target_link_libraries(game-api PRIVATE Drogon::Drogon rabbitmq::rabbitmq-static)
+target_link_libraries(game-api PRIVATE Drogon::Drogon rabbitmq-client)
 enable_project_coverage(game-api)
 
 add_executable(event-worker src/event-worker/main.cc)
-target_link_libraries(event-worker PRIVATE rabbitmq::rabbitmq-static)
+target_link_libraries(event-worker PRIVATE rabbitmq-client)
 enable_project_coverage(event-worker)
 
 if(BUILD_TESTING)

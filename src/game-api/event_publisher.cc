@@ -90,9 +90,7 @@ void EventPublisher::Run() {
 }
 
 bool EventPublisher::Connect() {
-  const auto end = config_.host.find(',', next_host_);
-  const auto host = config_.host.substr(next_host_, end - next_host_);
-  next_host_ = end == std::string::npos ? 0 : end + 1;
+  const auto host = config_.NextHost(next_host_);
   connection_ = amqp_new_connection();
   amqp_socket_t* socket = amqp_tcp_socket_new(connection_);
   if (socket == nullptr ||
