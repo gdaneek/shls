@@ -88,12 +88,24 @@ TEST(GameRules, MenCaptureBackwards) {
 }
 
 TEST(GameRules, PlayerChoosesBetweenCaptureBranches) {
-  const auto position = PositionWith({{{5, 2}, 'w'}, {{4, 1}, 'b'},
+  const Cell from{5, 2};
+  const Cell left{3, 0};
+  const Cell right{3, 4};
+  const auto position = PositionWith({{from, 'w'}, {{4, 1}, 'b'},
                                       {{4, 3}, 'b'}, {{2, 5}, 'b'}});
-  EXPECT_FALSE(ValidateMove(position, {5, 2}, {3, 0}));
-  EXPECT_FALSE(ValidateMove(position, {5, 2}, {3, 4}));
-  EXPECT_EQ(ApplyMove(position, {5, 2}, {3, 0}).position.turn, Side::kBlack);
-  EXPECT_EQ(ApplyMove(position, {5, 2}, {3, 4}).position.turn, Side::kWhite);
+  const auto moves = LegalMoves(position);
+  ASSERT_EQ(moves.size(), 2u);
+  EXPECT_EQ(moves[0].from, from);
+  EXPECT_EQ(moves[0].to, left);
+  EXPECT_EQ(moves[0].captured_cell, CellIndex({4, 1}));
+  EXPECT_EQ(moves[1].from, from);
+  EXPECT_EQ(moves[1].to, right);
+  EXPECT_EQ(moves[1].captured_cell, CellIndex({4, 3}));
+
+  EXPECT_FALSE(ValidateMove(position, from, left));
+  EXPECT_FALSE(ValidateMove(position, from, right));
+  EXPECT_EQ(ApplyMove(position, from, left).position.turn, Side::kBlack);
+  EXPECT_EQ(ApplyMove(position, from, right).position.turn, Side::kWhite);
 }
 
 TEST(GameRules, FlyingKingAndCapture) {

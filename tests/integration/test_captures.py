@@ -23,6 +23,12 @@ class Captures(unittest.TestCase):
         self.assertEqual(actual, status, state)
         return state
 
+    def assert_persisted_state(self, game, expected):
+        wait_for(lambda: outbox_empty(game))
+        status, headers, state = request("GET", f"/games/{game}")
+        self.assertEqual((status, headers["x-cache"]), (200, "MISS"))
+        self.assertEqual(state, expected)
+
     def test_mandatory_and_backward_capture(self):
         game, white, _ = fixture([(3, 2, "w"), (5, 0, "w"), (4, 3, "b"), (0, 1, "b")])
         self.move(game, white, [5, 0], [4, 1], 422)
@@ -71,6 +77,8 @@ class Captures(unittest.TestCase):
         state = self.move(game, white, [2, 1], [0, 3])
         self.assertEqual(state["board"][0][3], "W")
         self.assertEqual(state["capture_from"], [0, 3])
+        self.assertEqual(state["captured_cells"], [[1, 2]])
+        self.assert_persisted_state(game, state)
         self.move(game, white, [0, 3], [1, 4], 422)
         state = self.move(game, white, [0, 3], [4, 7])
         self.assertEqual((state["status"], state["winner"]), ("finished", "white"))
@@ -103,6 +111,8 @@ class Captures(unittest.TestCase):
         self.assertEqual(state["winner"], "black")
         self.assertEqual(state["board"][4][1], ".")
         self.assertIsNone(state["capture_from"])
+        self.assertEqual(state["captured_cells"], [])
+        self.assert_persisted_state(game, state)
 
     def test_concurrent_chain_legs_only_one_commits(self):
         game, white, _ = fixture([(5, 0, "w"), (4, 1, "b"), (2, 1, "b"), (2, 3, "b")])

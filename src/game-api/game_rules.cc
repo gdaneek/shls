@@ -28,39 +28,55 @@ bool Captured(const Position& position, int index) {
          position.captured.end();
 }
 
+bool IsEmpty(const Position& position, Cell cell) {
+  return OnBoard(cell) && position.board[CellIndex(cell)] == kEmptyCell;
+}
+
+void AppendQuietMoves(const Position& position, Cell from, Cell direction,
+                      bool king, std::vector<Move>& moves) {
+  if (!king && direction.row != (position.turn == Side::kWhite ? -1 : 1)) return;
+
+  for (Cell to = Step(from, direction); IsEmpty(position, to);
+       to = Step(to, direction)) {
+    moves.push_back({from, to, -1});
+    if (!king) break;
+  }
+}
+
+void AppendCaptures(const Position& position, Cell from, Cell direction,
+                    bool king, std::vector<Move>& moves) {
+  Cell victim = Step(from, direction);
+  while (king && IsEmpty(position, victim)) victim = Step(victim, direction);
+  if (!OnBoard(victim)) return;
+
+  const int victim_index = CellIndex(victim);
+  if (!Owns(Opponent(position.turn), position.board[victim_index]) ||
+      Captured(position, victim_index)) {
+    return;
+  }
+
+  for (Cell to = Step(victim, direction); IsEmpty(position, to);
+       to = Step(to, direction)) {
+    moves.push_back({from, to, victim_index});
+    if (!king) break;
+  }
+}
+
 std::vector<Move> GenerateMoves(const Position& position, bool captures) {
   std::vector<Move> moves;
-  if (position.board.size() != 64) return moves;
-  for (int index = 0; index < 64; ++index) {
+  constexpr int kCellCount = kBoardSize * kBoardSize;
+  if (position.board.size() != kCellCount) return moves;
+  for (int index = 0; index < kCellCount; ++index) {
     if (position.capture_from >= 0 && index != position.capture_from) continue;
     const char piece = position.board[index];
     if (!Owns(position.turn, piece) || Captured(position, index)) continue;
-    const Cell from{index / 8, index % 8};
-    const bool king = piece == 'W' || piece == 'B';
+    const Cell from{index / kBoardSize, index % kBoardSize};
+    const bool king = piece == kWhiteKing || piece == kBlackKing;
     for (Cell direction : kDirections) {
-      Cell next = Step(from, direction);
-      if (!captures) {
-        if (!king && direction.row != (position.turn == Side::kWhite ? -1 : 1)) continue;
-        while (OnBoard(next) && position.board[CellIndex(next)] == '.') {
-          moves.push_back({from, next, -1});
-          if (!king) break;
-          next = Step(next, direction);
-        }
-        continue;
-      }
-      if (king) {
-        while (OnBoard(next) && position.board[CellIndex(next)] == '.') {
-          next = Step(next, direction);
-        }
-      }
-      if (!OnBoard(next)) continue;
-      const int victim = CellIndex(next);
-      if (!Owns(Opponent(position.turn), position.board[victim]) || Captured(position, victim)) continue;
-      next = Step(next, direction);
-      while (OnBoard(next) && position.board[CellIndex(next)] == '.') {
-        moves.push_back({from, next, victim});
-        if (!king) break;
-        next = Step(next, direction);
+      if (captures) {
+        AppendCaptures(position, from, direction, king, moves);
+      } else {
+        AppendQuietMoves(position, from, direction, king, moves);
       }
     }
   }
