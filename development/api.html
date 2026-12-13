@@ -62,6 +62,8 @@
 <li class="toctree-l1"><a class="reference internal" href="../architecture/security.html">Сегментация и firewall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../architecture/reliability.html">Надёжность и резервные копии</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../architecture/service-levels.html">Уровень обслуживания и наблюдаемость</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/monitoring.html">Технический мониторинг</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/security-monitoring.html">Журналы и уведомления в Graylog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../api/library_root.html">Документация API</a></li>
 </ul>
 
@@ -94,7 +96,7 @@
 <section id="id1">
 <h2>Контракт<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h2>
 <p>В таблице внутренние пути API. С хоста добавьте <code class="docutils literal notranslate"><span class="pre">/api</span></code>: базовый адрес —
-<code class="docutils literal notranslate"><span class="pre">http://127.0.0.1:8000/api</span></code>. Nginx убирает этот префикс и обращается к
+<code class="docutils literal notranslate"><span class="pre">https://127.0.0.1:8000/api</span></code>. Nginx убирает этот префикс и обращается к
 <code class="docutils literal notranslate"><span class="pre">game-api:8000</span></code>.</p>
 <table class="docutils align-default">
 <thead>
@@ -115,6 +117,14 @@
 <tr class="row-even"><td><p>GET</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/health/ready</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">200</span></code>, PostgreSQL/outbox доступны; иначе <code class="docutils literal notranslate"><span class="pre">503</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>POST</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">/users</span></code></p></td>
+<td><p>Администратор создаёт пользователя. Ответ <code class="docutils literal notranslate"><span class="pre">201</span></code> содержит однократно выданный <code class="docutils literal notranslate"><span class="pre">access_token</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p>PATCH</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">/users/{username}</span></code></p></td>
+<td><p>Администратор меняет роль. Ответ <code class="docutils literal notranslate"><span class="pre">200</span></code> содержит имя и новую роль.</p></td>
 </tr>
 <tr class="row-odd"><td><p>POST</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/games</span></code></p></td>
@@ -138,8 +148,18 @@
 </tr>
 </tbody>
 </table>
-<p>Create/join возвращают <code class="docutils literal notranslate"><span class="pre">game_id</span></code>, <code class="docutils literal notranslate"><span class="pre">side</span></code>, <code class="docutils literal notranslate"><span class="pre">player_token</span></code>. Чтение доступно по
-UUID без токена; ход и завершение требуют <code class="docutils literal notranslate"><span class="pre">X-Player-Token</span></code>. Тело хода:</p>
+<p>Читать партию по UUID может любой зритель с разрешённого IP. Для записи нужен
+заголовок <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Bearer</span> <span class="pre">&lt;access_token&gt;</span></code> учётной записи с ролью
+<code class="docutils literal notranslate"><span class="pre">player</span></code> или <code class="docutils literal notranslate"><span class="pre">admin</span></code>. Create/join возвращают <code class="docutils literal notranslate"><span class="pre">game_id</span></code>, <code class="docutils literal notranslate"><span class="pre">side</span></code> и отдельный
+<code class="docutils literal notranslate"><span class="pre">player_token</span></code>. При ходе и завершении партии его передают в <code class="docutils literal notranslate"><span class="pre">X-Player-Token</span></code>.
+В браузере ключ учётной записи вводят в поле над кнопкой «Создать игру».</p>
+<p>Для первого администратора оператор запускает на работающем стенде
+<code class="docutils literal notranslate"><span class="pre">infra/postgres/bootstrap-admin.sh</span> <span class="pre">&lt;username&gt;</span></code> и сохраняет выданный ключ.
+Последующие учётные записи создаются через API. Тело запроса для создания
+игрока — <code class="docutils literal notranslate"><span class="pre">{&quot;username&quot;:&quot;alice&quot;,&quot;role&quot;:&quot;player&quot;}</span></code>, для перевода в зрители —
+<code class="docutils literal notranslate"><span class="pre">{&quot;role&quot;:&quot;viewer&quot;}</span></code>. Администратор может понизить другого администратора.
+Попытка понизить собственную роль возвращает <code class="docutils literal notranslate"><span class="pre">409</span></code>.</p>
+<p>Пример тела запроса для игрового хода</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"from"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="nt">"to"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]}</span>
 </pre></div>
 </div>
@@ -200,11 +220,17 @@ UUID без токена; ход и завершение требуют <code cl
 <tr class="row-even"><td><p>400</p></td>
 <td><p>Неверный JSON координат</p></td>
 </tr>
-<tr class="row-odd"><td><p>401 / 403</p></td>
-<td><p>Нет токена / токен не принадлежит игроку</p></td>
+<tr class="row-odd"><td><p>401</p></td>
+<td><p>Нет действительного ключа учётной записи или обязательного ключа стороны</p></td>
 </tr>
-<tr class="row-even"><td><p>404</p></td>
+<tr class="row-even"><td><p>403</p></td>
+<td><p>Клиентский IP отсутствует в списке разрешённых, роль не даёт права на действие или ключ стороны не принадлежит игроку</p></td>
+</tr>
+<tr class="row-odd"><td><p>404</p></td>
 <td><p>Некорректный или отсутствующий UUID</p></td>
+</tr>
+<tr class="row-even"><td><p>405</p></td>
+<td><p>Метод запроса отсутствует в списке разрешённых WAF</p></td>
 </tr>
 <tr class="row-odd"><td><p>409</p></td>
 <td><p>Неверный статус, очередь или конфликт версии</p></td>
@@ -212,8 +238,14 @@ UUID без токена; ход и завершение требуют <code cl
 <tr class="row-even"><td><p>413</p></td>
 <td><p>Тело запроса больше 1 КиБ</p></td>
 </tr>
-<tr class="row-odd"><td><p>422</p></td>
+<tr class="row-odd"><td><p>415</p></td>
+<td><p>Для создания пользователя, смены роли или хода нужен <code class="docutils literal notranslate"><span class="pre">Content-Type:</span> <span class="pre">application/json</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>422</p></td>
 <td><p>Координаты вне доски или запрещённый ход</p></td>
+</tr>
+<tr class="row-odd"><td><p>429</p></td>
+<td><p>С IP уже допущено 10 запросов за последние 60 с. Время ожидания указано в <code class="docutils literal notranslate"><span class="pre">Retry-After</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>503</p></td>
 <td><p>БД недоступна</p></td>

@@ -20,6 +20,8 @@ Program Listing for File game_api.h
    #include <drogon/utils/coroutine.h>
    #include <json/value.h>
    
+   #include <atomic>
+   #include <cstdint>
    #include <optional>
    #include <string>
    
@@ -36,9 +38,20 @@ Program Listing for File game_api.h
    
      void RegisterRoutes();
    
+     void RegisterMetrics(const std::string& prometheus_ip);
+   
     private:
      using Response = drogon::HttpResponsePtr;
      using Request = drogon::HttpRequestPtr;
+   
+     enum class Access {
+       kPlay,        
+       kManageUsers  
+     };
+   
+     drogon::Task<Response> CheckAccess(std::string token_hash, Access access);
+     drogon::Task<Response> CreateUser(Request request);
+     drogon::Task<Response> ChangeRole(Request request, std::string username);
    
      drogon::Task<Response> CreateGame(Request request);
    
@@ -58,6 +71,10 @@ Program Listing for File game_api.h
      drogon::orm::DbClientPtr db_; 
      drogon::nosql::RedisClientPtr redis_; 
      int cache_ttl_seconds_; 
+     std::atomic<std::uint64_t> games_created_{0}; 
+     std::atomic<std::uint64_t> moves_{0}; 
+     std::atomic<std::uint64_t> redis_reads_{0}; 
+     std::atomic<std::uint64_t> postgres_reads_{0}; 
    };
    
    }  // namespace mini_checkers

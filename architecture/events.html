@@ -62,6 +62,8 @@
 <li class="toctree-l1"><a class="reference internal" href="security.html">Сегментация и firewall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reliability.html">Надёжность и резервные копии</a></li>
 <li class="toctree-l1"><a class="reference internal" href="service-levels.html">Уровень обслуживания и наблюдаемость</a></li>
+<li class="toctree-l1"><a class="reference internal" href="monitoring.html">Технический мониторинг</a></li>
+<li class="toctree-l1"><a class="reference internal" href="security-monitoring.html">Журналы и уведомления в Graylog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../api/library_root.html">Документация API</a></li>
 </ul>
 
@@ -93,7 +95,7 @@
 <h1>События, outbox и worker<a class="headerlink" href="#outbox-worker" title="Ссылка на этот заголовок"></a></h1>
 <section id="id1">
 <h2>Путь события<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h2>
-<div class="graphviz"><object data="../_images/graphviz-ce849461d30786883c91edb4f6b31150d244b0e4.svg" type="image/svg+xml" class="graphviz">
+<div class="graphviz"><object data="../_images/graphviz-63ff7dbb9d144f45e35131caeff9dc9293974313.svg" type="image/svg+xml" class="graphviz">
 <p class="warning">SQL-коммит, инвалидация Redis, публикация события и обработка worker</p></object></div>
 <ol class="arabic simple">
 <li><p>API фиксирует изменение игры и outbox-событие в одной транзакции.</p></li>

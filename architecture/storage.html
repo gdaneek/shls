@@ -62,6 +62,8 @@
 <li class="toctree-l1"><a class="reference internal" href="security.html">Сегментация и firewall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reliability.html">Надёжность и резервные копии</a></li>
 <li class="toctree-l1"><a class="reference internal" href="service-levels.html">Уровень обслуживания и наблюдаемость</a></li>
+<li class="toctree-l1"><a class="reference internal" href="monitoring.html">Технический мониторинг</a></li>
+<li class="toctree-l1"><a class="reference internal" href="security-monitoring.html">Журналы и уведомления в Graylog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../api/library_root.html">Документация API</a></li>
 </ul>
 
@@ -96,8 +98,8 @@
 <p>Game API применяет <code class="docutils literal notranslate"><span class="pre">infra/postgres/schema.sql</span></code> при запуске. Один <code class="docutils literal notranslate"><span class="pre">DO</span></code>-блок
 атомарно создаёт таблицы и обновляет старую схему; повторное применение
 допустимо. В образе путь задан через <code class="docutils literal notranslate"><span class="pre">POSTGRES_SCHEMA_FILE</span></code>.</p>
-<div class="graphviz"><object data="../_images/graphviz-8fb71d0c6251b3a6f497b0ec706b116b4d34a698.svg" type="image/svg+xml" class="graphviz">
-<p class="warning">Таблицы games, game_players, moves и outbox_events</p></object></div>
+<div class="graphviz"><object data="../_images/graphviz-f4d715fef796b77e27ce418bb014229397fa2099.svg" type="image/svg+xml" class="graphviz">
+<p class="warning">Учётные записи, партии, участники, ходы и события outbox</p></object></div>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Таблица</p></th>
@@ -105,16 +107,19 @@
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">games</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">app_users</span></code></p></td>
+<td><p>Уникальное имя, роль и SHA-256 ключа учётной записи. Права этой записи действуют на уровне приложения.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">games</span></code></p></td>
 <td><p>Доска, статус, очередь, победитель, версия и незаконченная цепочка взятий.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">game_players</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">game_players</span></code></p></td>
 <td><p>Сторона и SHA-256 токена; максимум два игрока на партию.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">moves</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">moves</span></code></p></td>
 <td><p>История участков хода: координаты 0–63, жертва, превращение.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">outbox_events</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">outbox_events</span></code></p></td>
 <td><p>События, ожидающие подтверждения брокером.</p></td>
 </tr>
 </tbody>

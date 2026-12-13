@@ -1,0 +1,225 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="ru" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Технический мониторинг &mdash; Mini Checkers — документация</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=e59714d7" />
+      <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="../_static/collapsible-lists/css/tree_view.css?v=a885cde7" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=f5f217e7" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=372fde1a"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/translations.js?v=cd1d70c9"></script>
+      <script src="../_static/collapsible-lists/js/CollapsibleLists.compressed.js?v=73120307"></script>
+      <script src="../_static/collapsible-lists/js/apply-collapsible-lists.js?v=660e4f45"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Алфавитный указатель" href="../genindex.html" />
+    <link rel="search" title="Поиск" href="../search.html" />
+    <link rel="next" title="Журналы и уведомления в Graylog" href="security-monitoring.html" />
+    <link rel="prev" title="Уровень обслуживания и наблюдаемость" href="service-levels.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            Mini Checkers
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Поиск в документации" aria-label="Поиск в документации" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Меню навигации">
+              <p class="caption" role="heading"><span class="caption-text">Архитектура проекта</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="overview.html">Архитектура и компоненты</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../development/api.html">Игра и HTTP API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="storage.html">PostgreSQL и кеш</a></li>
+<li class="toctree-l1"><a class="reference internal" href="events.html">События, outbox и worker</a></li>
+<li class="toctree-l1"><a class="reference internal" href="security.html">Сегментация и firewall</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reliability.html">Надёжность и резервные копии</a></li>
+<li class="toctree-l1"><a class="reference internal" href="service-levels.html">Уровень обслуживания и наблюдаемость</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Технический мониторинг</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#linux">Запуск на Linux</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#explore">Что посмотреть в Explore</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id2">Стенд с балансировкой</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="security-monitoring.html">Журналы и уведомления в Graylog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../api/library_root.html">Документация API</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Меню навигации для мобильных устройств" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">Mini Checkers</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content style-external-links">
+          <div role="navigation" aria-label="Навигация по страницам">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Технический мониторинг</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/architecture/monitoring.md.txt" rel="nofollow"> Просмотреть исходный код страницы</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="id1">
+<h1>Технический мониторинг<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h1>
+<p>Prometheus раз в 15 секунд собирает метрики приложения и инфраструктуры.
+Grafana читает их из Prometheus. Оба сервиса запускаются поверх обычного Compose-стека.</p>
+<section id="linux">
+<h2>Запуск на Linux<a class="headerlink" href="#linux" title="Ссылка на этот заголовок"></a></h2>
+<p>Для нового стенда сначала заполните корневой <code class="docutils literal notranslate"><span class="pre">.env</span></code> по <code class="docutils literal notranslate"><span class="pre">.env.example</span></code>,
+как для обычного запуска игры. Затем задайте <code class="docutils literal notranslate"><span class="pre">POSTGRES_EXPORTER_PASSWORD</span></code> и <code class="docutils literal notranslate"><span class="pre">GRAFANA_ADMIN_PASSWORD</span></code>.
+Для каждого пароля отдельно выполните <code class="docutils literal notranslate"><span class="pre">openssl</span> <span class="pre">rand</span> <span class="pre">-hex</span> <span class="pre">32</span></code>. Существующие настройки
+проекта и значение <code class="docutils literal notranslate"><span class="pre">POSTGRES_PRIMARY_HOST</span></code> сохраните.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>infra/tls/pki.sh<span class="w"> </span>init
+install<span class="w"> </span>-d<span class="w"> </span>-m<span class="w"> </span><span class="m">0700</span><span class="w"> </span>build/monitoring
+install<span class="w"> </span>-d<span class="w"> </span>-m<span class="w"> </span><span class="m">0755</span><span class="w"> </span>build/monitoring/balancing
+<span class="nb">export</span><span class="w"> </span><span class="nv">COMPOSE_FILE</span><span class="o">=</span>docker-compose.yml:infra/monitoring/compose.yaml
+docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build<span class="w"> </span>--wait
+infra/postgres/configure-monitoring.sh
+</pre></div>
+</div>
+<p>Если на хосте включён проектный firewall, примените обновлённую политику
+командой <code class="docutils literal notranslate"><span class="pre">infra/firewall/firewall.sh</span> <span class="pre">apply</span></code>. Скрипт PostgreSQL создаёт роль
+<code class="docutils literal notranslate"><span class="pre">mini_checkers_monitor</span></code> на текущем primary и выдаёт ей <code class="docutils literal notranslate"><span class="pre">pg_monitor</span></code>. Для смены
+пароля экспортёров обновите <code class="docutils literal notranslate"><span class="pre">.env</span></code>, повторите <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span> <span class="pre">-d</span> <span class="pre">--wait</span></code>
+и снова запустите скрипт. Пароль Grafana из <code class="docutils literal notranslate"><span class="pre">.env</span></code> задаёт пароль <code class="docutils literal notranslate"><span class="pre">admin</span></code> при
+создании тома. Позднее его можно сменить через профиль в Grafana.</p>
+<p>Откройте <code class="docutils literal notranslate"><span class="pre">https://localhost:3000</span></code> с доверенным проектным CA и войдите как <code class="docutils literal notranslate"><span class="pre">admin</span></code>.
+В <strong>Explore</strong> уже выбран источник <strong>Prometheus</strong>. Интерфейс Grafana привязан к
+loopback хоста. Команда <code class="docutils literal notranslate"><span class="pre">curl</span> <span class="pre">--fail</span> <span class="pre">--cacert</span> <span class="pre">.local/tls/ca.crt</span> <span class="pre">https://localhost:3000/api/health</span></code>
+показывает версию Grafana и состояние её базы. Prometheus и экспортёры обслуживают внутренние адреса. При ротации
+сертификата пересоздайте также Grafana командой
+<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span> <span class="pre">-d</span> <span class="pre">--no-deps</span> <span class="pre">--force-recreate</span> <span class="pre">grafana</span></code>.</p>
+<p>Если соединение с опубликованным портом сбрасывается, Grafana доступна через
+локальный TCP-туннель. Запустите его в терминале с тем же <code class="docutils literal notranslate"><span class="pre">COMPOSE_FILE</span></code>.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>socat<span class="w"> </span>TCP-LISTEN:13000,bind<span class="o">=</span><span class="m">127</span>.0.0.1,reuseaddr,fork<span class="w"> </span><span class="s1">'EXEC:docker compose exec -T grafana nc 127.0.0.1 3000'</span>
+</pre></div>
+</div>
+<p>Откройте <code class="docutils literal notranslate"><span class="pre">https://localhost:13000</span></code> с тем же CA. Для проверки через этот адрес
+передайте тесту <code class="docutils literal notranslate"><span class="pre">GRAFANA_PORT=13000</span></code>. Туннель работает до Ctrl+C.</p>
+</section>
+<section id="explore">
+<h2>Что посмотреть в Explore<a class="headerlink" href="#explore" title="Ссылка на этот заголовок"></a></h2>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Запрос PromQL</p></th>
+<th class="head"><p>Что показывает</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">count</span> <span class="pre">by</span> <span class="pre">(job)</span> <span class="pre">(up</span> <span class="pre">==</span> <span class="pre">1)</span></code></p></td>
+<td><p>Число доступных целей. В базовом стенде их 11, в том числе две для PostgreSQL и три для RabbitMQ.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">node_memory_MemAvailable_bytes</span></code></p></td>
+<td><p>Доступная память Linux-хоста. Node Exporter читает хостовые файловые системы и <code class="docutils literal notranslate"><span class="pre">/proc/1/net</span></code> только для чтения. Его HTTP-порт доступен внутри сети мониторинга.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pg_replication_is_replica</span></code></p></td>
+<td><p>Текущий primary возвращает 0, standby — 1.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">redis_memory_used_bytes</span></code></p></td>
+<td><p>Объём памяти, занятый Redis.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">nginx_connections_active</span></code></p></td>
+<td><p>Активные соединения Nginx по данным <code class="docutils literal notranslate"><span class="pre">stub_status</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rabbitmq_queue_consumers</span></code></p></td>
+<td><p>Число потребителей очередей на узлах RabbitMQ, включая Event Worker.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mini_checkers_games_created_total</span></code>, <code class="docutils literal notranslate"><span class="pre">mini_checkers_moves_total</span></code></p></td>
+<td><p>Созданные партии и сохранённые ходы с момента запуска Game API.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mini_checkers_game_reads_total</span></code></p></td>
+<td><p>Успешные чтения партии по источнику, <code class="docutils literal notranslate"><span class="pre">postgres</span></code> или <code class="docutils literal notranslate"><span class="pre">redis</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p><code class="docutils literal notranslate"><span class="pre">pg_up</span></code> и <code class="docutils literal notranslate"><span class="pre">redis_up</span></code> показывают, смог ли экспортёр прочитать статистику
+своего сервиса. По <code class="docutils literal notranslate"><span class="pre">up</span></code> видно, успешно ли Prometheus опросил саму цель.</p>
+<p>Создайте партию через интерфейс. После следующего сбора счётчик созданных
+партий вырастет на единицу. История хранится в томе Prometheus семь дней.
+Для автоматической проверки базовых целей через Grafana выполните после первого сбора
+<code class="docutils literal notranslate"><span class="pre">CHECKERS_MONITORING=1</span> <span class="pre">python3</span> <span class="pre">-B</span> <span class="pre">tests/integration/test_monitoring.py</span> <span class="pre">-v</span></code>.
+Если порт или пароль администратора менялись, передайте тесту действующие
+значения в переменных окружения <code class="docutils literal notranslate"><span class="pre">GRAFANA_PORT</span></code> и <code class="docutils literal notranslate"><span class="pre">GRAFANA_ADMIN_PASSWORD</span></code>.</p>
+</section>
+<section id="id2">
+<h2>Стенд с балансировкой<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
+<p>На стенде T6 доступны также статистика HAProxy, метрики K3s и счётчики каждого
+frontend-пода. Запустите стенд и подключите его к Prometheus из корня проекта.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">export</span><span class="w"> </span><span class="nv">COMPOSE_FILE</span><span class="o">=</span>docker-compose.yml:infra/monitoring/compose.yaml:infra/balancing/ingress.yaml
+infra/balancing/start.sh
+infra/balancing/monitoring.sh
+docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">kill</span><span class="w"> </span>-s<span class="w"> </span>HUP<span class="w"> </span>prometheus
+</pre></div>
+</div>
+<p>Prometheus обнаруживает поды через Kubernetes API. В Explore запрос
+<code class="docutils literal notranslate"><span class="pre">up{job=~&quot;k3s|haproxy|nginx-exporter&quot;}</span></code> покажет узел, балансировщик и каждую
+реплику. <code class="docutils literal notranslate"><span class="pre">haproxy_backend_current_sessions</span></code> показывает соединения на стороне
+бэкенда. Перед отключением кластера удалите файл
+<code class="docutils literal notranslate"><span class="pre">build/monitoring/balancing/scrapes.yml</span></code> и снова отправьте Prometheus сигнал HUP.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Нижняя область">
+        <a href="service-levels.html" class="btn btn-neutral float-left" title="Уровень обслуживания и наблюдаемость" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Предыдущая</a>
+        <a href="security-monitoring.html" class="btn btn-neutral float-right" title="Журналы и уведомления в Graylog" accesskey="n" rel="next">Следующая <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Авторские права . </p>
+  </div>
+
+  Собрано при помощи <a href="https://www.sphinx-doc.org/">Sphinx</a> с использованием
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">темы,</a>
+    предоставленной <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

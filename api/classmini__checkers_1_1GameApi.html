@@ -57,6 +57,8 @@
 <li class="toctree-l1"><a class="reference internal" href="../architecture/security.html">Сегментация и firewall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../architecture/reliability.html">Надёжность и резервные копии</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../architecture/service-levels.html">Уровень обслуживания и наблюдаемость</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/monitoring.html">Технический мониторинг</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/security-monitoring.html">Журналы и уведомления в Graylog</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="library_root.html">Документация API</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="library_root.html#class-hierarchy">Class Hierarchy</a></li>
 <li class="toctree-l2"><a class="reference internal" href="library_root.html#file-hierarchy">File Hierarchy</a></li>
@@ -108,7 +110,7 @@
 <dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApiE">
 <span id="_CPPv3N13mini_checkers7GameApiE"></span><span id="_CPPv2N13mini_checkers7GameApiE"></span><span id="mini_checkers::GameApi"></span><span class="target" id="classmini__checkers_1_1GameApi"></span><span class="k"><span class="pre">class</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">GameApi</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApiE" title="Ссылка на это определение"></a><br /></dt>
 <dd><p>Обрабатывает игровые запросы, чтение кеша и транзакционную запись событий в outbox. </p>
-<p>PostgreSQL хранит состояние и события одной атомарной операции. После записи обработчик инвалидирует кеш; публикацию в RabbitMQ выполняет <a class="reference internal" href="classmini__checkers_1_1EventPublisher.html#classmini__checkers_1_1EventPublisher"><span class="std std-ref">EventPublisher</span></a> независимо от HTTP-ответа. </p>
+<p>PostgreSQL хранит состояние и события одной атомарной операции. После записи обработчик инвалидирует кеш; публикацию в RabbitMQ выполняет <a class="reference internal" href="classmini__checkers_1_1EventPublisher.html#classmini__checkers_1_1EventPublisher"><span class="std std-ref">EventPublisher</span></a> независимо от HTTP-ответа. Для записи в игру нужен bearer-ключ роли player или admin, для управления пользователями — admin. Отсутствующий или недействительный ключ даёт HTTP 401, недостаточная роль — HTTP 403. Ход и завершение партии дополнительно требуют токен стороны X-Player-Token. </p>
 <div class="admonition note">
 <p class="admonition-title">Примечание</p>
 <p>Объект должен существовать всё время обслуживания зарегистрированных маршрутов: обработчики Drogon сохраняют указатель this. </p>
@@ -158,16 +160,41 @@
 <dl class="cpp function">
 <dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi14RegisterRoutesEv">
 <span id="_CPPv3N13mini_checkers7GameApi14RegisterRoutesEv"></span><span id="_CPPv2N13mini_checkers7GameApi14RegisterRoutesEv"></span><span id="mini_checkers::GameApi::RegisterRoutes"></span><span class="target" id="classmini__checkers_1_1GameApi_1abeb4c509525824caa2074e185878a8e0"></span><span class="kt"><span class="pre">void</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">RegisterRoutes</span></span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi14RegisterRoutesEv" title="Ссылка на это определение"></a><br /></dt>
-<dd><p>Регистрирует маршруты создания, присоединения, чтения, хода и завершения партии. </p>
+<dd><p>Регистрирует маршруты игр и администрирования пользователей. </p>
 <div class="admonition note">
 <p class="admonition-title">Примечание</p>
-<p>Вызывается один раз до запуска приложения Drogon. Внутренние пути начинаются с /games; внешний префикс /api добавляется обратным прокси. </p>
+<p>Вызывается один раз до запуска приложения Drogon. Внутренние пути начинаются с /games и /users; внешний префикс /api добавляется обратным прокси. </p>
 </div>
+</dd></dl>
+
+<dl class="cpp function">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi15RegisterMetricsERKNSt6stringE">
+<span id="_CPPv3N13mini_checkers7GameApi15RegisterMetricsERKNSt6stringE"></span><span id="_CPPv2N13mini_checkers7GameApi15RegisterMetricsERKNSt6stringE"></span><span id="mini_checkers::GameApi::RegisterMetrics__ssCR"></span><span class="target" id="classmini__checkers_1_1GameApi_1af0a4103b5fb584a4098f4849557ca612"></span><span class="kt"><span class="pre">void</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">RegisterMetrics</span></span></span><span class="sig-paren">(</span><span class="k"><span class="pre">const</span></span><span class="w"> </span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="p"><span class="pre">&amp;</span></span><span class="n sig-param"><span class="pre">prometheus_ip</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi15RegisterMetricsERKNSt6stringE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Регистрирует GET /metrics для TCP-соединений с IP Prometheus. </p>
 </dd></dl>
 
 </div>
 <div class="breathe-sectiondef docutils container">
 <p class="breathe-sectiondef-title rubric" id="breathe-section-title-private-types">Private Types</p>
+<dl class="cpp enum-class">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi6AccessE">
+<span id="_CPPv3N13mini_checkers7GameApi6AccessE"></span><span id="_CPPv2N13mini_checkers7GameApi6AccessE"></span><span class="target" id="classmini__checkers_1_1GameApi_1afbce0401d9613d6dda6d85af4ead3ca8"></span><span class="k"><span class="pre">enum</span></span><span class="w"> </span><span class="k"><span class="pre">class</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">Access</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi6AccessE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Действие, для которого проверяются права владельца ключа. </p>
+<p><em>Values:</em></p>
+<dl class="cpp enumerator">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi6Access5kPlayE">
+<span id="_CPPv3N13mini_checkers7GameApi6Access5kPlayE"></span><span id="_CPPv2N13mini_checkers7GameApi6Access5kPlayE"></span><span class="target" id="classmini__checkers_1_1GameApi_1afbce0401d9613d6dda6d85af4ead3ca8a8ca4bfde63aab0eb6c722c8039ff819d"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">kPlay</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi6Access5kPlayE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Создание и изменение партии. </p>
+</dd></dl>
+
+<dl class="cpp enumerator">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi6Access12kManageUsersE">
+<span id="_CPPv3N13mini_checkers7GameApi6Access12kManageUsersE"></span><span id="_CPPv2N13mini_checkers7GameApi6Access12kManageUsersE"></span><span class="target" id="classmini__checkers_1_1GameApi_1afbce0401d9613d6dda6d85af4ead3ca8ad918f7c027c8f1a7bb04af95fec33482"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">kManageUsers</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi6Access12kManageUsersE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Создание пользователей и назначение ролей. </p>
+</dd></dl>
+
+</dd></dl>
+
 <dl class="cpp type">
 <dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi8ResponseE">
 <span id="_CPPv3N13mini_checkers7GameApi8ResponseE"></span><span id="_CPPv2N13mini_checkers7GameApi8ResponseE"></span><span class="target" id="classmini__checkers_1_1GameApi_1adcf00f352695fad31c5a04af975ab833"></span><span class="k"><span class="pre">using</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">Response</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="n"><span class="pre">drogon</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">HttpResponsePtr</span></span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi8ResponseE" title="Ссылка на это определение"></a><br /></dt>
@@ -183,6 +210,24 @@
 </div>
 <div class="breathe-sectiondef docutils container">
 <p class="breathe-sectiondef-title rubric" id="breathe-section-title-private-functions">Private Functions</p>
+<dl class="cpp function">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi11CheckAccessENSt6stringE6Access">
+<span id="_CPPv3N13mini_checkers7GameApi11CheckAccessENSt6stringE6Access"></span><span id="_CPPv2N13mini_checkers7GameApi11CheckAccessENSt6stringE6Access"></span><span id="mini_checkers::GameApi::CheckAccess__ss.Access"></span><span class="target" id="classmini__checkers_1_1GameApi_1a2fd1fcb83a10861cfc7541f9946dc49d"></span><span class="n"><span class="pre">drogon</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">Task</span></span><span class="p"><span class="pre">&lt;</span></span><a class="reference internal" href="#_CPPv4N13mini_checkers7GameApi8ResponseE" title="mini_checkers::GameApi::Response"><span class="n"><span class="pre">Response</span></span></a><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">CheckAccess</span></span></span><span class="sig-paren">(</span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">token_hash</span></span>, <a class="reference internal" href="#_CPPv4N13mini_checkers7GameApi6AccessE" title="mini_checkers::GameApi::Access"><span class="n"><span class="pre">Access</span></span></a><span class="w"> </span><span class="n sig-param"><span class="pre">access</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi11CheckAccessENSt6stringE6Access" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Проверяет bearer-ключ и роль. При успехе возвращает пустой указатель. </p>
+</dd></dl>
+
+<dl class="cpp function">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi10CreateUserE7Request">
+<span id="_CPPv3N13mini_checkers7GameApi10CreateUserE7Request"></span><span id="_CPPv2N13mini_checkers7GameApi10CreateUserE7Request"></span><span id="mini_checkers::GameApi::CreateUser__Request"></span><span class="target" id="classmini__checkers_1_1GameApi_1a1ae2174d84168d57e3526dfa74bfcc72"></span><span class="n"><span class="pre">drogon</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">Task</span></span><span class="p"><span class="pre">&lt;</span></span><a class="reference internal" href="#_CPPv4N13mini_checkers7GameApi8ResponseE" title="mini_checkers::GameApi::Response"><span class="n"><span class="pre">Response</span></span></a><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">CreateUser</span></span></span><span class="sig-paren">(</span><a class="reference internal" href="#_CPPv4N13mini_checkers7GameApi7RequestE" title="mini_checkers::GameApi::Request"><span class="n"><span class="pre">Request</span></span></a><span class="w"> </span><span class="n sig-param"><span class="pre">request</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi10CreateUserE7Request" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Создаёт пользователя и однократно выдаёт ключ администратору. </p>
+</dd></dl>
+
+<dl class="cpp function">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi10ChangeRoleE7RequestNSt6stringE">
+<span id="_CPPv3N13mini_checkers7GameApi10ChangeRoleE7RequestNSt6stringE"></span><span id="_CPPv2N13mini_checkers7GameApi10ChangeRoleE7RequestNSt6stringE"></span><span id="mini_checkers::GameApi::ChangeRole__Request.ss"></span><span class="target" id="classmini__checkers_1_1GameApi_1af5688ec06a37f17900ce555af92266ef"></span><span class="n"><span class="pre">drogon</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">Task</span></span><span class="p"><span class="pre">&lt;</span></span><a class="reference internal" href="#_CPPv4N13mini_checkers7GameApi8ResponseE" title="mini_checkers::GameApi::Response"><span class="n"><span class="pre">Response</span></span></a><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">ChangeRole</span></span></span><span class="sig-paren">(</span><a class="reference internal" href="#_CPPv4N13mini_checkers7GameApi7RequestE" title="mini_checkers::GameApi::Request"><span class="n"><span class="pre">Request</span></span></a><span class="w"> </span><span class="n sig-param"><span class="pre">request</span></span>, <span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">username</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi10ChangeRoleE7RequestNSt6stringE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Изменяет роль пользователя. Администратор сохраняет свою роль. </p>
+</dd></dl>
+
 <dl class="cpp function">
 <dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi10CreateGameE7Request">
 <span id="_CPPv3N13mini_checkers7GameApi10CreateGameE7Request"></span><span id="_CPPv2N13mini_checkers7GameApi10CreateGameE7Request"></span><span id="mini_checkers::GameApi::CreateGame__Request"></span><span class="target" id="classmini__checkers_1_1GameApi_1aaa0d99ee55856f74eaa81e117c6ac118"></span><span class="n"><span class="pre">drogon</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">Task</span></span><span class="p"><span class="pre">&lt;</span></span><a class="reference internal" href="#_CPPv4N13mini_checkers7GameApi8ResponseE" title="mini_checkers::GameApi::Response"><span class="n"><span class="pre">Response</span></span></a><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">CreateGame</span></span></span><span class="sig-paren">(</span><a class="reference internal" href="#_CPPv4N13mini_checkers7GameApi7RequestE" title="mini_checkers::GameApi::Request"><span class="n"><span class="pre">Request</span></span></a><span class="w"> </span><span class="n sig-param"><span class="pre">request</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi10CreateGameE7Request" title="Ссылка на это определение"></a><br /></dt>
@@ -352,6 +397,30 @@
 <dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi18cache_ttl_seconds_E">
 <span id="_CPPv3N13mini_checkers7GameApi18cache_ttl_seconds_E"></span><span id="_CPPv2N13mini_checkers7GameApi18cache_ttl_seconds_E"></span><span id="mini_checkers::GameApi::cache_ttl_seconds___i"></span><span class="target" id="classmini__checkers_1_1GameApi_1ac06fa11ab93242e46b6d9583f46a2ad1"></span><span class="kt"><span class="pre">int</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">cache_ttl_seconds_</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi18cache_ttl_seconds_E" title="Ссылка на это определение"></a><br /></dt>
 <dd><p>Время жизни записи кеша в секундах. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi14games_created_E">
+<span id="_CPPv3N13mini_checkers7GameApi14games_created_E"></span><span id="_CPPv2N13mini_checkers7GameApi14games_created_E"></span><span id="mini_checkers::GameApi::games_created___std::atomic:std::uint64_t:"></span><span class="target" id="classmini__checkers_1_1GameApi_1a17546701f782f270d8c822a0a09e0b69"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">atomic</span></span><span class="p"><span class="pre">&lt;</span></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">uint64_t</span></span><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">games_created_</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="p"><span class="pre">{</span></span><span class="m"><span class="pre">0</span></span><span class="p"><span class="pre">}</span></span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi14games_created_E" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Созданные партии. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi6moves_E">
+<span id="_CPPv3N13mini_checkers7GameApi6moves_E"></span><span id="_CPPv2N13mini_checkers7GameApi6moves_E"></span><span id="mini_checkers::GameApi::moves___std::atomic:std::uint64_t:"></span><span class="target" id="classmini__checkers_1_1GameApi_1a97e8d6f35ac91efbd6f5eb2faacb1131"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">atomic</span></span><span class="p"><span class="pre">&lt;</span></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">uint64_t</span></span><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">moves_</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="p"><span class="pre">{</span></span><span class="m"><span class="pre">0</span></span><span class="p"><span class="pre">}</span></span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi6moves_E" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Ходы, сохранённые в PostgreSQL. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi12redis_reads_E">
+<span id="_CPPv3N13mini_checkers7GameApi12redis_reads_E"></span><span id="_CPPv2N13mini_checkers7GameApi12redis_reads_E"></span><span id="mini_checkers::GameApi::redis_reads___std::atomic:std::uint64_t:"></span><span class="target" id="classmini__checkers_1_1GameApi_1a12ad1b81f1ea661143f6158359b28eaa"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">atomic</span></span><span class="p"><span class="pre">&lt;</span></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">uint64_t</span></span><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">redis_reads_</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="p"><span class="pre">{</span></span><span class="m"><span class="pre">0</span></span><span class="p"><span class="pre">}</span></span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi12redis_reads_E" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Чтения партии из кеша. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi15postgres_reads_E">
+<span id="_CPPv3N13mini_checkers7GameApi15postgres_reads_E"></span><span id="_CPPv2N13mini_checkers7GameApi15postgres_reads_E"></span><span id="mini_checkers::GameApi::postgres_reads___std::atomic:std::uint64_t:"></span><span class="target" id="classmini__checkers_1_1GameApi_1af67d51ec250c61d8489c095636131615"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">atomic</span></span><span class="p"><span class="pre">&lt;</span></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">uint64_t</span></span><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">postgres_reads_</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="p"><span class="pre">{</span></span><span class="m"><span class="pre">0</span></span><span class="p"><span class="pre">}</span></span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi15postgres_reads_E" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Чтения партии из PostgreSQL. </p>
 </dd></dl>
 
 </div>

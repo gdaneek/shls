@@ -54,6 +54,8 @@
 <li class="toctree-l1"><a class="reference internal" href="architecture/security.html">Сегментация и firewall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="architecture/reliability.html">Надёжность и резервные копии</a></li>
 <li class="toctree-l1"><a class="reference internal" href="architecture/service-levels.html">Уровень обслуживания и наблюдаемость</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture/monitoring.html">Технический мониторинг</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture/security-monitoring.html">Журналы и уведомления в Graylog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="api/library_root.html">Документация API</a></li>
 </ul>
 
@@ -164,11 +166,23 @@
 </li>
       <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApiE">mini_checkers::GameApi (C++ class)</a>
 </li>
+      <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi6AccessE">mini_checkers::GameApi::Access (C++ enum)</a>
+</li>
+      <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi6Access12kManageUsersE">mini_checkers::GameApi::Access::kManageUsers (C++ enumerator)</a>
+</li>
+      <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi6Access5kPlayE">mini_checkers::GameApi::Access::kPlay (C++ enumerator)</a>
+</li>
       <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi18cache_ttl_seconds_E">mini_checkers::GameApi::cache_ttl_seconds_ (C++ member)</a>
+</li>
+      <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi10ChangeRoleE7RequestNSt6stringE">mini_checkers::GameApi::ChangeRole (C++ function)</a>
+</li>
+      <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi11CheckAccessENSt6stringE6Access">mini_checkers::GameApi::CheckAccess (C++ function)</a>
 </li>
       <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi10CreateGameE7Request">mini_checkers::GameApi::CreateGame (C++ function)</a>
 </li>
       <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi12CreateSchemaERKNSt6stringE">mini_checkers::GameApi::CreateSchema (C++ function)</a>
+</li>
+      <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi10CreateUserE7Request">mini_checkers::GameApi::CreateUser (C++ function)</a>
 </li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
@@ -180,6 +194,8 @@
 </li>
       <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi7GameApiEN6drogon3orm11DbClientPtrEN6drogon5nosql14RedisClientPtrEi">mini_checkers::GameApi::GameApi (C++ function)</a>
 </li>
+      <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi14games_created_E">mini_checkers::GameApi::games_created_ (C++ member)</a>
+</li>
       <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi7GetGameE7RequestNSt6stringE">mini_checkers::GameApi::GetGame (C++ function)</a>
 </li>
       <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi15InvalidateCacheERKNSt6stringE">mini_checkers::GameApi::InvalidateCache (C++ function)</a>
@@ -188,7 +204,15 @@
 </li>
       <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi8MakeMoveE7RequestNSt6stringE">mini_checkers::GameApi::MakeMove (C++ function)</a>
 </li>
+      <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi6moves_E">mini_checkers::GameApi::moves_ (C++ member)</a>
+</li>
+      <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi15postgres_reads_E">mini_checkers::GameApi::postgres_reads_ (C++ member)</a>
+</li>
       <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi6redis_E">mini_checkers::GameApi::redis_ (C++ member)</a>
+</li>
+      <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi12redis_reads_E">mini_checkers::GameApi::redis_reads_ (C++ member)</a>
+</li>
+      <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi15RegisterMetricsERKNSt6stringE">mini_checkers::GameApi::RegisterMetrics (C++ function)</a>
 </li>
       <li><a href="api/classmini__checkers_1_1GameApi.html#_CPPv4N13mini_checkers7GameApi14RegisterRoutesEv">mini_checkers::GameApi::RegisterRoutes (C++ function)</a>
 </li>

@@ -55,6 +55,8 @@
 <li class="toctree-l1"><a class="reference internal" href="../architecture/security.html">Сегментация и firewall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../architecture/reliability.html">Надёжность и резервные копии</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../architecture/service-levels.html">Уровень обслуживания и наблюдаемость</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/monitoring.html">Технический мониторинг</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/security-monitoring.html">Журналы и уведомления в Graylog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="library_root.html">Документация API</a></li>
 </ul>
 
@@ -94,6 +96,8 @@
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;drogon/utils/coroutine.h&gt;</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;json/value.h&gt;</span>
 
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;atomic&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;cstdint&gt;</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;optional&gt;</span>
 <span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;string&gt;</span>
 
@@ -110,9 +114,20 @@
 
 <span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="nf">RegisterRoutes</span><span class="p">();</span>
 
+<span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="nf">RegisterMetrics</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">string</span><span class="o">&amp;</span><span class="w"> </span><span class="n">prometheus_ip</span><span class="p">);</span>
+
 <span class="w"> </span><span class="k">private</span><span class="o">:</span>
 <span class="w">  </span><span class="k">using</span><span class="w"> </span><span class="n">Response</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">drogon</span><span class="o">::</span><span class="n">HttpResponsePtr</span><span class="p">;</span>
 <span class="w">  </span><span class="k">using</span><span class="w"> </span><span class="n">Request</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">drogon</span><span class="o">::</span><span class="n">HttpRequestPtr</span><span class="p">;</span>
+
+<span class="w">  </span><span class="k">enum</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">Access</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">kPlay</span><span class="p">,</span>
+<span class="w">    </span><span class="n">kManageUsers</span>
+<span class="w">  </span><span class="p">};</span>
+
+<span class="w">  </span><span class="n">drogon</span><span class="o">::</span><span class="n">Task</span><span class="o">&lt;</span><span class="n">Response</span><span class="o">&gt;</span><span class="w"> </span><span class="n">CheckAccess</span><span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="n">string</span><span class="w"> </span><span class="n">token_hash</span><span class="p">,</span><span class="w"> </span><span class="n">Access</span><span class="w"> </span><span class="n">access</span><span class="p">);</span>
+<span class="w">  </span><span class="n">drogon</span><span class="o">::</span><span class="n">Task</span><span class="o">&lt;</span><span class="n">Response</span><span class="o">&gt;</span><span class="w"> </span><span class="n">CreateUser</span><span class="p">(</span><span class="n">Request</span><span class="w"> </span><span class="n">request</span><span class="p">);</span>
+<span class="w">  </span><span class="n">drogon</span><span class="o">::</span><span class="n">Task</span><span class="o">&lt;</span><span class="n">Response</span><span class="o">&gt;</span><span class="w"> </span><span class="n">ChangeRole</span><span class="p">(</span><span class="n">Request</span><span class="w"> </span><span class="n">request</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">string</span><span class="w"> </span><span class="n">username</span><span class="p">);</span>
 
 <span class="w">  </span><span class="n">drogon</span><span class="o">::</span><span class="n">Task</span><span class="o">&lt;</span><span class="n">Response</span><span class="o">&gt;</span><span class="w"> </span><span class="n">CreateGame</span><span class="p">(</span><span class="n">Request</span><span class="w"> </span><span class="n">request</span><span class="p">);</span>
 
@@ -132,6 +147,10 @@
 <span class="w">  </span><span class="n">drogon</span><span class="o">::</span><span class="n">orm</span><span class="o">::</span><span class="n">DbClientPtr</span><span class="w"> </span><span class="n">db_</span><span class="p">;</span>
 <span class="w">  </span><span class="n">drogon</span><span class="o">::</span><span class="n">nosql</span><span class="o">::</span><span class="n">RedisClientPtr</span><span class="w"> </span><span class="n">redis_</span><span class="p">;</span>
 <span class="w">  </span><span class="kt">int</span><span class="w"> </span><span class="n">cache_ttl_seconds_</span><span class="p">;</span>
+<span class="w">  </span><span class="n">std</span><span class="o">::</span><span class="n">atomic</span><span class="o">&lt;</span><span class="n">std</span><span class="o">::</span><span class="kt">uint64_t</span><span class="o">&gt;</span><span class="w"> </span><span class="n">games_created_</span><span class="p">{</span><span class="mi">0</span><span class="p">};</span>
+<span class="w">  </span><span class="n">std</span><span class="o">::</span><span class="n">atomic</span><span class="o">&lt;</span><span class="n">std</span><span class="o">::</span><span class="kt">uint64_t</span><span class="o">&gt;</span><span class="w"> </span><span class="n">moves_</span><span class="p">{</span><span class="mi">0</span><span class="p">};</span>
+<span class="w">  </span><span class="n">std</span><span class="o">::</span><span class="n">atomic</span><span class="o">&lt;</span><span class="n">std</span><span class="o">::</span><span class="kt">uint64_t</span><span class="o">&gt;</span><span class="w"> </span><span class="n">redis_reads_</span><span class="p">{</span><span class="mi">0</span><span class="p">};</span>
+<span class="w">  </span><span class="n">std</span><span class="o">::</span><span class="n">atomic</span><span class="o">&lt;</span><span class="n">std</span><span class="o">::</span><span class="kt">uint64_t</span><span class="o">&gt;</span><span class="w"> </span><span class="n">postgres_reads_</span><span class="p">{</span><span class="mi">0</span><span class="p">};</span>
 <span class="p">};</span>
 
 <span class="p">}</span><span class="w">  </span><span class="c1">// namespace mini_checkers</span>

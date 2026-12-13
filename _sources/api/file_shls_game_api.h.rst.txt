@@ -41,6 +41,10 @@ Includes
 --------
 
 
+- ``atomic``
+
+- ``cstdint``
+
 - ``drogon/HttpRequest.h``
 
 - ``drogon/HttpResponse.h``
