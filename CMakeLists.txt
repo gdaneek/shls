@@ -47,7 +47,11 @@ add_executable(game-api src/game-api/main.cc)
 target_link_libraries(game-api PRIVATE game-api-core)
 enable_project_coverage(game-api)
 
-add_executable(event-worker src/event-worker/main.cc)
+add_executable(event-worker
+  src/event-worker/main.cc
+  src/event-worker/consumer.cc
+  src/event-worker/logger.cc
+)
 target_link_libraries(event-worker PRIVATE rabbitmq-client)
 enable_project_coverage(event-worker)
 
