@@ -1,0 +1,82 @@
+#include "shls/game_state.h"
+
+#include <json/json.h>
+
+#include <memory>
+#include <stdexcept>
+
+namespace mini_checkers {
+
+Json::Value ParseJson(const std::string& text) {
+  Json::Value value;
+  Json::CharReaderBuilder builder;
+  std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
+  std::string errors;
+  if (!reader->parse(text.data(), text.data() + text.size(), &value, &errors)) {
+    throw std::runtime_error("invalid stored JSON");
+  }
+  return value;
+}
+
+Json::Value CellJson(int index) {
+  if (index < 0) return Json::Value();
+  Json::Value cell(Json::arrayValue);
+  cell.append(index / kBoardSize);
+  cell.append(index % kBoardSize);
+  return cell;
+}
+
+Json::Value ToJson(const GameState& game) {
+  const auto& position = game.position;
+  Json::Value json;
+  json["game_id"] = game.id;
+  json["status"] = game.status;
+  json["current_turn"] = std::string(SideName(position.turn));
+  json["winner"] = game.winner.empty() ? Json::Value() : Json::Value(game.winner);
+  json["version"] = game.version;
+  Json::Value board(Json::arrayValue);
+  for (int row = 0; row < kBoardSize; ++row) {
+    board.append(position.board.substr(row * kBoardSize, kBoardSize));
+  }
+  json["board"] = board;
+  json["rules_version"] = kRulesVersion;
+  json["capture_from"] = CellJson(position.capture_from);
+  json["captured_cells"] = Json::Value(Json::arrayValue);
+  for (int index : position.captured) json["captured_cells"].append(CellJson(index));
+  json["legal_moves"] = Json::Value(Json::arrayValue);
+  if (game.status == "active") {
+    for (const auto& move : LegalMoves(position)) {
+      Json::Value value;
+      value["from"] = CellJson(CellIndex(move.from));
+      value["to"] = CellJson(CellIndex(move.to));
+      value["capture"] = CellJson(move.captured_cell);
+      json["legal_moves"].append(value);
+    }
+  }
+  return json;
+}
+
+std::string Serialize(const Json::Value& value) {
+  Json::StreamWriterBuilder builder;
+  builder["indentation"] = "";
+  return Json::writeString(builder, value);
+}
+
+std::optional<Cell> ParseCell(const Json::Value& value) {
+  if (!value.isArray() || value.size() != 2 || !value[0].isInt() ||
+      !value[1].isInt()) {
+    return std::nullopt;
+  }
+  return Cell{value[0].asInt(), value[1].asInt()};
+}
+
+Json::Value PlayerJoined(const std::string& game_id, Side side,
+                         const std::string& token) {
+  Json::Value body;
+  body["game_id"] = game_id;
+  body["side"] = std::string(SideName(side));
+  body["player_token"] = token;
+  return body;
+}
+
+}  // namespace mini_checkers

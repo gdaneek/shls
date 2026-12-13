@@ -38,6 +38,7 @@ enable_project_coverage(rabbitmq-client)
 
 add_library(game-api-core STATIC
   src/game-api/game_api.cc
+  src/game-api/game_json.cc
   src/game-api/access.cc
   src/game-api/event_publisher.cc
 )

@@ -1,0 +1,41 @@
+/**
+ * @file
+ * @brief Состояние партии и его представление в HTTP, кеше и событиях.
+ */
+#pragma once
+
+#include <json/value.h>
+
+#include <optional>
+#include <string>
+
+#include "shls/game_rules.h"
+
+namespace mini_checkers {
+
+/// @brief Версия формата кеша с поддержкой продолжения взятия.
+inline constexpr int kRulesVersion = 2;
+
+/// @brief Партия, прочитанная из PostgreSQL или подготовленная к записи.
+struct GameState {
+  std::string id;      ///< UUID партии.
+  std::string status;  ///< waiting, active или finished.
+  Position position;   ///< Доска, очередь хода и цепочка взятий.
+  std::string winner;  ///< Сторона победителя или пустая строка.
+  int version = 0;     ///< Версия строки для проверки конкурентной записи.
+};
+
+/// @brief Читает JSON из кеша или поля PostgreSQL.
+Json::Value ParseJson(const std::string& text);
+/// @brief Кодирует JSON без отступов.
+std::string Serialize(const Json::Value& value);
+/// @brief Возвращает координаты клетки или JSON null для отсутствующей клетки.
+Json::Value CellJson(int index);
+/// @brief Читает пару целых координат из запроса.
+std::optional<Cell> ParseCell(const Json::Value& value);
+/// @brief Формирует состояние доски и допустимые ходы для ответа и кеша.
+Json::Value ToJson(const GameState& game);
+/// @brief Формирует ответ с токеном стороны при создании партии и входе в неё.
+Json::Value PlayerJoined(const std::string& game_id, Side side, const std::string& token);
+
+}  // namespace mini_checkers
