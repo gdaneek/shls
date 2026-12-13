@@ -16,8 +16,9 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 
-#include "shls/game_rules.h"
+#include "shls/game_state.h"
 
 namespace mini_checkers {
 
@@ -68,6 +69,26 @@ class GameApi {
   using Response = drogon::HttpResponsePtr;
   /// @brief Указатель с совместным владением на входящий HTTP-запрос.
   using Request = drogon::HttpRequestPtr;
+
+  /// @brief Ответ с указанным HTTP-кодом и телом JSON.
+  static Response JsonResponse(drogon::HttpStatusCode code, const Json::Value& body);
+  /// @brief Ошибка в общем формате API.
+  static Response ErrorResponse(drogon::HttpStatusCode code, std::string_view message);
+  /// @brief Одинаковый ответ для неизвестной партии и неверного UUID.
+  static Response GameNotFound();
+  /// @brief Возвращает HTTP 409 при конфликте версий партии.
+  static Response GameChanged();
+  /// @brief Записывает причину ошибки БД в журнал и возвращает HTTP 503.
+  static Response ServiceUnavailable(const std::string& reason);
+
+  /// @brief Выдаёт случайный ключ из 32 байт в шестнадцатеричной записи.
+  static std::string NewToken();
+  /// @brief Возвращает SHA-256 ключа для хранения и поиска.
+  static std::string HashToken(const std::string& token);
+  /// @brief Возвращает хеш bearer-ключа или пустую строку для неверного заголовка.
+  static std::string BearerHash(const Request& request);
+  /// @brief HTTP 401 с заголовком WWW-Authenticate.
+  static Response BearerRequired();
 
   /// @brief Действие, для которого проверяются права владельца ключа.
   enum class Access {
@@ -139,6 +160,26 @@ class GameApi {
    * ожидающая партия закрывается без победителя. Остаток цепочки боя очищается.
    */
   drogon::Task<Response> FinishGame(Request request, std::string game_id);
+
+  /// @brief Возможные результаты попытки занять место чёрных.
+  enum class JoinResult {
+    kJoined,     ///< Второй игрок присоединился.
+    kNotFound,   ///< Партия отсутствует.
+    kNotWaiting  ///< Партия уже началась или закончилась.
+  };
+
+  /// @brief Сохраняет партию, хеш ключа белых и первое событие. Возвращает UUID.
+  drogon::Task<std::string> InsertGame(const std::string& token, const std::string& request_id);
+  /// @brief Записывает игрока за чёрных, если партия ещё ожидает соперника.
+  drogon::Task<JoinResult> AddOpponent(const std::string& game_id, const std::string& token,
+                                      const std::string& request_id);
+  /// @brief Загружает состояние из PostgreSQL. Возвращает false для неизвестного UUID.
+  drogon::Task<bool> LoadGame(const std::string& game_id, GameState& game);
+  /// @brief Записывает позицию, ход и события. Возвращает номер хода или nullopt при конфликте.
+  drogon::Task<std::optional<int>> SaveMove(const GameState& game, Side mover, Move move,
+                                             bool promoted, const std::string& request_id);
+  /// @brief Завершает партию. Возвращает новую версию или nullopt при конфликте.
+  drogon::Task<std::optional<int>> SaveFinish(const GameState& game, const std::string& request_id);
 
   /**
    * @brief Определяет сторону игрока по секретному токену; при отсутствии возвращает nullopt.
