@@ -213,7 +213,7 @@ function legalTarget(row, col) {
     move.to[0] === row && move.to[1] === col);
 }
 
-function render() {
+function renderControls() {
   for (const id of ["create", "connect-id", "join", "open"]) $(id).disabled = busy;
   $("refresh").disabled = busy || !game;
   $("copy-id").disabled = busy || !game;
@@ -223,62 +223,88 @@ function render() {
   $("player-side").textContent = player ? sideName[player.side] : (game ? "Зритель" : "—");
   $("game-status").textContent = game ? (statusName[game.status] || "Недоступно") : "Нет игры";
   $("game-version").textContent = game?.version ?? "—";
+}
 
+function moveHint(myTurn) {
+  if (stale) return "Состояние не подтверждено сервером. Нажмите «Обновить».";
+  if (myTurn && game.capture_from) return "Продолжите бой выбранной шашкой. Другую шашку выбирать нельзя.";
+  if (selected) return "Нажмите на подсвеченную клетку, чтобы сделать ход.";
+  if (myTurn && game.legal_moves[0]?.capture) return "Взятие обязательно. Выберите одну из бьющих шашек.";
+  if (myTurn) return "Выберите свою шашку, затем подсвеченную клетку.";
+  if (game?.status === "active") return "Ожидаем ход соперника. Доска обновляется автоматически.";
+  return "Белые ходят первыми.";
+}
+
+function renderTurn(myTurn) {
   let heading = "Доска ждёт игроков";
   let badge = "Не начата";
-  if (game?.status === "waiting") { heading = "Ждём второго игрока"; badge = "Ожидание"; }
-  if (game?.status === "active") {
+  if (game?.status === "waiting") {
+    heading = "Ждём второго игрока";
+    badge = "Ожидание";
+  } else if (game?.status === "active" && game.capture_from) {
+    heading = "Продолжение взятия";
+    badge = myTurn ? "Продолжите бой" : "Идёт бой";
+  } else if (game?.status === "active") {
     heading = `Ходят ${sideName[game.current_turn].toLowerCase()}`;
-    badge = canMove() ? "Ваш ход" : (player ? "Ход соперника" : "Просмотр");
-    if (game.capture_from) {
-      heading = "Продолжение взятия";
-      badge = canMove() ? "Продолжите бой" : "Идёт бой";
-    }
-  }
-  if (game?.status === "finished") {
+    badge = myTurn ? "Ваш ход" : (player ? "Ход соперника" : "Просмотр");
+  } else if (game?.status === "finished") {
     heading = game.winner ? `Победили ${sideName[game.winner].toLowerCase()}` : "Игра закрыта";
     badge = "Завершена";
   }
   $("turn-status").textContent = heading;
   $("turn-badge").textContent = stale ? "Обновите доску" : badge;
-  $("turn-badge").className = `badge${canMove() ? " your-turn" : ""}`;
-  $("move-hint").textContent = stale ? "Состояние не подтверждено сервером. Нажмите «Обновить»." :
-    canMove() && game.capture_from ? "Продолжите бой выбранной шашкой. Другую шашку выбирать нельзя." :
-    selected ? "Нажмите на подсвеченную клетку, чтобы сделать ход." :
-    canMove() && game.legal_moves[0]?.capture ? "Взятие обязательно. Выберите одну из бьющих шашек." :
-    canMove() ? "Выберите свою шашку, затем подсвеченную клетку." :
-    game?.status === "active" ? "Ожидаем ход соперника. Доска обновляется автоматически." : "Белые ходят первыми.";
+  $("turn-badge").className = myTurn ? "badge your-turn" : "badge";
+  $("move-hint").textContent = moveHint(myTurn);
+}
 
+function createCell(row, col, myTurn) {
+  const piece = game?.board?.[row]?.[col] || ".";
+  const selectable = myTurn && game.legal_moves.some((move) => move.from[0] === row && move.from[1] === col);
+  const target = myTurn && legalTarget(row, col);
+  const captured = game?.captured_cells?.some((cell) => cell[0] === row && cell[1] === col);
+  const active = selected?.[0] === row && selected?.[1] === col;
+  const cell = document.createElement("button");
+  cell.type = "button";
+  cell.className = (row + col) % 2 ? "cell dark" : "cell";
+  if (active) cell.classList.add("selected");
+  if (target) cell.classList.add("legal");
+  if (captured) cell.classList.add("captured");
+  cell.dataset.row = row;
+  cell.dataset.col = col;
+  cell.disabled = busy || (!selectable && !target);
+
+  let description = "пусто";
+  if (piece !== ".") {
+    const white = piece.toLowerCase() === "w";
+    const king = piece === "W" || piece === "B";
+    description = `${white ? "белая" : "чёрная"} ${king ? "дамка" : "шашка"}`;
+    if (captured) description += ", побита";
+    const disc = document.createElement("span");
+    disc.className = `piece ${white ? "white" : "black"}${king ? " king" : ""}`;
+    if (king) disc.textContent = "Д";
+    disc.setAttribute("aria-hidden", "true");
+    cell.append(disc);
+  }
+  cell.setAttribute("aria-label", `Строка ${row}, столбец ${col}: ${description}`);
+  cell.setAttribute("aria-pressed", String(active));
+  return cell;
+}
+
+function renderBoard(myTurn) {
   const cells = [];
   for (let row = 0; row < 8; row++) {
     for (let col = 0; col < 8; col++) {
-      const piece = game?.board?.[row]?.[col] || ".";
-      const selectable = canMove() && game.legal_moves.some((move) => move.from[0] === row && move.from[1] === col);
-      const target = canMove() && legalTarget(row, col);
-      const captured = game?.captured_cells?.some((cell) => cell[0] === row && cell[1] === col);
-      const king = piece === "W" || piece === "B";
-      const active = selected?.[0] === row && selected?.[1] === col;
-      const cell = document.createElement("button");
-      cell.type = "button";
-      cell.className = `cell${(row + col) % 2 ? " dark" : ""}${active ? " selected" : ""}${target ? " legal" : ""}${captured ? " captured" : ""}`;
-      cell.dataset.row = row;
-      cell.dataset.col = col;
-      cell.disabled = busy || !canMove() || (!selectable && !target);
-      const color = piece.toLowerCase() === "w" ? "белая" : "чёрная";
-      const description = piece === "." ? "пусто" : `${color} ${king ? "дамка" : "шашка"}${captured ? ", побита" : ""}`;
-      cell.setAttribute("aria-label", `Строка ${row}, столбец ${col}: ${description}`);
-      cell.setAttribute("aria-pressed", String(active));
-      if (piece !== ".") {
-        const disc = document.createElement("span");
-        disc.className = `piece ${piece.toLowerCase() === "w" ? "white" : "black"}${king ? " king" : ""}`;
-        if (king) disc.textContent = "Д";
-        disc.setAttribute("aria-hidden", "true");
-        cell.append(disc);
-      }
-      cells.push(cell);
+      cells.push(createCell(row, col, myTurn));
     }
   }
   board.replaceChildren(...cells);
+}
+
+function render() {
+  const myTurn = canMove();
+  renderControls();
+  renderTurn(myTurn);
+  renderBoard(myTurn);
   syncStatus();
 }
 
