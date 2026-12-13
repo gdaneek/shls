@@ -5,34 +5,15 @@
 
 #include <chrono>
 #include <cstdio>
-#include <cstdlib>
 #include <functional>
-#include <stdexcept>
 #include <string>
 #include <thread>
 
+#include "shls/environment.h"
 #include "shls/event_publisher.h"
 #include "shls/game_api.h"
 
 namespace {
-
-std::string Env(const char* name, const std::string& fallback) {
-  const char* value = std::getenv(name);
-  return value != nullptr && *value != '\0' ? value : fallback;
-}
-
-std::string RequiredEnv(const char* name) {
-  const std::string value = Env(name, "");
-  if (value.empty()) {
-    throw std::runtime_error(std::string("environment variable ") + name +
-                             " is required");
-  }
-  return value;
-}
-
-int IntEnv(const char* name, int fallback) {
-  return std::stoi(Env(name, std::to_string(fallback)));
-}
 
 // libpq connection string value: quoted, with ' and \ escaped.
 std::string PgQuote(const std::string& value) {
@@ -76,6 +57,10 @@ void CreateSchemaWithRetry(mini_checkers::GameApi& api, const std::string& path)
 }  // namespace
 
 int main() {
+  using mini_checkers::Env;
+  using mini_checkers::IntEnv;
+  using mini_checkers::RequiredEnv;
+
   // Container logs are read through a pipe; flush every line.
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
 
@@ -101,13 +86,8 @@ int main() {
     redis->setTimeout(1.0);
   }
 
-  mini_checkers::EventPublisher publisher({
-      .host = Env("RABBITMQ_HOST", "rabbitmq,rabbitmq-2,rabbitmq-3"),
-      .port = IntEnv("RABBITMQ_PORT", 5672),
-      .user = Env("RABBITMQ_USER", "mini_checkers"),
-      .password = RequiredEnv("RABBITMQ_PASSWORD"),
-      .queue = Env("EVENTS_QUEUE", "game.events.quorum"),
-  }, db, redis);
+  mini_checkers::EventPublisher publisher(
+      mini_checkers::RabbitMqConfig::FromEnv(), db, redis);
 
   mini_checkers::GameApi api(db, redis,
                              IntEnv("CACHE_TTL_SECONDS", 60));
