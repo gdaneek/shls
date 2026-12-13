@@ -52,8 +52,11 @@ exhale_args = {
 }
 
 # External library types have no documentation targets in this project.
-nitpick_ignore_regex = [("cpp:identifier", r"(?:std|drogon)(?:::.*)?")]
-nitpick_ignore = [("cpp:identifier", "amqp_connection_state_t_")]
+nitpick_ignore_regex = [("cpp:identifier", r"(?:std|drogon|Json)(?:::.*)?")]
+nitpick_ignore = [
+    ("cpp:identifier", "amqp_connection_state_t_"),
+    ("cpp:identifier", "amqp_envelope_t_"),
+]
 
 
 def generate_doxygen(app):

@@ -45,10 +45,16 @@ Frontend, API и worker запускаются независимо. Обраб�
 |---|---|
 | `frontend/` | Интерфейс и Nginx; WAF и опрос API раз в 20 с. Скрытая вкладка приостанавливает опрос, при 429 клиент соблюдает `Retry-After`. |
 | `src/game-api/main.cc` | Клиенты БД/кеша, применение схемы, health, запуск HTTP и publisher. |
-| `src/game-api/game_api.cc` | Обработчики HTTP и запросы SQL/Redis. |
+| `src/game-api/game_api.cc` | Маршруты, игровые запросы, кеш Redis и метрики. |
+| `src/game-api/access.cc` | Проверка ключей, создание пользователей и смена ролей. |
+| `src/game-api/game_storage.cc` | Чтение партий из PostgreSQL и запись изменений вместе с событиями в outbox. |
+| `src/game-api/game_json.cc` | Преобразование координат и состояния партии в JSON для API и кеша. |
 | `src/game-api/game_rules.cc` | Правила без зависимости от HTTP и хранилищ. |
 | `src/game-api/event_publisher.cc` | Чтение outbox и публикация с confirm. |
-| `src/event-worker/main.cc` | Consumer, ACK, переподключение и heartbeat. |
+| `src/common/rabbitmq.cc` | Настройки RabbitMQ, выбор узла, соединение и объявление очереди. |
+| `src/event-worker/main.cc` | Запуск, сигналы остановки и проверка работоспособности. |
+| `src/event-worker/consumer.cc` | Подписка, подтверждение обработки (ACK), переподключение и обновление heartbeat. |
+| `src/event-worker/logger.cc` | Запись событий и диагностических сообщений в JSON. |
 | `shls/` | Публичные заголовки C++. |
 | `infra/` | Схема, firewall, репликация и backup. |
 
