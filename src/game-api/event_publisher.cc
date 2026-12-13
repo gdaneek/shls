@@ -42,38 +42,7 @@ void EventPublisher::Run() {
       if (stopping_) break;
     }
     try {
-      auto rows = db_->execSqlSync(
-          "SELECT event_id::text, game_id::text, type, "
-          "jsonb_build_object('event_id', event_id, 'game_id', game_id, "
-          "'type', type, 'request_id', request_id, 'occurred_at', created_at, "
-          "'data', data)::text AS body FROM outbox_events "
-          "ORDER BY sequence LIMIT 1");
-      if (!rows.empty()) {
-        const auto row = rows[0];
-        Message message{row["type"].as<std::string>(),
-                        row["event_id"].as<std::string>(),
-                        row["body"].as<std::string>()};
-        // Also invalidate on replay after a crash between COMMIT and DEL.
-        // Redis is optional: a timeout must not block delivery indefinitely.
-        if (redis_) {
-          try {
-            const auto key = "game:" + row["game_id"].as<std::string>();
-            redis_->execCommandSync(
-                [](const auto& result) { return result.asInteger(); },
-                "DEL %s", key.c_str());
-          } catch (const std::exception&) {
-            LOG_WARN << "outbox cache invalidation unavailable";
-          }
-        }
-        if ((connection_ != nullptr || Connect()) && Send(message)) {
-          db_->execSqlSync("DELETE FROM outbox_events WHERE event_id = $1::uuid",
-                           message.event_id);
-          LOG_INFO << "event published type=" << message.type
-                   << " event_id=" << message.event_id;
-          continue;
-        }
-        Disconnect();
-      }
+      if (PublishNext()) continue;
     } catch (const drogon::orm::DrogonDbException&) {
       LOG_WARN << "outbox storage unavailable, retrying";
     } catch (const std::exception&) {
@@ -82,6 +51,43 @@ void EventPublisher::Run() {
     WaitBeforeRetry();
   }
   Disconnect();  // Pending rows remain durable; no shutdown flush needed.
+}
+
+bool EventPublisher::PublishNext() {
+  auto rows = db_->execSqlSync(
+      "SELECT event_id::text, game_id::text, type, "
+      "jsonb_build_object('event_id', event_id, 'game_id', game_id, "
+      "'type', type, 'request_id', request_id, 'occurred_at', created_at, "
+      "'data', data)::text AS body FROM outbox_events "
+      "ORDER BY sequence LIMIT 1");
+  if (rows.empty()) return false;
+
+  const auto row = rows[0];
+  const Message message{row["type"].as<std::string>(),
+                        row["event_id"].as<std::string>(),
+                        row["body"].as<std::string>()};
+  // Replay also covers a crash between COMMIT and cache invalidation.
+  if (redis_) {
+    try {
+      const auto key = "game:" + row["game_id"].as<std::string>();
+      redis_->execCommandSync(
+          [](const auto& result) { return result.asInteger(); },
+          "DEL %s", key.c_str());
+    } catch (const std::exception&) {
+      LOG_WARN << "outbox cache invalidation unavailable";
+    }
+  }
+
+  if (!connection_ && !Connect()) return false;
+  if (!Send(message)) {
+    Disconnect();
+    return false;
+  }
+  db_->execSqlSync("DELETE FROM outbox_events WHERE event_id = $1::uuid",
+                   message.event_id);
+  LOG_INFO << "event published type=" << message.type
+           << " event_id=" << message.event_id;
+  return true;
 }
 
 bool EventPublisher::Connect() {
