@@ -9,6 +9,39 @@ x-restricted: &restricted
   security_opt:
     - no-new-privileges:true
 
+x-rabbitmq-client: &rabbitmq-client
+  RABBITMQ_HOST: rabbitmq,rabbitmq-2,rabbitmq-3
+  RABBITMQ_USER: mini_checkers
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+  EVENTS_QUEUE: game.events.quorum
+
+x-rabbitmq-dependencies: &rabbitmq-dependencies
+  rabbitmq:
+    condition: service_healthy
+  rabbitmq-2:
+    condition: service_healthy
+  rabbitmq-3:
+    condition: service_healthy
+
+x-rabbitmq-node: &rabbitmq-node
+  build: ./infra/rabbitmq
+  image: mini-checkers-rabbitmq:latest
+  restart: unless-stopped
+  stop_grace_period: 30s
+  environment:
+    RABBITMQ_DEFAULT_USER: mini_checkers
+    RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+    RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE:?set RABBITMQ_ERLANG_COOKIE in .env (openssl rand -hex 32); reuse existing node cookie on upgrade}
+    # Bound Erlang scheduler threads on a developer machine.
+    RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2"
+    RABBITMQ_CTL_ERL_ARGS: "+S 1:1"
+  healthcheck:
+    test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+    interval: 10s
+    timeout: 10s
+    start_period: 30s
+    retries: 10
+
 services:
   frontend:
     <<: *restricted
@@ -59,16 +92,13 @@ services:
       target: game-api
     image: mini-checkers-game-api:latest
     environment:
+      <<: *rabbitmq-client
       POSTGRES_HOST: ${POSTGRES_PRIMARY_HOST:-postgres}
       POSTGRES_DB: mini_checkers
       POSTGRES_USER: mini_checkers
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       REDIS_HOST: redis
       CACHE_TTL_SECONDS: 60
-      RABBITMQ_HOST: rabbitmq,rabbitmq-2,rabbitmq-3
-      RABBITMQ_USER: mini_checkers
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
-      EVENTS_QUEUE: game.events.quorum
     networks:
       public:
         ipv4_address: 10.10.1.2
@@ -77,17 +107,12 @@ services:
       messaging:
         ipv4_address: 10.10.3.2
     depends_on:
+      <<: *rabbitmq-dependencies
       postgres:
         condition: service_healthy
       postgres-standby:
         condition: service_healthy
       redis:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      rabbitmq-2:
-        condition: service_healthy
-      rabbitmq-3:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "--max-time", "6", "http://127.0.0.1:8000/health/ready"]
@@ -104,21 +129,11 @@ services:
       context: .
       target: event-worker
     image: mini-checkers-event-worker:latest
-    environment:
-      RABBITMQ_HOST: rabbitmq,rabbitmq-2,rabbitmq-3
-      RABBITMQ_USER: mini_checkers
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
-      EVENTS_QUEUE: game.events.quorum
+    environment: *rabbitmq-client
     networks:
       messaging:
         ipv4_address: 10.10.3.4
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
-      rabbitmq-2:
-        condition: service_healthy
-      rabbitmq-3:
-        condition: service_healthy
+    depends_on: *rabbitmq-dependencies
     healthcheck:
       test: ["CMD", "/usr/local/bin/event-worker", "--healthcheck"]
       interval: 5s
@@ -202,38 +217,18 @@ services:
       retries: 5
 
   rabbitmq:
-    restart: unless-stopped
-    stop_grace_period: 30s
-    build: ./infra/rabbitmq
-    image: mini-checkers-rabbitmq:latest
+    <<: *rabbitmq-node
     # A fixed node name keeps the data in the volume usable after recreation.
     hostname: rabbitmq
-    environment: &rabbitmq-environment
-      RABBITMQ_DEFAULT_USER: mini_checkers
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
-      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE:?set RABBITMQ_ERLANG_COOKIE in .env (openssl rand -hex 32); reuse existing node cookie on upgrade}
-      # Bound Erlang scheduler threads on a developer machine.
-      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2"
-      RABBITMQ_CTL_ERL_ARGS: "+S 1:1"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     networks:
       messaging:
         ipv4_address: 10.10.3.3
-    healthcheck: &rabbitmq-healthcheck
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
-      interval: 10s
-      timeout: 10s
-      start_period: 30s
-      retries: 10
 
   rabbitmq-2:
-    build: ./infra/rabbitmq
-    image: mini-checkers-rabbitmq:latest
+    <<: *rabbitmq-node
     hostname: rabbitmq-2
-    restart: unless-stopped
-    stop_grace_period: 30s
-    environment: *rabbitmq-environment
     volumes:
       - rabbitmq-2-data:/var/lib/rabbitmq
     networks:
@@ -243,15 +238,10 @@ services:
       rabbitmq:
         # Existing cluster metadata may need peers before any node is healthy.
         condition: service_started
-    healthcheck: *rabbitmq-healthcheck
 
   rabbitmq-3:
-    build: ./infra/rabbitmq
-    image: mini-checkers-rabbitmq:latest
+    <<: *rabbitmq-node
     hostname: rabbitmq-3
-    restart: unless-stopped
-    stop_grace_period: 30s
-    environment: *rabbitmq-environment
     volumes:
       - rabbitmq-3-data:/var/lib/rabbitmq
     networks:
@@ -260,7 +250,6 @@ services:
     depends_on:
       rabbitmq-2:
         condition: service_started
-    healthcheck: *rabbitmq-healthcheck
 
 volumes:
   postgres-data:
