@@ -6,7 +6,6 @@
 #include <json/json.h>
 
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <exception>
 #include <fstream>
@@ -14,7 +13,6 @@
 #include <memory>
 #include <sstream>
 #include <stdexcept>
-#include <strings.h>
 #include <utility>
 
 namespace mini_checkers {
@@ -168,30 +166,6 @@ std::string Serialize(const Json::Value& value) {
   return Json::writeString(builder, value);
 }
 
-drogon::HttpResponsePtr JsonResponse(HttpStatusCode code,
-                                     const Json::Value& body) {
-  auto response = drogon::HttpResponse::newHttpJsonResponse(body);
-  response->setStatusCode(code);
-  return response;
-}
-
-drogon::HttpResponsePtr ErrorResponse(HttpStatusCode code,
-                                      std::string_view message) {
-  Json::Value body;
-  body["error"] = std::string(message);
-  return JsonResponse(code, body);
-}
-
-drogon::HttpResponsePtr GameNotFound() {
-  return ErrorResponse(drogon::k404NotFound, "game not found");
-}
-
-drogon::HttpResponsePtr ServiceUnavailable(const std::string& reason) {
-  LOG_ERROR << "database error: " << reason;
-  return ErrorResponse(drogon::k503ServiceUnavailable,
-                       "storage is temporarily unavailable");
-}
-
 // Game ids are UUIDs; they are normalized to lower case so that the cache key
 // is the same for every spelling of the id.
 std::optional<std::string> NormalizeGameId(std::string id) {
@@ -208,55 +182,6 @@ std::optional<std::string> NormalizeGameId(std::string id) {
 }
 
 std::string CacheKey(const std::string& game_id) { return "game:" + game_id; }
-
-std::string NewToken() {
-  std::array<unsigned char, 32> bytes{};
-  if (!drogon::utils::secureRandomBytes(bytes.data(), bytes.size())) {
-    throw std::runtime_error("secure random generator is unavailable");
-  }
-  static constexpr char kHex[] = "0123456789abcdef";
-  std::string token;
-  for (unsigned char byte : bytes) {
-    token += kHex[byte >> 4];
-    token += kHex[byte & 0x0f];
-  }
-  return token;
-}
-
-std::string HashToken(const std::string& token) {
-  return drogon::utils::getSha256(token);
-}
-
-std::string BearerHash(const drogon::HttpRequestPtr& request) {
-  const auto& header = request->getHeader("authorization");
-  if (strncasecmp(header.c_str(), "Bearer ", 7) != 0) return {};
-  const auto first = header.find_first_not_of(' ', 7);
-  if (first == std::string::npos || header.size() - first != 64) return {};
-  const auto token = header.substr(first);
-  if (!std::all_of(token.begin(), token.end(), [](unsigned char c) { return std::isxdigit(c); })) {
-    return {};
-  }
-  return HashToken(token);
-}
-
-bool ValidUsername(const std::string& name) {
-  if (name.empty() || name.size() > 32 || name[0] < 'a' || name[0] > 'z') return false;
-  return std::all_of(name.begin(), name.end(), [](char c) {
-    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
-  });
-}
-
-bool ValidRole(const Json::Value& role) {
-  if (!role.isString()) return false;
-  const std::string value = role.asString();
-  return value == "viewer" || value == "player" || value == "admin";
-}
-
-drogon::HttpResponsePtr BearerRequired() {
-  auto response = ErrorResponse(drogon::k401Unauthorized, "a valid bearer access token is required");
-  response->addHeader("WWW-Authenticate", "Bearer realm=\"mini-checkers\"");
-  return response;
-}
 
 std::string RequestId(const drogon::HttpRequestPtr& request) {
   const std::string& header = request->getHeader("x-request-id");
@@ -286,6 +211,28 @@ Json::Value PlayerJoined(const std::string& game_id, Side side,
 }
 
 }  // namespace
+
+GameApi::Response GameApi::JsonResponse(HttpStatusCode code, const Json::Value& body) {
+  auto response = drogon::HttpResponse::newHttpJsonResponse(body);
+  response->setStatusCode(code);
+  return response;
+}
+
+GameApi::Response GameApi::ErrorResponse(HttpStatusCode code, std::string_view message) {
+  Json::Value body;
+  body["error"] = std::string(message);
+  return JsonResponse(code, body);
+}
+
+GameApi::Response GameApi::GameNotFound() {
+  return ErrorResponse(drogon::k404NotFound, "game not found");
+}
+
+GameApi::Response GameApi::ServiceUnavailable(const std::string& reason) {
+  LOG_ERROR << "database error: " << reason;
+  return ErrorResponse(drogon::k503ServiceUnavailable,
+                       "storage is temporarily unavailable");
+}
 
 GameApi::GameApi(drogon::orm::DbClientPtr db,
                  drogon::nosql::RedisClientPtr redis,
@@ -373,106 +320,6 @@ void GameApi::RegisterMetrics(const std::string& prometheus_ip) {
         response->setBody(metrics.str());
         co_return response;
       }, {drogon::Get});
-}
-
-Task<GameApi::Response> GameApi::CheckAccess(std::string token_hash, Access access) {
-  if (token_hash.empty()) co_return BearerRequired();
-  try {
-    auto users = co_await db_->execSqlCoro(
-        "SELECT role FROM app_users WHERE token_hash = lower($1)", token_hash);
-    if (users.empty()) co_return BearerRequired();
-    const auto role = users[0]["role"].as<std::string>();
-    if (role == "admin" || (access == Access::kPlay && role == "player")) co_return nullptr;
-    co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
-  } catch (const drogon::orm::DrogonDbException& error) {
-    co_return ServiceUnavailable(error.base().what());
-  }
-}
-
-Task<GameApi::Response> GameApi::CreateUser(Request request) {
-  const auto actor_hash = BearerHash(request);
-  if (auto denied = co_await CheckAccess(actor_hash, Access::kManageUsers)) co_return denied;
-  const auto json = request->getJsonObject();
-  if (!json || !json->isObject() || !(*json)["username"].isString() ||
-      !ValidUsername((*json)["username"].asString()) || !ValidRole((*json)["role"])) {
-    co_return ErrorResponse(drogon::k400BadRequest, "expected a valid username and role");
-  }
-  const auto username = (*json)["username"].asString();
-  const auto role = (*json)["role"].asString();
-  const auto token = NewToken();
-  try {
-    // A concurrent role change must finish before the insert or wait for it.
-    auto result = co_await db_->execSqlCoro(R"sql(
-        WITH actor AS (
-          SELECT role FROM app_users WHERE token_hash = lower($1) FOR SHARE
-        ), created AS (
-          INSERT INTO app_users (username, role, token_hash)
-          SELECT $2, $3, lower($4) FROM actor WHERE role = 'admin'
-          ON CONFLICT (username) DO NOTHING RETURNING username
-        )
-        SELECT (SELECT role FROM actor) AS role, EXISTS (SELECT FROM created) AS created
-        )sql", actor_hash, username, role, HashToken(token));
-    if (result[0]["role"].as<std::string>() != "admin") {
-      co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
-    }
-    if (!result[0]["created"].as<bool>()) {
-      co_return ErrorResponse(drogon::k409Conflict, "username already exists");
-    }
-  } catch (const drogon::orm::DrogonDbException& error) {
-    co_return ServiceUnavailable(error.base().what());
-  }
-  Json::Value body;
-  body["username"] = username;
-  body["role"] = role;
-  body["access_token"] = token;
-  auto response = JsonResponse(drogon::k201Created, body);
-  response->addHeader("Cache-Control", "no-store");
-  co_return response;
-}
-
-Task<GameApi::Response> GameApi::ChangeRole(Request request, std::string username) {
-  const auto actor_hash = BearerHash(request);
-  if (auto denied = co_await CheckAccess(actor_hash, Access::kManageUsers)) co_return denied;
-  const auto json = request->getJsonObject();
-  if (!ValidUsername(username) || !json || !json->isObject() || !ValidRole((*json)["role"])) {
-    co_return ErrorResponse(drogon::k400BadRequest, "expected a valid username and role");
-  }
-  const auto role = (*json)["role"].asString();
-  try {
-    // Lock both accounts in username order, including when A demotes B while B demotes A.
-    auto result = co_await db_->execSqlCoro(R"sql(
-        WITH accounts AS MATERIALIZED (
-          SELECT username, role, token_hash FROM app_users
-          WHERE token_hash = lower($1) OR username = $2 ORDER BY username FOR UPDATE
-        ), actor AS (
-          SELECT username, role FROM accounts WHERE token_hash = lower($1)
-        ), changed AS (
-          UPDATE app_users AS u SET role = $3 FROM actor
-          WHERE u.username = $2 AND actor.role = 'admin'
-            AND (actor.username <> $2 OR $3 = 'admin')
-            AND EXISTS (SELECT FROM accounts WHERE username = $2)
-          RETURNING u.username
-        )
-        SELECT EXISTS (SELECT FROM changed) AS changed,
-               EXISTS (SELECT FROM accounts WHERE username = $2) AS found,
-               (SELECT role FROM actor) AS role
-        )sql", actor_hash, username, role);
-    if (result[0]["role"].as<std::string>() != "admin") {
-      co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
-    }
-    if (!result[0]["found"].as<bool>()) {
-      co_return ErrorResponse(drogon::k404NotFound, "user not found");
-    }
-    if (!result[0]["changed"].as<bool>()) {
-      co_return ErrorResponse(drogon::k409Conflict, "an administrator cannot demote their own account");
-    }
-  } catch (const drogon::orm::DrogonDbException& error) {
-    co_return ServiceUnavailable(error.base().what());
-  }
-  Json::Value body;
-  body["username"] = username;
-  body["role"] = role;
-  co_return JsonResponse(drogon::k200OK, body);
 }
 
 Task<GameApi::Response> GameApi::CreateGame(Request request) {

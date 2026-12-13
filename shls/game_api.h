@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "shls/game_rules.h"
 
@@ -68,6 +69,24 @@ class GameApi {
   using Response = drogon::HttpResponsePtr;
   /// @brief Указатель с совместным владением на входящий HTTP-запрос.
   using Request = drogon::HttpRequestPtr;
+
+  /// @brief Ответ с указанным HTTP-кодом и телом JSON.
+  static Response JsonResponse(drogon::HttpStatusCode code, const Json::Value& body);
+  /// @brief Ошибка в общем формате API.
+  static Response ErrorResponse(drogon::HttpStatusCode code, std::string_view message);
+  /// @brief Одинаковый ответ для неизвестной партии и неверного UUID.
+  static Response GameNotFound();
+  /// @brief Записывает причину ошибки БД в журнал и возвращает HTTP 503.
+  static Response ServiceUnavailable(const std::string& reason);
+
+  /// @brief Выдаёт случайный ключ из 32 байт в шестнадцатеричной записи.
+  static std::string NewToken();
+  /// @brief Возвращает SHA-256 ключа для хранения и поиска.
+  static std::string HashToken(const std::string& token);
+  /// @brief Возвращает хеш bearer-ключа или пустую строку для неверного заголовка.
+  static std::string BearerHash(const Request& request);
+  /// @brief HTTP 401 с заголовком WWW-Authenticate.
+  static Response BearerRequired();
 
   /// @brief Действие, для которого проверяются права владельца ключа.
   enum class Access {
