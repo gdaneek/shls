@@ -13,7 +13,7 @@ x-security-service: &security-service
 services:
   mongodb:
     <<: *security-service
-    image: mongo:8.0.26
+    image: mongo:8.0.40
     volumes:
       - mongodb-data:/data/db
       - mongodb-config:/data/configdb
