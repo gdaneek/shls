@@ -17,9 +17,6 @@
 
 #include "shls/rabbitmq.h"
 
-/// @brief Непрозрачный тип соединения, определённый в rabbitmq-c.
-struct amqp_connection_state_t_;
-
 namespace mini_checkers {
 
 /**

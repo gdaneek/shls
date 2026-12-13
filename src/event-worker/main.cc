@@ -3,9 +3,8 @@
 // processed, so events published while the worker is down wait in the
 // durable queue. The worker never touches PostgreSQL or Redis.
 #include <rabbitmq-c/amqp.h>
-#include <rabbitmq-c/tcp_socket.h>
 #include <signal.h>
-#include <sys/socket.h>
+#include <sys/time.h>
 
 #include <atomic>
 #include <chrono>
@@ -26,7 +25,6 @@ namespace {
 constexpr amqp_channel_t kChannel = 1;
 constexpr int kHeartbeatSeconds = 30;
 constexpr uint16_t kPrefetchCount = 10;
-constexpr timeval kNetworkTimeout{5, 0};
 
 std::atomic<bool> g_stop{false};
 static_assert(std::atomic<bool>::is_always_lock_free);
@@ -96,38 +94,12 @@ std::string Property(const amqp_basic_properties_t& properties,
   return (properties._flags & flag) != 0 ? ToString(value) : "";
 }
 
-bool IsOk(const amqp_rpc_reply_t& reply) {
-  return reply.reply_type == AMQP_RESPONSE_NORMAL;
-}
-
 bool Connect(amqp_connection_state_t connection,
              const mini_checkers::RabbitMqConfig& config,
              const std::string& host) {
-  amqp_socket_t* socket = amqp_tcp_socket_new(connection);
-  if (socket == nullptr ||
-      amqp_socket_open_noblock(socket, host.c_str(), config.port,
-                               &kNetworkTimeout) != AMQP_STATUS_OK) {
-    return false;
-  }
-  amqp_set_rpc_timeout(connection, &kNetworkTimeout);
-  amqp_set_handshake_timeout(connection, &kNetworkTimeout);
-  setsockopt(amqp_get_sockfd(connection), SOL_SOCKET, SO_SNDTIMEO,
-             &kNetworkTimeout, sizeof(kNetworkTimeout));
-  amqp_table_entry_t entries[2]{};
-  entries[0].key = amqp_cstring_bytes("x-queue-type");
-  entries[0].value.kind = AMQP_FIELD_KIND_UTF8;
-  entries[0].value.value.bytes = amqp_cstring_bytes("quorum");
-  entries[1].key = amqp_cstring_bytes("x-delivery-limit");
-  entries[1].value.kind = AMQP_FIELD_KIND_I32;
-  entries[1].value.value.i32 = -1;
-  const amqp_table_t arguments{2, entries};
-  return IsOk(amqp_login(connection, "/", 0, AMQP_DEFAULT_FRAME_SIZE,
-                         kHeartbeatSeconds, AMQP_SASL_METHOD_PLAIN,
-                         config.user.c_str(), config.password.c_str())) &&
-         amqp_channel_open(connection, kChannel) != nullptr &&
-         amqp_queue_declare(connection, kChannel,
-                            amqp_cstring_bytes(config.queue.c_str()), 0, 1, 0,
-                            0, arguments) != nullptr &&
+  return mini_checkers::OpenRabbitSocket(connection, host, config.port) &&
+         mini_checkers::OpenEventQueue(connection, kChannel, config,
+                                       kHeartbeatSeconds) &&
          amqp_basic_qos(connection, kChannel, 0, kPrefetchCount, 0) !=
              nullptr &&
          amqp_basic_consume(connection, kChannel,
@@ -164,7 +136,7 @@ void Consume(amqp_connection_state_t connection, uint64_t& processed_total) {
       MarkProgress();
       continue;
     }
-    if (!IsOk(reply)) {
+    if (reply.reply_type != AMQP_RESPONSE_NORMAL) {
       if (!g_stop) Log("warn", "connection to RabbitMQ lost");
       return;
     }

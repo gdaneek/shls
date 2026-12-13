@@ -1,9 +1,8 @@
 #include "shls/event_publisher.h"
 
 #include <rabbitmq-c/amqp.h>
-#include <rabbitmq-c/tcp_socket.h>
+#include <sys/time.h>
 #include <trantor/utils/Logger.h>
-#include <sys/socket.h>
 
 #include <chrono>
 #include <utility>
@@ -13,11 +12,7 @@ namespace {
 
 constexpr amqp_channel_t kChannel = 1;
 constexpr auto kRetryDelay = std::chrono::seconds(1);
-constexpr timeval kNetworkTimeout{5, 0};
-
-bool IsOk(const amqp_rpc_reply_t& reply) {
-  return reply.reply_type == AMQP_RESPONSE_NORMAL;
-}
+constexpr timeval kConfirmTimeout{5, 0};
 
 amqp_bytes_t ToBytes(const std::string& value) {
   return amqp_bytes_t{value.size(), const_cast<char*>(value.data())};
@@ -92,41 +87,14 @@ void EventPublisher::Run() {
 bool EventPublisher::Connect() {
   const auto host = config_.NextHost(next_host_);
   connection_ = amqp_new_connection();
-  amqp_socket_t* socket = amqp_tcp_socket_new(connection_);
-  if (socket == nullptr ||
-      amqp_socket_open_noblock(socket, host.c_str(), config_.port,
-                               &kNetworkTimeout) != AMQP_STATUS_OK) {
+  if (!OpenRabbitSocket(connection_, host, config_.port)) {
     LOG_WARN << "RabbitMQ is unavailable at " << host << ":"
              << config_.port;
     Disconnect();
     return false;
   }
-  amqp_set_rpc_timeout(connection_, &kNetworkTimeout);
-  amqp_set_handshake_timeout(connection_, &kNetworkTimeout);
-  // Bound blocking writes even if a connected broker stops reading.
-  setsockopt(amqp_get_sockfd(connection_), SOL_SOCKET, SO_SNDTIMEO,
-             &kNetworkTimeout, sizeof(kNetworkTimeout));
-
-  amqp_table_entry_t entries[2]{};
-  entries[0].key = amqp_cstring_bytes("x-queue-type");
-  entries[0].value.kind = AMQP_FIELD_KIND_UTF8;
-  entries[0].value.value.bytes = amqp_cstring_bytes("quorum");
-  // Logging has no poison-message side effect; don't silently drop messages
-  // after the quorum queue's default limit of 20 interrupted deliveries.
-  entries[1].key = amqp_cstring_bytes("x-delivery-limit");
-  entries[1].value.kind = AMQP_FIELD_KIND_I32;
-  entries[1].value.value.i32 = -1;
-  const amqp_table_t arguments{2, entries};
-  const bool ok =
-      IsOk(amqp_login(connection_, "/", 0, AMQP_DEFAULT_FRAME_SIZE, 0,
-                      AMQP_SASL_METHOD_PLAIN, config_.user.c_str(),
-                      config_.password.c_str())) &&
-      amqp_channel_open(connection_, kChannel) != nullptr &&
-      amqp_queue_declare(connection_, kChannel,
-                         amqp_cstring_bytes(config_.queue.c_str()), 0, 1, 0, 0,
-                         arguments) != nullptr &&
-      amqp_confirm_select(connection_, kChannel) != nullptr;
-  if (!ok) {
+  if (!OpenEventQueue(connection_, kChannel, config_, 0) ||
+      amqp_confirm_select(connection_, kChannel) == nullptr) {
     LOG_WARN << "RabbitMQ login or queue setup failed";
     Disconnect();
     return false;
@@ -159,9 +127,10 @@ bool EventPublisher::Send(const Message& message) {
   }
   amqp_publisher_confirm_t confirm{};
   const amqp_rpc_reply_t reply =
-      amqp_publisher_confirm_wait(connection_, &kNetworkTimeout, &confirm);
+      amqp_publisher_confirm_wait(connection_, &kConfirmTimeout, &confirm);
   amqp_maybe_release_buffers(connection_);
-  return IsOk(reply) && confirm.method == AMQP_BASIC_ACK_METHOD;
+  return reply.reply_type == AMQP_RESPONSE_NORMAL &&
+         confirm.method == AMQP_BASIC_ACK_METHOD;
 }
 
 void EventPublisher::WaitBeforeRetry() {
