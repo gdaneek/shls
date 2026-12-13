@@ -1,7 +1,17 @@
 name: mini-checkers
 
+x-restricted: &restricted
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
 services:
   frontend:
+    <<: *restricted
     build: ./frontend
     image: mini-checkers-frontend:latest
     restart: unless-stopped
@@ -34,13 +44,6 @@ services:
     depends_on:
       game-api:
         condition: service_healthy
-    read_only: true
-    tmpfs:
-      - /tmp
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8081/health/live"]
       interval: 10s
@@ -48,6 +51,7 @@ services:
       retries: 5
 
   game-api:
+    <<: *restricted
     restart: unless-stopped
     stop_grace_period: 30s
     build:
@@ -85,13 +89,6 @@ services:
         condition: service_healthy
       rabbitmq-3:
         condition: service_healthy
-    read_only: true
-    tmpfs:
-      - /tmp
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "--max-time", "6", "http://127.0.0.1:8000/health/ready"]
       interval: 10s
@@ -100,6 +97,7 @@ services:
       retries: 5
 
   event-worker:
+    <<: *restricted
     restart: unless-stopped
     stop_grace_period: 20s
     build:
@@ -121,19 +119,12 @@ services:
         condition: service_healthy
       rabbitmq-3:
         condition: service_healthy
-    read_only: true
-    tmpfs:
-      - /tmp
     healthcheck:
       test: ["CMD", "/usr/local/bin/event-worker", "--healthcheck"]
       interval: 5s
       timeout: 3s
       retries: 3
       start_period: 20s
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
 
   postgres:
     restart: unless-stopped
@@ -182,6 +173,7 @@ services:
 
   # Explicit one-off administration job, not started by a normal compose up.
   postgres-maintenance:
+    <<: *restricted
     profiles: [tools]
     build: ./infra/postgres
     image: mini-checkers-postgres:latest
@@ -194,13 +186,6 @@ services:
     networks:
       data:
         ipv4_address: 10.10.2.6
-    read_only: true
-    tmpfs:
-      - /tmp
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
 
   redis:
     restart: unless-stopped
