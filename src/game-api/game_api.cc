@@ -615,11 +615,11 @@ Task<GameApi::Response> GameApi::MakeMove(Request request,
     if (game.position.turn != *side) {
       co_return ErrorResponse(drogon::k409Conflict, "it is not your turn");
     }
-    if (const auto error = ValidateMove(game.position, *from, *to)) {
+    MoveResult outcome;
+    if (const auto error = TryApplyMove(std::move(game.position), *from, *to, outcome)) {
       co_return ErrorResponse(drogon::k422UnprocessableEntity, *error);
     }
 
-    auto outcome = ApplyMove(std::move(game.position), *from, *to);
     const auto& position = outcome.position;
     game.status = outcome.winner ? "finished" : "active";
     game.winner = outcome.winner ? std::string(SideName(*outcome.winner)) : "";
