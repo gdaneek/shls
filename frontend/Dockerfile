@@ -8,6 +8,7 @@ COPY api-upstream.conf site.conf /etc/nginx/mini-checkers/
 COPY waf/ /etc/nginx/mini-checkers/waf/
 COPY access/ /etc/nginx/mini-checkers/access/
 COPY index.html style.css app.js /usr/share/nginx/html/
+COPY fonts/ /usr/share/nginx/html/fonts/
 
 USER 101:101
 EXPOSE 8080
