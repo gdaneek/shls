@@ -63,13 +63,15 @@ TEST(GameRules, MandatoryCaptureAndChain) {
   position.board[CellIndex({4, 1})] = 'b';
   position.board[CellIndex({2, 3})] = 'b';
   position.board[CellIndex({0, 7})] = 'b';
-  EXPECT_TRUE(ValidateMove(position, {7, 6}, {6, 5}));
-  const auto first = ApplyMove(position, {5, 0}, {3, 2});
+  MoveResult first;
+  EXPECT_EQ(TryApplyMove(position, {7, 6}, {6, 5}, first), "capture is mandatory");
+  ASSERT_FALSE(TryApplyMove(position, {5, 0}, {3, 2}, first));
+  EXPECT_EQ(first.captured_cell, CellIndex({4, 1}));
   EXPECT_EQ(first.position.turn, Side::kWhite);
   EXPECT_EQ(first.position.capture_from, CellIndex({3, 2}));
   EXPECT_EQ(first.position.board[CellIndex({4, 1})], 'b');
   EXPECT_EQ(first.position.captured.size(), 1);
-  EXPECT_TRUE(ValidateMove(first.position, {7, 6}, {6, 5}));
+  EXPECT_EQ(ValidateMove(first.position, {7, 6}, {6, 5}), "continue capturing with the same piece");
   EXPECT_TRUE(ValidateMove(first.position, {3, 2}, {5, 0}));
   const auto second = ApplyMove(first.position, {3, 2}, {1, 4});
   EXPECT_EQ(second.position.turn, Side::kBlack);

@@ -49,17 +49,21 @@ function stopPollTimer() {
   pollTimer = null;
 }
 
+function canPoll() {
+  return game && game.status !== "finished" && !busy && !pollRequest && !document.hidden;
+}
+
 function schedulePoll() {
   stopPollTimer();
   syncStatus();
-  if (game && game.status !== "finished" && !busy && !pollRequest && !document.hidden) {
-    pollTimer = setTimeout(pollNow, retryAt > Date.now() ? retryAt - Date.now() : pollDelay);
-  }
+  if (!canPoll()) return;
+  const remaining = retryAt - Date.now();
+  pollTimer = setTimeout(pollNow, remaining > 0 ? remaining : pollDelay);
 }
 
 function pollNow() {
   stopPollTimer();
-  if (!game || game.status === "finished" || busy || pollRequest || document.hidden) return;
+  if (!canPoll()) return;
   if (retryAt > Date.now()) { schedulePoll(); return; }
   const id = game.game_id;
   pollRequest = (async () => {
@@ -163,23 +167,35 @@ function isCell(value) {
     value.every((coordinate) => Number.isInteger(coordinate) && coordinate >= 0 && coordinate < 8);
 }
 
-function setGame(value) {
-  if (!uuid.test(value.game_id) || !Array.isArray(value.board) || value.board.length !== 8 ||
-      !value.board.every((row) => typeof row === "string" && /^[.wbWB]{8}$/.test(row)) ||
+function isBoard(value) {
+  return Array.isArray(value) && value.length === 8 &&
+    value.every((row) => typeof row === "string" && /^[.wbWB]{8}$/.test(row));
+}
+
+function isMove(move) {
+  return isCell(move.from) && isCell(move.to) && (move.capture === null || isCell(move.capture));
+}
+
+function validateGame(value) {
+  if (!uuid.test(value.game_id) || !isBoard(value.board) ||
       !Object.hasOwn(statusName, value.status) || !Object.hasOwn(sideName, value.current_turn) ||
       !Number.isInteger(value.version) || value.version < 1 ||
       (value.winner !== null && !Object.hasOwn(sideName, value.winner)) ||
       (value.capture_from !== null && !isCell(value.capture_from)) ||
       !Array.isArray(value.captured_cells) || !value.captured_cells.every(isCell) ||
-      !Array.isArray(value.legal_moves) || !value.legal_moves.every((move) =>
-        isCell(move.from) && isCell(move.to) && (move.capture === null || isCell(move.capture)))) {
+      !Array.isArray(value.legal_moves) || !value.legal_moves.every(isMove)) {
     throw new Error("Сервер вернул некорректное состояние игры.");
   }
+}
+
+function setGame(value) {
+  validateGame(value);
+  const sameGame = game?.game_id === value.game_id;
   // Redis may briefly return an older version. Never roll back a known state.
-  if (game?.game_id === value.game_id && game.version > value.version) return false;
-  const changed = game?.game_id !== value.game_id || game.version !== value.version;
+  if (sameGame && game.version > value.version) return false;
+  const changed = !sameGame || game.version !== value.version;
   const recovering = stale;
-  if (game?.game_id !== value.game_id || !game.board) $("connect-id").value = value.game_id;
+  if (!sameGame || !game.board) $("connect-id").value = value.game_id;
   game = value;
   stale = false;
   if (changed) selected = canMove() && game.capture_from ? [...game.capture_from] : null;
@@ -197,7 +213,7 @@ function legalTarget(row, col) {
     move.to[0] === row && move.to[1] === col);
 }
 
-function render() {
+function renderControls() {
   for (const id of ["create", "connect-id", "join", "open"]) $(id).disabled = busy;
   $("refresh").disabled = busy || !game;
   $("copy-id").disabled = busy || !game;
@@ -207,62 +223,88 @@ function render() {
   $("player-side").textContent = player ? sideName[player.side] : (game ? "Зритель" : "—");
   $("game-status").textContent = game ? (statusName[game.status] || "Недоступно") : "Нет игры";
   $("game-version").textContent = game?.version ?? "—";
+}
 
+function moveHint(myTurn) {
+  if (stale) return "Состояние не подтверждено сервером. Нажмите «Обновить».";
+  if (myTurn && game.capture_from) return "Продолжите бой выбранной шашкой. Другую шашку выбирать нельзя.";
+  if (selected) return "Нажмите на подсвеченную клетку, чтобы сделать ход.";
+  if (myTurn && game.legal_moves[0]?.capture) return "Взятие обязательно. Выберите одну из бьющих шашек.";
+  if (myTurn) return "Выберите свою шашку, затем подсвеченную клетку.";
+  if (game?.status === "active") return "Ожидаем ход соперника. Доска обновляется автоматически.";
+  return "Белые ходят первыми.";
+}
+
+function renderTurn(myTurn) {
   let heading = "Доска ждёт игроков";
   let badge = "Не начата";
-  if (game?.status === "waiting") { heading = "Ждём второго игрока"; badge = "Ожидание"; }
-  if (game?.status === "active") {
+  if (game?.status === "waiting") {
+    heading = "Ждём второго игрока";
+    badge = "Ожидание";
+  } else if (game?.status === "active" && game.capture_from) {
+    heading = "Продолжение взятия";
+    badge = myTurn ? "Продолжите бой" : "Идёт бой";
+  } else if (game?.status === "active") {
     heading = `Ходят ${sideName[game.current_turn].toLowerCase()}`;
-    badge = canMove() ? "Ваш ход" : (player ? "Ход соперника" : "Просмотр");
-    if (game.capture_from) {
-      heading = "Продолжение взятия";
-      badge = canMove() ? "Продолжите бой" : "Идёт бой";
-    }
-  }
-  if (game?.status === "finished") {
+    badge = myTurn ? "Ваш ход" : (player ? "Ход соперника" : "Просмотр");
+  } else if (game?.status === "finished") {
     heading = game.winner ? `Победили ${sideName[game.winner].toLowerCase()}` : "Игра закрыта";
     badge = "Завершена";
   }
   $("turn-status").textContent = heading;
   $("turn-badge").textContent = stale ? "Обновите доску" : badge;
-  $("turn-badge").className = `badge${canMove() ? " your-turn" : ""}`;
-  $("move-hint").textContent = stale ? "Состояние не подтверждено сервером. Нажмите «Обновить»." :
-    canMove() && game.capture_from ? "Продолжите бой выбранной шашкой. Другую шашку выбирать нельзя." :
-    selected ? "Нажмите на подсвеченную клетку, чтобы сделать ход." :
-    canMove() && game.legal_moves[0]?.capture ? "Взятие обязательно. Выберите одну из бьющих шашек." :
-    canMove() ? "Выберите свою шашку, затем подсвеченную клетку." :
-    game?.status === "active" ? "Ожидаем ход соперника. Доска обновляется автоматически." : "Белые ходят первыми.";
+  $("turn-badge").className = myTurn ? "badge your-turn" : "badge";
+  $("move-hint").textContent = moveHint(myTurn);
+}
 
+function createCell(row, col, myTurn) {
+  const piece = game?.board?.[row]?.[col] || ".";
+  const selectable = myTurn && game.legal_moves.some((move) => move.from[0] === row && move.from[1] === col);
+  const target = myTurn && legalTarget(row, col);
+  const captured = game?.captured_cells?.some((cell) => cell[0] === row && cell[1] === col);
+  const active = selected?.[0] === row && selected?.[1] === col;
+  const cell = document.createElement("button");
+  cell.type = "button";
+  cell.className = (row + col) % 2 ? "cell dark" : "cell";
+  if (active) cell.classList.add("selected");
+  if (target) cell.classList.add("legal");
+  if (captured) cell.classList.add("captured");
+  cell.dataset.row = row;
+  cell.dataset.col = col;
+  cell.disabled = busy || (!selectable && !target);
+
+  let description = "пусто";
+  if (piece !== ".") {
+    const white = piece.toLowerCase() === "w";
+    const king = piece === "W" || piece === "B";
+    description = `${white ? "белая" : "чёрная"} ${king ? "дамка" : "шашка"}`;
+    if (captured) description += ", побита";
+    const disc = document.createElement("span");
+    disc.className = `piece ${white ? "white" : "black"}${king ? " king" : ""}`;
+    if (king) disc.textContent = "Д";
+    disc.setAttribute("aria-hidden", "true");
+    cell.append(disc);
+  }
+  cell.setAttribute("aria-label", `Строка ${row}, столбец ${col}: ${description}`);
+  cell.setAttribute("aria-pressed", String(active));
+  return cell;
+}
+
+function renderBoard(myTurn) {
   const cells = [];
   for (let row = 0; row < 8; row++) {
     for (let col = 0; col < 8; col++) {
-      const piece = game?.board?.[row]?.[col] || ".";
-      const selectable = canMove() && game.legal_moves.some((move) => move.from[0] === row && move.from[1] === col);
-      const target = canMove() && legalTarget(row, col);
-      const captured = game?.captured_cells?.some((cell) => cell[0] === row && cell[1] === col);
-      const king = piece === "W" || piece === "B";
-      const active = selected?.[0] === row && selected?.[1] === col;
-      const cell = document.createElement("button");
-      cell.type = "button";
-      cell.className = `cell${(row + col) % 2 ? " dark" : ""}${active ? " selected" : ""}${target ? " legal" : ""}${captured ? " captured" : ""}`;
-      cell.dataset.row = row;
-      cell.dataset.col = col;
-      cell.disabled = busy || !canMove() || (!selectable && !target);
-      const color = piece.toLowerCase() === "w" ? "белая" : "чёрная";
-      const description = piece === "." ? "пусто" : `${color} ${king ? "дамка" : "шашка"}${captured ? ", побита" : ""}`;
-      cell.setAttribute("aria-label", `Строка ${row}, столбец ${col}: ${description}`);
-      cell.setAttribute("aria-pressed", String(active));
-      if (piece !== ".") {
-        const disc = document.createElement("span");
-        disc.className = `piece ${piece.toLowerCase() === "w" ? "white" : "black"}${king ? " king" : ""}`;
-        if (king) disc.textContent = "Д";
-        disc.setAttribute("aria-hidden", "true");
-        cell.append(disc);
-      }
-      cells.push(cell);
+      cells.push(createCell(row, col, myTurn));
     }
   }
   board.replaceChildren(...cells);
+}
+
+function render() {
+  const myTurn = canMove();
+  renderControls();
+  renderTurn(myTurn);
+  renderBoard(myTurn);
   syncStatus();
 }
 

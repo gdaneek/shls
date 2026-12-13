@@ -27,14 +27,19 @@ endfunction()
 
 add_subdirectory(third-party)
 
-add_executable(game-api
-  src/game-api/main.cc
+add_library(game-rules STATIC src/game-api/game_rules.cc)
+target_include_directories(game-rules PUBLIC "${PROJECT_SOURCE_DIR}")
+enable_project_coverage(game-rules)
+
+add_library(game-api-core STATIC
   src/game-api/game_api.cc
-  src/game-api/game_rules.cc
   src/game-api/event_publisher.cc
 )
-target_include_directories(game-api PRIVATE "${PROJECT_SOURCE_DIR}")
-target_link_libraries(game-api PRIVATE Drogon::Drogon rabbitmq::rabbitmq-static)
+target_link_libraries(game-api-core PUBLIC game-rules Drogon::Drogon PRIVATE rabbitmq::rabbitmq-static)
+enable_project_coverage(game-api-core)
+
+add_executable(game-api src/game-api/main.cc)
+target_link_libraries(game-api PRIVATE game-api-core)
 enable_project_coverage(game-api)
 
 add_executable(event-worker src/event-worker/main.cc)
