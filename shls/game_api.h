@@ -18,7 +18,7 @@
 #include <string>
 #include <string_view>
 
-#include "shls/game_rules.h"
+#include "shls/game_state.h"
 
 namespace mini_checkers {
 
@@ -76,6 +76,8 @@ class GameApi {
   static Response ErrorResponse(drogon::HttpStatusCode code, std::string_view message);
   /// @brief Одинаковый ответ для неизвестной партии и неверного UUID.
   static Response GameNotFound();
+  /// @brief Возвращает HTTP 409 при конфликте версий партии.
+  static Response GameChanged();
   /// @brief Записывает причину ошибки БД в журнал и возвращает HTTP 503.
   static Response ServiceUnavailable(const std::string& reason);
 
@@ -158,6 +160,26 @@ class GameApi {
    * ожидающая партия закрывается без победителя. Остаток цепочки боя очищается.
    */
   drogon::Task<Response> FinishGame(Request request, std::string game_id);
+
+  /// @brief Возможные результаты попытки занять место чёрных.
+  enum class JoinResult {
+    kJoined,     ///< Второй игрок присоединился.
+    kNotFound,   ///< Партия отсутствует.
+    kNotWaiting  ///< Партия уже началась или закончилась.
+  };
+
+  /// @brief Сохраняет партию, хеш ключа белых и первое событие. Возвращает UUID.
+  drogon::Task<std::string> InsertGame(const std::string& token, const std::string& request_id);
+  /// @brief Записывает игрока за чёрных, если партия ещё ожидает соперника.
+  drogon::Task<JoinResult> AddOpponent(const std::string& game_id, const std::string& token,
+                                      const std::string& request_id);
+  /// @brief Загружает состояние из PostgreSQL. Возвращает false для неизвестного UUID.
+  drogon::Task<bool> LoadGame(const std::string& game_id, GameState& game);
+  /// @brief Записывает позицию, ход и события. Возвращает номер хода или nullopt при конфликте.
+  drogon::Task<std::optional<int>> SaveMove(const GameState& game, Side mover, Move move,
+                                             bool promoted, const std::string& request_id);
+  /// @brief Завершает партию. Возвращает новую версию или nullopt при конфликте.
+  drogon::Task<std::optional<int>> SaveFinish(const GameState& game, const std::string& request_id);
 
   /**
    * @brief Определяет сторону игрока по секретному токену; при отсутствии возвращает nullopt.

@@ -1,5 +1,4 @@
 #include "shls/game_api.h"
-#include "shls/game_state.h"
 
 #include <drogon/HttpAppFramework.h>
 #include <drogon/orm/Exception.h>
@@ -9,10 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <exception>
-#include <fstream>
-#include <iterator>
 #include <sstream>
-#include <stdexcept>
 #include <utility>
 
 namespace mini_checkers {
@@ -20,88 +16,6 @@ namespace {
 
 using drogon::HttpStatusCode;
 using drogon::Task;
-
-constexpr char kSelectGame[] =
-    "SELECT id::text, status, board, current_turn, winner, version, capture_from, captured_cells "
-    "FROM games WHERE id = $1::uuid";
-
-constexpr char kCreateGame[] = R"sql(
-    WITH created AS (
-      INSERT INTO games (status, board, current_turn)
-      VALUES ('waiting', $1, 'white')
-      RETURNING id), player AS (
-      INSERT INTO game_players (game_id, side, token_hash)
-      SELECT id, 'white', $2 FROM created RETURNING game_id)
-    INSERT INTO outbox_events (game_id, type, request_id)
-    SELECT game_id, 'game.created', $3 FROM player
-    RETURNING game_id::text)sql";
-
-constexpr char kJoinGame[] = R"sql(
-    WITH joined AS (
-      UPDATE games SET status = 'active', version = version + 1,
-                       updated_at = now()
-      WHERE id = $1::uuid AND status = 'waiting'
-      RETURNING id), player AS (
-      INSERT INTO game_players (game_id, side, token_hash)
-      SELECT id, 'black', $2 FROM joined RETURNING game_id)
-    INSERT INTO outbox_events (game_id, type, request_id)
-    SELECT game_id, 'player.joined', $3 FROM player
-    RETURNING game_id)sql";
-
-// The version check makes the update atomic with respect to concurrent moves:
-// only one of two requests based on the same version can succeed.
-constexpr char kMakeMove[] = R"sql(
-    WITH updated AS (
-      UPDATE games SET board = $2, current_turn = $3, version = version + 1,
-                       updated_at = now(), capture_from = NULLIF($9, -1),
-                       captured_cells = $10::jsonb, status = $11, winner = NULLIF($12, '')
-      WHERE id = $1::uuid AND version = $4 AND status = 'active'
-      RETURNING id), moved AS (
-      INSERT INTO moves (game_id, move_no, player_side, from_cell, to_cell, captured_cell, promoted)
-      SELECT id, (SELECT count(*) + 1 FROM moves WHERE game_id = $1::uuid)::int,
-             $5, $6, $7, NULLIF($14, -1), $15 FROM updated RETURNING game_id, move_no), event AS (
-      INSERT INTO outbox_events (game_id, type, request_id, data)
-      SELECT game_id, 'move.made', $8,
-             $13::jsonb || jsonb_build_object('move_no', move_no, 'side', $5::text,
-               'from', jsonb_build_array($6::int / 8, $6::int % 8),
-               'to', jsonb_build_array($7::int / 8, $7::int % 8),
-               'version', $4::int + 1)
-      FROM moved), finished_event AS (
-      INSERT INTO outbox_events (game_id, type, request_id, data)
-      SELECT game_id, 'game.finished', $8,
-             jsonb_build_object('winner', $12::text, 'version', $4::int + 1)
-      FROM moved WHERE $11 = 'finished')
-    SELECT move_no FROM moved)sql";
-
-constexpr char kFinishGame[] = R"sql(
-    WITH finished AS (
-    UPDATE games SET status = 'finished', winner = NULLIF($2, ''),
-                     version = version + 1, updated_at = now(), board = $5,
-                     capture_from = NULL, captured_cells = '[]'
-    WHERE id = $1::uuid AND version = $3 AND status <> 'finished'
-    RETURNING id, version, winner), event AS (
-      INSERT INTO outbox_events (game_id, type, request_id, data)
-      SELECT id, 'game.finished', $4,
-             jsonb_build_object('winner', winner, 'version', version)
-      FROM finished)
-    SELECT version FROM finished)sql";
-
-GameState ReadGameState(const drogon::orm::Row& row) {
-  GameState game;
-  game.id = row["id"].as<std::string>();
-  game.status = row["status"].as<std::string>();
-  game.position.board = row["board"].as<std::string>();
-  game.position.turn = ParseSide(row["current_turn"].as<std::string>()).value();
-  if (!row["winner"].isNull()) game.winner = row["winner"].as<std::string>();
-  game.version = row["version"].as<int>();
-  if (!row["capture_from"].isNull()) {
-    game.position.capture_from = row["capture_from"].as<int>();
-  }
-  for (const auto& index : ParseJson(row["captured_cells"].as<std::string>())) {
-    game.position.captured.push_back(index.asInt());
-  }
-  return game;
-}
 
 // Game ids are UUIDs; they are normalized to lower case so that the cache key
 // is the same for every spelling of the id.
@@ -148,6 +62,11 @@ GameApi::Response GameApi::GameNotFound() {
   return ErrorResponse(drogon::k404NotFound, "game not found");
 }
 
+GameApi::Response GameApi::GameChanged() {
+  return ErrorResponse(drogon::k409Conflict,
+                       "the game was changed by another request, read it again and retry");
+}
+
 GameApi::Response GameApi::ServiceUnavailable(const std::string& reason) {
   LOG_ERROR << "database error: " << reason;
   return ErrorResponse(drogon::k503ServiceUnavailable,
@@ -160,16 +79,6 @@ GameApi::GameApi(drogon::orm::DbClientPtr db,
     : db_(std::move(db)),
       redis_(std::move(redis)),
       cache_ttl_seconds_(cache_ttl_seconds) {}
-
-void GameApi::CreateSchema(const std::string& path) {
-  std::ifstream file(path);
-  if (!file) throw std::runtime_error("cannot open SQL schema: " + path);
-  const std::string schema{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  if (file.bad() || schema.find_first_not_of(" \t\r\n") == std::string::npos) {
-    throw std::runtime_error("SQL schema is unreadable or empty: " + path);
-  }
-  db_->execSqlSync(schema);
-}
 
 void GameApi::RegisterRoutes() {
   auto& app = drogon::app();
@@ -248,10 +157,7 @@ Task<GameApi::Response> GameApi::CreateGame(Request request) {
   const std::string token = NewToken();
   std::string game_id;
   try {
-    auto result =
-        co_await db_->execSqlCoro(kCreateGame, InitialBoard(), HashToken(token),
-                                 request_id);
-    game_id = result[0]["game_id"].as<std::string>();
+    game_id = co_await InsertGame(token, request_id);
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
   }
@@ -271,11 +177,9 @@ Task<GameApi::Response> GameApi::JoinGame(Request request,
   const std::string request_id = RequestId(request);
   const std::string token = NewToken();
   try {
-    auto joined =
-        co_await db_->execSqlCoro(kJoinGame, *game_id, HashToken(token), request_id);
-    if (joined.empty()) {
-      auto existing = co_await db_->execSqlCoro(kSelectGame, *game_id);
-      if (existing.empty()) co_return GameNotFound();
+    const auto joined = co_await AddOpponent(*game_id, token, request_id);
+    if (joined == JoinResult::kNotFound) co_return GameNotFound();
+    if (joined == JoinResult::kNotWaiting) {
       co_return ErrorResponse(drogon::k409Conflict,
                               "the game is not waiting for a second player");
     }
@@ -321,9 +225,7 @@ Task<GameApi::Response> GameApi::GetGame(Request request,
 
   GameState game;
   try {
-    auto result = co_await db_->execSqlCoro(kSelectGame, *game_id);
-    if (result.empty()) co_return GameNotFound();
-    game = ReadGameState(result[0]);
+    if (!co_await LoadGame(*game_id, game)) co_return GameNotFound();
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
   }
@@ -368,9 +270,7 @@ Task<GameApi::Response> GameApi::MakeMove(Request request,
   GameState game;
   int move_no = 0;
   try {
-    auto result = co_await db_->execSqlCoro(kSelectGame, *game_id);
-    if (result.empty()) co_return GameNotFound();
-    game = ReadGameState(result[0]);
+    if (!co_await LoadGame(*game_id, game)) co_return GameNotFound();
 
     const auto side = co_await FindPlayer(*game_id, token);
     if (!side) {
@@ -387,27 +287,13 @@ Task<GameApi::Response> GameApi::MakeMove(Request request,
       co_return ErrorResponse(drogon::k422UnprocessableEntity, *error);
     }
 
-    const auto& position = outcome.position;
+    game.position = std::move(outcome.position);
     game.status = outcome.winner ? "finished" : "active";
     game.winner = outcome.winner ? std::string(SideName(*outcome.winner)) : "";
-    Json::Value captured(Json::arrayValue);
-    for (int index : position.captured) captured.append(index);
-    Json::Value data;
-    data["captured_cell"] = CellJson(outcome.captured_cell);
-    data["promoted"] = outcome.promoted;
-    data["capture_from"] = CellJson(position.capture_from);
-    auto moved = co_await db_->execSqlCoro(
-        kMakeMove, *game_id, position.board, std::string(SideName(position.turn)),
-        game.version, std::string(SideName(*side)), CellIndex(*from), CellIndex(*to),
-        request_id, position.capture_from, Serialize(captured), game.status,
-        game.winner, Serialize(data), outcome.captured_cell, outcome.promoted);
-    if (moved.empty()) {
-      co_return ErrorResponse(drogon::k409Conflict,
-                              "the game was changed by another request, "
-                              "read it again and retry");
-    }
-    move_no = moved[0]["move_no"].as<int>();
-    game.position = std::move(outcome.position);
+    const Move move{*from, *to, outcome.captured_cell};
+    const auto saved = co_await SaveMove(game, *side, move, outcome.promoted, request_id);
+    if (!saved) co_return GameChanged();
+    move_no = *saved;
     game.version += 1;
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
@@ -434,9 +320,7 @@ Task<GameApi::Response> GameApi::FinishGame(Request request,
 
   GameState game;
   try {
-    auto result = co_await db_->execSqlCoro(kSelectGame, *game_id);
-    if (result.empty()) co_return GameNotFound();
-    game = ReadGameState(result[0]);
+    if (!co_await LoadGame(*game_id, game)) co_return GameNotFound();
 
     const auto side = co_await FindPlayer(*game_id, token);
     if (!side) {
@@ -451,15 +335,10 @@ Task<GameApi::Response> GameApi::FinishGame(Request request,
     game.winner =
         game.status == "active" ? std::string(SideName(Opponent(*side))) : "";
     ClearCapturedPieces(game.position);
-    auto finished = co_await db_->execSqlCoro(kFinishGame, *game_id, game.winner,
-                                              game.version, request_id, game.position.board);
-    if (finished.empty()) {
-      co_return ErrorResponse(drogon::k409Conflict,
-                              "the game was changed by another request, "
-                              "read it again and retry");
-    }
+    const auto version = co_await SaveFinish(game, request_id);
+    if (!version) co_return GameChanged();
     game.status = "finished";
-    game.version = finished[0]["version"].as<int>();
+    game.version = *version;
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
   }
@@ -468,16 +347,6 @@ Task<GameApi::Response> GameApi::FinishGame(Request request,
   LOG_INFO << "game finished game_id=" << *game_id
            << " request_id=" << request_id;
   co_return JsonResponse(drogon::k200OK, ToJson(game));
-}
-
-Task<std::optional<Side>> GameApi::FindPlayer(const std::string& game_id,
-                                              const std::string& token) {
-  auto result = co_await db_->execSqlCoro(
-      "SELECT side FROM game_players WHERE game_id = $1::uuid AND "
-      "token_hash = $2",
-      game_id, HashToken(token));
-  if (result.empty()) co_return std::nullopt;
-  co_return ParseSide(result[0]["side"].as<std::string>());
 }
 
 Task<> GameApi::InvalidateCache(const std::string& game_id) {
