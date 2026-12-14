@@ -242,6 +242,7 @@ def capture_checks(b, url, screenshot):
     b.click('[data-row="4"][data-col="7"]')
     b.wait("document.querySelector('#game-status').textContent === 'Завершена'")
     assert b.js("return document.querySelector('#turn-status').textContent === 'Победили белые' && document.querySelectorAll('.cell.captured').length === 0")
+    assert b.js("return document.querySelector('#black-count').textContent === '0' && document.querySelector('#white-count').textContent === '2'")
     b.switch(black)
     b.wait("document.querySelector('#game-status').textContent === 'Завершена'")
     print("PASS captures UI: compulsory capture, promotion during chain, forced selection after reload, ghost removal, automatic win")
@@ -295,8 +296,23 @@ def browser_checks(browser, url, screenshot):
     white = b.new_tab(url)
     b.wait("document.fonts.size > 0 && [...document.fonts].every(f => f.status === 'loaded')")
     assert b.js("return document.querySelectorAll('.cell:not(:disabled)').length === 0")
+    assert b.js("""
+        const board = document.querySelector('#board').getBoundingClientRect();
+        return document.querySelector('aside').getBoundingClientRect().right <= board.left
+            && document.querySelector('.controls').getBoundingClientRect().left >= board.right
+            && board.bottom <= innerHeight && Math.abs(board.width - board.height) < 1;
+    """)
     position = "return Array.from(document.querySelectorAll('.cell'), c => c.getAttribute('aria-label'))"
     preview = b.js(position)
+    assert preview[0].startswith("a8:") and preview[-1].startswith("h1:")
+    color = "return getComputedStyle(document.querySelector('.cell.dark')).backgroundColor"
+    brown = b.js(color)
+    b.click('input[value="green"]')
+    assert b.js(color) != brown and b.js(position) == preview
+    b.click('input[value="brown"]')
+    assert b.js(color) == brown
+    b.click("#switch-game")
+    assert b.js("return document.activeElement.id === 'account-token'")
     b.click("#show-rules")
     b.wait("document.querySelector('#rules').open")
     b.click("#rules button")
@@ -331,6 +347,7 @@ def browser_checks(browser, url, screenshot):
 
     b.switch(white)
     b.wait("document.querySelector('#turn-badge').textContent === 'Ваш ход'")
+    assert b.js("return document.querySelector('.to-move').id === 'white-side'")
     trace_requests(b)
     b.click('[data-row="5"][data-col="0"]')
     assert b.js("return document.querySelectorAll('.cell.legal').length") == 1
@@ -477,13 +494,15 @@ def main():
                     time.sleep(0.2)
             browser = Browser(address)
             cleanup.callback(browser.command, "DELETE", "", None)
-            browser.command("POST", "/window/rect", {"width": 1280, "height": 1100})
+            desktop = {"width": 1440, "height": 986}
+            browser.command("POST", "/window/rect", desktop)
             if not args.full:
                 browser_smoke(browser, url)
                 return
             screenshot = Path(os.environ.get("UI_SCREENSHOT", str(ROOT / "build/test-artifacts/t01-ui.png")))
             screenshot.parent.mkdir(parents=True, exist_ok=True)
             browser_checks(browser, url, screenshot)
+            browser.command("POST", "/window/rect", desktop)
             capture_checks(browser, url, screenshot.parent / "t01-capture.png")
             print(f"PASS browser scenarios; screenshot: {screenshot}")
 
