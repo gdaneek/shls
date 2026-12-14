@@ -227,15 +227,15 @@ function showLobby(visible) {
 
 function renderControls() {
   for (const id of ["create", "connect-id", "join", "open", "switch-game"]) $(id).disabled = busy;
-  $("switch-game").hidden = !game;
+  $("invite").hidden = !game;
   $("refresh").disabled = busy || !game;
   $("copy-id").disabled = busy || !game;
   $("finish").disabled = busy || !game || !player || stale || game.status === "finished";
   $("finish").textContent = game?.status === "waiting" ? "Закрыть игру" : "Сдаться";
   $("game-id").value = game?.game_id || "";
   $("player-side").textContent = player ? sideName[player.side] : (game ? "Зритель" : "—");
-  $("game-status").textContent = game ? (statusName[game.status] || "Недоступно") : "Нет игры";
-  $("game-version").textContent = game?.version ?? "—";
+  $("game-status").textContent = game ? (statusName[game.status] || "Недоступно") : "Начальная позиция";
+  $("game-version").textContent = game?.version ?? "";
 }
 
 function moveHint(myTurn) {
@@ -270,8 +270,15 @@ function renderTurn(myTurn) {
   $("move-hint").textContent = moveHint(myTurn);
 }
 
-function createCell(row, col, myTurn) {
-  const piece = game ? game.board?.[row]?.[col] || "." : preview[row][col];
+function coordinate(axis, value) {
+  const label = document.createElement("span");
+  label.className = axis;
+  label.textContent = value;
+  label.setAttribute("aria-hidden", "true");
+  return label;
+}
+
+function createCell(row, col, piece, myTurn) {
   const selectable = myTurn && game.legal_moves.some((move) => move.from[0] === row && move.from[1] === col);
   const target = myTurn && legalTarget(row, col);
   const captured = game?.captured_cells?.some((cell) => cell[0] === row && cell[1] === col);
@@ -285,6 +292,10 @@ function createCell(row, col, myTurn) {
   cell.dataset.row = row;
   cell.dataset.col = col;
   cell.disabled = busy || (!selectable && !target);
+  const file = "abcdefgh"[col];
+  const rank = 8 - row;
+  if (col === 0) cell.append(coordinate("rank", rank));
+  if (row === 7) cell.append(coordinate("file", file));
 
   let description = "пусто";
   if (piece !== ".") {
@@ -298,20 +309,29 @@ function createCell(row, col, myTurn) {
     disc.setAttribute("aria-hidden", "true");
     cell.append(disc);
   }
-  cell.setAttribute("aria-label", `Строка ${row}, столбец ${col}: ${description}`);
+  cell.setAttribute("aria-label", `${file}${rank}: ${description}`);
   cell.setAttribute("aria-pressed", String(active));
   return cell;
 }
 
 function renderBoard(myTurn) {
   board.setAttribute("aria-label", game ? "Доска 8 на 8" : "Начальная расстановка шашек");
+  const position = game ? game.board : preview;
+  const counts = { w: 0, b: 0 };
   const cells = [];
   for (let row = 0; row < 8; row++) {
     for (let col = 0; col < 8; col++) {
-      cells.push(createCell(row, col, myTurn));
+      const piece = position?.[row][col] ?? ".";
+      if (piece !== ".") counts[piece.toLowerCase()]++;
+      cells.push(createCell(row, col, piece, myTurn));
     }
   }
   board.replaceChildren(...cells);
+  $("white-count").textContent = position ? counts.w : "—";
+  $("black-count").textContent = position ? counts.b : "—";
+  for (const side of ["black", "white"]) {
+    $(side + "-side").classList.toggle("to-move", game?.status === "active" && game.current_turn === side);
+  }
 }
 
 function render() {
@@ -361,6 +381,7 @@ async function enterAsPlayer(id, value) {
 
 $("show-rules").addEventListener("click", () => $("rules").showModal());
 $("switch-game").addEventListener("click", () => {
+  if (!game) return $("account-token").focus();
   showLobby($("lobby").hidden);
   message("");
   ($("lobby").hidden ? $("copy-id") : $("account-token")).focus();
