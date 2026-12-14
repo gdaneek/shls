@@ -42,11 +42,13 @@
         </div>
         <div class="players">
           <div id="black-side">
-            <span class="counter black" aria-hidden="true"></span>Чёрные
+            <span class="counter black" role="img" aria-label="Чёрные"></span>
+            <span class="name" id="black-name">Чёрные</span>
             <span id="black-count" aria-label="Чёрных шашек"></span>
           </div>
           <div id="white-side">
-            <span class="counter white" aria-hidden="true"></span>Белые
+            <span class="counter white" role="img" aria-label="Белые"></span>
+            <span class="name" id="white-name">Белые</span>
             <span id="white-count" aria-label="Белых шашек"></span>
           </div>
         </div>
@@ -67,6 +69,35 @@
         </div>
         <a href="/" target="_blank" rel="noopener noreferrer">Вторая вкладка ↗</a>
       </div>
+      <section class="panel leaders" aria-labelledby="leaders-title">
+        <div class="leaders-heading">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 3h12v5c0 5-3 8-6 8s-6-3-6-8V3Zm0 2H2c0 5 2 7 5 7m11-7h4c0 5-2 7-5 7m-5 4v5m-4 0h8"/>
+          </svg>
+          <h2 id="leaders-title">Лидеры</h2>
+          <button id="reload-leaders" type="button" aria-label="Обновить таблицу лидеров" title="Обновить таблицу">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 4v6h-6M4 20v-6h6M20 10a8.3 8.3 0 0 0-15-3M4 14a8.3 8.3 0 0 0 15 3"/>
+            </svg>
+          </button>
+        </div>
+        <div class="standings">
+          <table id="leaderboard" aria-labelledby="leaders-title" hidden>
+            <thead>
+              <tr>
+                <th scope="col" aria-label="Место">#</th>
+                <th scope="col">Игрок</th>
+                <th scope="col" title="Игры" aria-label="Игры">И</th>
+                <th scope="col" title="Победы" aria-label="Победы">В</th>
+                <th scope="col" title="Поражения" aria-label="Поражения">П</th>
+                <th scope="col" title="Процент побед" aria-label="Процент побед">%</th>
+              </tr>
+            </thead>
+            <tbody id="leader-rows"></tbody>
+          </table>
+          <p id="leader-note" role="status">Загрузка…</p>
+        </div>
+      </section>
     </aside>
 
     <div id="board" role="group"></div>
