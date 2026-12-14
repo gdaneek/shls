@@ -65,15 +65,19 @@ GameApi::Response GameApi::BearerRequired() {
   return response;
 }
 
-Task<GameApi::Response> GameApi::CheckAccess(std::string token_hash, Access access) {
+Task<GameApi::Response> GameApi::CheckAccess(std::string token_hash, Access access,
+                                            std::string* username) {
   if (token_hash.empty()) co_return BearerRequired();
   try {
     auto users = co_await db_->execSqlCoro(
-        "SELECT role FROM app_users WHERE token_hash = lower($1)", token_hash);
+        "SELECT username, role FROM app_users WHERE token_hash = lower($1)", token_hash);
     if (users.empty()) co_return BearerRequired();
     const auto role = users[0]["role"].as<std::string>();
-    if (role == "admin" || (access == Access::kPlay && role == "player")) co_return nullptr;
-    co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
+    if (role != "admin" && !(access == Access::kPlay && role == "player")) {
+      co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
+    }
+    if (username) *username = users[0]["username"].as<std::string>();
+    co_return nullptr;
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
   }

@@ -152,12 +152,15 @@ void GameApi::RegisterMetrics(const std::string& prometheus_ip) {
 }
 
 Task<GameApi::Response> GameApi::CreateGame(Request request) {
-  if (auto denied = co_await CheckAccess(BearerHash(request), Access::kPlay)) co_return denied;
+  std::string username;
+  if (auto denied = co_await CheckAccess(BearerHash(request), Access::kPlay, &username)) {
+    co_return denied;
+  }
   const std::string request_id = RequestId(request);
   const std::string token = NewToken();
   std::string game_id;
   try {
-    game_id = co_await InsertGame(token, request_id);
+    game_id = co_await InsertGame(username, token, request_id);
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
   }
@@ -171,13 +174,16 @@ Task<GameApi::Response> GameApi::CreateGame(Request request) {
 
 Task<GameApi::Response> GameApi::JoinGame(Request request,
                                           std::string raw_game_id) {
-  if (auto denied = co_await CheckAccess(BearerHash(request), Access::kPlay)) co_return denied;
+  std::string username;
+  if (auto denied = co_await CheckAccess(BearerHash(request), Access::kPlay, &username)) {
+    co_return denied;
+  }
   const auto game_id = NormalizeGameId(std::move(raw_game_id));
   if (!game_id) co_return GameNotFound();
   const std::string request_id = RequestId(request);
   const std::string token = NewToken();
   try {
-    const auto joined = co_await AddOpponent(*game_id, token, request_id);
+    const auto joined = co_await AddOpponent(*game_id, username, token, request_id);
     if (joined == JoinResult::kNotFound) co_return GameNotFound();
     if (joined == JoinResult::kNotWaiting) {
       co_return ErrorResponse(drogon::k409Conflict,
@@ -249,7 +255,10 @@ Task<GameApi::Response> GameApi::GetGame(Request request,
 
 Task<GameApi::Response> GameApi::MakeMove(Request request,
                                           std::string raw_game_id) {
-  if (auto denied = co_await CheckAccess(BearerHash(request), Access::kPlay)) co_return denied;
+  std::string username;
+  if (auto denied = co_await CheckAccess(BearerHash(request), Access::kPlay, &username)) {
+    co_return denied;
+  }
   const auto game_id = NormalizeGameId(std::move(raw_game_id));
   if (!game_id) co_return GameNotFound();
   const std::string token = request->getHeader("x-player-token");
@@ -272,7 +281,7 @@ Task<GameApi::Response> GameApi::MakeMove(Request request,
   try {
     if (!co_await LoadGame(*game_id, game)) co_return GameNotFound();
 
-    const auto side = co_await FindPlayer(*game_id, token);
+    const auto side = co_await FindPlayer(*game_id, username, token);
     if (!side) {
       co_return ErrorResponse(drogon::k403Forbidden, "invalid player token");
     }
@@ -308,7 +317,10 @@ Task<GameApi::Response> GameApi::MakeMove(Request request,
 
 Task<GameApi::Response> GameApi::FinishGame(Request request,
                                             std::string raw_game_id) {
-  if (auto denied = co_await CheckAccess(BearerHash(request), Access::kPlay)) co_return denied;
+  std::string username;
+  if (auto denied = co_await CheckAccess(BearerHash(request), Access::kPlay, &username)) {
+    co_return denied;
+  }
   const auto game_id = NormalizeGameId(std::move(raw_game_id));
   if (!game_id) co_return GameNotFound();
   const std::string token = request->getHeader("x-player-token");
@@ -322,7 +334,7 @@ Task<GameApi::Response> GameApi::FinishGame(Request request,
   try {
     if (!co_await LoadGame(*game_id, game)) co_return GameNotFound();
 
-    const auto side = co_await FindPlayer(*game_id, token);
+    const auto side = co_await FindPlayer(*game_id, username, token);
     if (!side) {
       co_return ErrorResponse(drogon::k403Forbidden, "invalid player token");
     }

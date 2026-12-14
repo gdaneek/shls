@@ -29,7 +29,8 @@ namespace mini_checkers {
  * EventPublisher независимо от HTTP-ответа. Для записи в игру нужен bearer-ключ
  * роли player или admin, для управления пользователями — admin. Отсутствующий
  * или недействительный ключ даёт HTTP 401, недостаточная роль — HTTP 403.
- * Ход и завершение партии дополнительно требуют токен стороны X-Player-Token.
+ * Ход и завершение партии дополнительно требуют токен стороны X-Player-Token
+ * того же пользователя, который занял сторону.
  * @note Объект должен существовать всё время обслуживания зарегистрированных
  * маршрутов: обработчики Drogon сохраняют указатель this.
  */
@@ -96,8 +97,9 @@ class GameApi {
     kManageUsers  ///< Создание пользователей и назначение ролей.
   };
 
-  /// @brief Проверяет bearer-ключ и роль. При успехе возвращает пустой указатель.
-  drogon::Task<Response> CheckAccess(std::string token_hash, Access access);
+  /// @brief Проверяет ключ и роль. При успехе заполняет запрошенное имя и возвращает nullptr.
+  drogon::Task<Response> CheckAccess(std::string token_hash, Access access,
+                                     std::string* username = nullptr);
   /// @brief Создаёт пользователя и однократно выдаёт ключ администратору.
   drogon::Task<Response> CreateUser(Request request);
   /// @brief Изменяет роль пользователя. Администратор сохраняет свою роль.
@@ -169,10 +171,11 @@ class GameApi {
   };
 
   /// @brief Сохраняет партию, хеш ключа белых и первое событие. Возвращает UUID.
-  drogon::Task<std::string> InsertGame(const std::string& token, const std::string& request_id);
+  drogon::Task<std::string> InsertGame(const std::string& username, const std::string& token,
+                                       const std::string& request_id);
   /// @brief Записывает игрока за чёрных, если партия ещё ожидает соперника.
-  drogon::Task<JoinResult> AddOpponent(const std::string& game_id, const std::string& token,
-                                      const std::string& request_id);
+  drogon::Task<JoinResult> AddOpponent(const std::string& game_id, const std::string& username,
+                                       const std::string& token, const std::string& request_id);
   /// @brief Загружает состояние из PostgreSQL. Возвращает false для неизвестного UUID.
   drogon::Task<bool> LoadGame(const std::string& game_id, GameState& game);
   /// @brief Записывает позицию, ход и события. Возвращает номер хода или nullopt при конфликте.
@@ -184,12 +187,14 @@ class GameApi {
   /**
    * @brief Определяет сторону игрока по секретному токену; при отсутствии возвращает nullopt.
    * @param[in] game_id Проверенный UUID партии.
+   * @param[in] username Имя пользователя, полученное при проверке ключа учётной записи.
    * @param[in] token Исходный секретный токен из заголовка запроса.
    * @return Задача со стороной игрока либо std::nullopt, если соответствие не найдено.
    * @throws drogon::orm::DrogonDbException Если запрос к PostgreSQL не выполнен.
    * @note Сопоставление выполняется по SHA-256 токена, а не по открытому секрету.
    */
   drogon::Task<std::optional<Side>> FindPlayer(const std::string& game_id,
+                                               const std::string& username,
                                                const std::string& token);
 
   /**
