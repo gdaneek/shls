@@ -7,32 +7,38 @@
 namespace mini_checkers {
 namespace {
 
-constexpr char kSelectGame[] =
-    "SELECT id::text, status, board, current_turn, winner, version, capture_from, captured_cells "
-    "FROM games WHERE id = $1::uuid";
+constexpr char kSelectGame[] = R"sql(
+    SELECT g.*, w.username AS white_username, b.username AS black_username
+    FROM games g
+    LEFT JOIN game_players w ON w.game_id = g.id AND w.side = 'white'
+    LEFT JOIN game_players b ON b.game_id = g.id AND b.side = 'black'
+    WHERE g.id = $1::uuid)sql";
 
 constexpr char kCreateGame[] = R"sql(
     WITH created AS (
       INSERT INTO games (status, board, current_turn)
       VALUES ('waiting', $1, 'white')
-      RETURNING id), player AS (
+      RETURNING *), player AS (
       INSERT INTO game_players (game_id, side, token_hash, username)
-      SELECT id, 'white', $2, $4 FROM created RETURNING game_id)
-    INSERT INTO outbox_events (game_id, type, request_id)
-    SELECT game_id, 'game.created', $3 FROM player
-    RETURNING game_id::text)sql";
+      SELECT id, 'white', $2, $4 FROM created RETURNING game_id, username), event AS (
+      INSERT INTO outbox_events (game_id, type, request_id)
+      SELECT game_id, 'game.created', $3 FROM player)
+    SELECT created.*, player.username AS white_username, NULL::text AS black_username
+    FROM created JOIN player ON player.game_id = created.id)sql";
 
 constexpr char kJoinGame[] = R"sql(
     WITH joined AS (
       UPDATE games SET status = 'active', version = version + 1,
                        updated_at = now()
       WHERE id = $1::uuid AND status = 'waiting'
-      RETURNING id), player AS (
+      RETURNING *), player AS (
       INSERT INTO game_players (game_id, side, token_hash, username)
-      SELECT id, 'black', $2, $4 FROM joined RETURNING game_id)
-    INSERT INTO outbox_events (game_id, type, request_id)
-    SELECT game_id, 'player.joined', $3 FROM player
-    RETURNING game_id)sql";
+      SELECT id, 'black', $2, $4 FROM joined RETURNING game_id, username), event AS (
+      INSERT INTO outbox_events (game_id, type, request_id)
+      SELECT game_id, 'player.joined', $3 FROM player)
+    SELECT joined.*, w.username AS white_username, player.username AS black_username
+    FROM joined JOIN player ON player.game_id = joined.id
+    LEFT JOIN game_players w ON w.game_id = joined.id AND w.side = 'white')sql";
 
 // The version check makes the update atomic with respect to concurrent moves:
 // only one of two requests based on the same version can succeed.
@@ -80,6 +86,8 @@ GameState ReadGameState(const drogon::orm::Row& row) {
   game.position.turn = ParseSide(row["current_turn"].as<std::string>()).value();
   if (!row["winner"].isNull()) game.winner = row["winner"].as<std::string>();
   game.version = row["version"].as<int>();
+  if (!row["white_username"].isNull()) game.white_username = row["white_username"].as<std::string>();
+  if (!row["black_username"].isNull()) game.black_username = row["black_username"].as<std::string>();
   if (!row["capture_from"].isNull()) {
     game.position.capture_from = row["capture_from"].as<int>();
   }
@@ -103,20 +111,23 @@ void GameApi::CreateSchema(const std::string& path) {
   db_->execSqlSync(schema);
 }
 
-Task<std::string> GameApi::InsertGame(const std::string& username, const std::string& token,
-                                      const std::string& request_id) {
+Task<GameState> GameApi::InsertGame(const std::string& username, const std::string& token,
+                                   const std::string& request_id) {
   auto result = co_await db_->execSqlCoro(kCreateGame, InitialBoard(), HashToken(token),
                                         request_id, username);
-  co_return result[0]["game_id"].as<std::string>();
+  co_return ReadGameState(result[0]);
 }
 
-Task<GameApi::JoinResult> GameApi::AddOpponent(const std::string& game_id,
+Task<GameApi::JoinResult> GameApi::AddOpponent(GameState& game,
                                                const std::string& username,
                                                const std::string& token,
                                                const std::string& request_id) {
-  auto joined = co_await db_->execSqlCoro(kJoinGame, game_id, HashToken(token), request_id, username);
-  if (!joined.empty()) co_return JoinResult::kJoined;
-  auto existing = co_await db_->execSqlCoro(kSelectGame, game_id);
+  auto joined = co_await db_->execSqlCoro(kJoinGame, game.id, HashToken(token), request_id, username);
+  if (!joined.empty()) {
+    game = ReadGameState(joined[0]);
+    co_return JoinResult::kJoined;
+  }
+  auto existing = co_await db_->execSqlCoro("SELECT 1 FROM games WHERE id = $1::uuid", game.id);
   co_return existing.empty() ? JoinResult::kNotFound : JoinResult::kNotWaiting;
 }
 

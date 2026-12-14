@@ -158,18 +158,18 @@ Task<GameApi::Response> GameApi::CreateGame(Request request) {
   }
   const std::string request_id = RequestId(request);
   const std::string token = NewToken();
-  std::string game_id;
+  GameState game;
   try {
-    game_id = co_await InsertGame(username, token, request_id);
+    game = co_await InsertGame(username, token, request_id);
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
   }
   ++games_created_;
-  co_await InvalidateCache(game_id);
-  LOG_INFO << "game created game_id=" << game_id
+  co_await InvalidateCache(game.id);
+  LOG_INFO << "game created game_id=" << game.id
            << " request_id=" << request_id;
   co_return JsonResponse(drogon::k201Created,
-                         PlayerJoined(game_id, Side::kWhite, token));
+                         PlayerJoined(game, Side::kWhite, token));
 }
 
 Task<GameApi::Response> GameApi::JoinGame(Request request,
@@ -182,8 +182,10 @@ Task<GameApi::Response> GameApi::JoinGame(Request request,
   if (!game_id) co_return GameNotFound();
   const std::string request_id = RequestId(request);
   const std::string token = NewToken();
+  GameState game;
+  game.id = *game_id;
   try {
-    const auto joined = co_await AddOpponent(*game_id, username, token, request_id);
+    const auto joined = co_await AddOpponent(game, username, token, request_id);
     if (joined == JoinResult::kNotFound) co_return GameNotFound();
     if (joined == JoinResult::kNotWaiting) {
       co_return ErrorResponse(drogon::k409Conflict,
@@ -196,7 +198,7 @@ Task<GameApi::Response> GameApi::JoinGame(Request request,
   LOG_INFO << "player joined game_id=" << *game_id
            << " request_id=" << request_id;
   co_return JsonResponse(drogon::k200OK,
-                         PlayerJoined(*game_id, Side::kBlack, token));
+                         PlayerJoined(game, Side::kBlack, token));
 }
 
 Task<GameApi::Response> GameApi::GetGame(Request request,
@@ -211,9 +213,9 @@ Task<GameApi::Response> GameApi::GetGame(Request request,
   } else {
     try {
       auto cached = co_await redis_->execCommandCoro("GET %s", key.c_str());
-      // Entries written before this rule/schema upgrade have no continuation
-      // context. Treat them as a miss; keep existing cache keys/TTL unchanged.
-      if (!cached.isNil() && ParseJson(cached.asString()).get("rules_version", 0).asInt() == kRulesVersion) {
+      // Ignore positions cached before names or capture context were included.
+      const auto state = cached.isNil() ? Json::Value() : ParseJson(cached.asString());
+      if (state["players"].isObject() && state.get("rules_version", 0).asInt() == kRulesVersion) {
         auto response = drogon::HttpResponse::newHttpResponse();
         response->setContentTypeCode(drogon::CT_APPLICATION_JSON);
         response->setBody(cached.asString());

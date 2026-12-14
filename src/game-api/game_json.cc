@@ -33,6 +33,8 @@ Json::Value ToJson(const GameState& game) {
   json["status"] = game.status;
   json["current_turn"] = std::string(SideName(position.turn));
   json["winner"] = game.winner.empty() ? Json::Value() : Json::Value(game.winner);
+  json["players"]["white"] = game.white_username.empty() ? Json::Value() : Json::Value(game.white_username);
+  json["players"]["black"] = game.black_username.empty() ? Json::Value() : Json::Value(game.black_username);
   json["version"] = game.version;
   Json::Value board(Json::arrayValue);
   for (int row = 0; row < kBoardSize; ++row) {
@@ -70,10 +72,11 @@ std::optional<Cell> ParseCell(const Json::Value& value) {
   return Cell{value[0].asInt(), value[1].asInt()};
 }
 
-Json::Value PlayerJoined(const std::string& game_id, Side side,
+Json::Value PlayerJoined(const GameState& game, Side side,
                          const std::string& token) {
   Json::Value body;
-  body["game_id"] = game_id;
+  body["game_id"] = game.id;
+  body["game"] = ToJson(game);
   body["side"] = std::string(SideName(side));
   body["player_token"] = token;
   return body;

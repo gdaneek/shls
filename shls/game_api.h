@@ -108,7 +108,7 @@ class GameApi {
   /**
    * @brief Создаёт ожидающую партию и выдаёт токен белых.
    * @param[in] request HTTP-запрос; X-Request-Id используется для связи с событием.
-   * @return Задача с JSON-ответом: 201 с game_id, side и player_token;
+   * @return Задача с JSON-ответом: 201 с game_id, game, side и player_token;
    * 503 при ошибке PostgreSQL.
    * @throws std::runtime_error Если не удалось сгенерировать секретный токен.
    * @note Партия, хеш токена и событие game.created записываются атомарно.
@@ -120,7 +120,7 @@ class GameApi {
    * @brief Присоединяет игрока к ожидающей партии и выдаёт токен чёрных.
    * @param[in] request HTTP-запрос с необязательным X-Request-Id.
    * @param[in] game_id UUID партии из маршрута; нормализуется к нижнему регистру.
-   * @return Задача с JSON-ответом: 200 с реквизитами игрока, 404 для неверного
+   * @return Задача с JSON-ответом: 200 с позицией и реквизитами игрока, 404 для неверного
    * или отсутствующего UUID, 409 для не ожидающей партии, 503 при ошибке БД.
    * @throws std::runtime_error Если не удалось сгенерировать секретный токен.
    * @note Условное обновление статуса позволяет присоединиться только одному сопернику.
@@ -170,11 +170,11 @@ class GameApi {
     kNotWaiting  ///< Партия уже началась или закончилась.
   };
 
-  /// @brief Сохраняет партию, хеш ключа белых и первое событие. Возвращает UUID.
-  drogon::Task<std::string> InsertGame(const std::string& username, const std::string& token,
-                                       const std::string& request_id);
-  /// @brief Записывает игрока за чёрных, если партия ещё ожидает соперника.
-  drogon::Task<JoinResult> AddOpponent(const std::string& game_id, const std::string& username,
+  /// @brief Сохраняет партию, хеш ключа белых и первое событие. Возвращает позицию.
+  drogon::Task<GameState> InsertGame(const std::string& username, const std::string& token,
+                                     const std::string& request_id);
+  /// @brief Занимает сторону чёрных в партии game.id и заполняет состояние после входа.
+  drogon::Task<JoinResult> AddOpponent(GameState& game, const std::string& username,
                                        const std::string& token, const std::string& request_id);
   /// @brief Загружает состояние из PostgreSQL. Возвращает false для неизвестного UUID.
   drogon::Task<bool> LoadGame(const std::string& game_id, GameState& game);

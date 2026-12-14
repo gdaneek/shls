@@ -368,14 +368,13 @@ async function refresh() {
   catch (error) { stale = true; throw error; }
 }
 
-async function enterAsPlayer(id, value) {
-  // Keep the issued credential before the follow-up GET; never retry POST.
-  player = value;
-  storageWrite(`mini-checkers:player:${id}`, JSON.stringify(value));
-  storageWrite("mini-checkers:game", id);
-  game = { game_id: id };
+function enterAsPlayer({ game_id, side, player_token, game: state }) {
+  player = { side, player_token };
+  storageWrite(`mini-checkers:player:${game_id}`, JSON.stringify(player));
+  storageWrite("mini-checkers:game", game_id);
+  game = { game_id };
   showLobby(false);
-  await refresh();
+  setGame(state);
   message("");
 }
 
@@ -388,8 +387,7 @@ $("switch-game").addEventListener("click", () => {
 });
 
 $("create").addEventListener("click", () => run(async () => {
-  const value = await request("/games", "POST");
-  await enterAsPlayer(value.game_id, value);
+  enterAsPlayer(await request("/games", "POST"));
 }));
 
 $("connect-form").addEventListener("submit", (event) => {
@@ -400,8 +398,7 @@ $("connect-form").addEventListener("submit", (event) => {
   run(async () => {
     const credential = storedPlayer(id);
     if (joining && !credential) {
-      const value = await request(`/games/${id}/join`, "POST");
-      return enterAsPlayer(id, value);
+      return enterAsPlayer(await request(`/games/${id}/join`, "POST"));
     }
     const value = await request(`/games/${id}`);
     player = credential;

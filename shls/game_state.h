@@ -23,6 +23,8 @@ struct GameState {
   Position position;   ///< Доска, очередь хода и цепочка взятий.
   std::string winner;  ///< Сторона победителя или пустая строка.
   int version = 0;     ///< Версия строки для проверки конкурентной записи.
+  std::string white_username;  ///< Имя белых, пустое для старых партий.
+  std::string black_username;  ///< Имя чёрных, пустое до входа или для старых партий.
 };
 
 /// @brief Читает JSON из кеша или поля PostgreSQL.
@@ -35,7 +37,7 @@ Json::Value CellJson(int index);
 std::optional<Cell> ParseCell(const Json::Value& value);
 /// @brief Формирует состояние доски и допустимые ходы для ответа и кеша.
 Json::Value ToJson(const GameState& game);
-/// @brief Формирует ответ с токеном стороны при создании партии и входе в неё.
-Json::Value PlayerJoined(const std::string& game_id, Side side, const std::string& token);
+/// @brief Возвращает позицию и одноразовую выдачу токена вне публичного состояния.
+Json::Value PlayerJoined(const GameState& game, Side side, const std::string& token);
 
 }  // namespace mini_checkers
