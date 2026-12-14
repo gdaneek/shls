@@ -3,6 +3,7 @@
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <utility>
 
 namespace mini_checkers {
 namespace {
@@ -13,6 +14,23 @@ constexpr char kSelectGame[] = R"sql(
     LEFT JOIN game_players w ON w.game_id = g.id AND w.side = 'white'
     LEFT JOIN game_players b ON b.game_id = g.id AND b.side = 'black'
     WHERE g.id = $1::uuid)sql";
+
+// Comparing the names excludes both self-play and games with an unknown account.
+constexpr char kLeaderboard[] = R"sql(
+    WITH totals AS (
+      SELECT p.username, count(*) AS games,
+             count(*) FILTER (WHERE p.side = g.winner) AS wins
+      FROM games g
+      JOIN game_players p ON p.game_id = g.id
+      JOIN game_players opponent ON opponent.game_id = g.id AND opponent.side <> p.side
+      WHERE g.status = 'finished' AND g.winner IS NOT NULL
+        AND p.username <> opponent.username
+      GROUP BY p.username)
+    SELECT username, games, wins, games - wins AS losses,
+           round(100.0 * wins / games, 1) AS win_rate
+    FROM totals
+    ORDER BY wins DESC, losses ASC, username COLLATE "C"
+    LIMIT 10)sql";
 
 constexpr char kCreateGame[] = R"sql(
     WITH created AS (
@@ -136,6 +154,21 @@ Task<bool> GameApi::LoadGame(const std::string& game_id, GameState& game) {
   if (result.empty()) co_return false;
   game = ReadGameState(result[0]);
   co_return true;
+}
+
+Task<Json::Value> GameApi::LoadLeaderboard() {
+  const auto rows = co_await db_->execSqlCoro(kLeaderboard);
+  Json::Value leaders(Json::arrayValue);
+  for (const auto& row : rows) {
+    Json::Value entry;
+    entry["username"] = row["username"].as<std::string>();
+    entry["games"] = row["games"].as<Json::Int64>();
+    entry["wins"] = row["wins"].as<Json::Int64>();
+    entry["losses"] = row["losses"].as<Json::Int64>();
+    entry["win_rate"] = row["win_rate"].as<double>();
+    leaders.append(std::move(entry));
+  }
+  co_return leaders;
 }
 
 Task<std::optional<Side>> GameApi::FindPlayer(const std::string& game_id,

@@ -83,6 +83,17 @@ GameApi::GameApi(drogon::orm::DbClientPtr db,
 void GameApi::RegisterRoutes() {
   auto& app = drogon::app();
   app.registerHandler(
+      "/leaderboard",
+      [this](Request) -> Task<Response> {
+        try {
+          const auto leaders = co_await LoadLeaderboard();
+          co_return JsonResponse(drogon::k200OK, leaders);
+        } catch (const drogon::orm::DrogonDbException& error) {
+          co_return ServiceUnavailable(error.base().what());
+        }
+      },
+      {drogon::Get});
+  app.registerHandler(
       "/users",
       [this](Request request) -> Task<Response> {
         co_return co_await CreateUser(std::move(request));

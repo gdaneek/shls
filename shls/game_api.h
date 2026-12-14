@@ -56,9 +56,8 @@ class GameApi {
   void CreateSchema(const std::string& path);
 
   /**
-   * @brief Регистрирует маршруты игр и администрирования пользователей.
-   * @note Вызывается один раз до запуска приложения Drogon. Внутренние пути
-   * начинаются с /games и /users; внешний префикс /api добавляется обратным прокси.
+   * @brief Регистрирует маршруты игр, таблицы лидеров и администрирования пользователей.
+   * @note Вызывается один раз до запуска Drogon. Внешний префикс /api добавляет прокси.
    */
   void RegisterRoutes();
 
@@ -178,6 +177,8 @@ class GameApi {
                                        const std::string& token, const std::string& request_id);
   /// @brief Загружает состояние из PostgreSQL. Возвращает false для неизвестного UUID.
   drogon::Task<bool> LoadGame(const std::string& game_id, GameState& game);
+  /// @brief Считает первую десятку по числу побед в партиях разных пользователей.
+  drogon::Task<Json::Value> LoadLeaderboard();
   /// @brief Записывает позицию, ход и события. Возвращает номер хода или nullopt при конфликте.
   drogon::Task<std::optional<int>> SaveMove(const GameState& game, Side mover, Move move,
                                              bool promoted, const std::string& request_id);
