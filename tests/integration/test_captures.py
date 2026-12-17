@@ -140,6 +140,11 @@ class Captures(unittest.TestCase):
         _, _, state = request("GET", f"/games/{game}")
         self.assertEqual(state["rules_version"], 2)
         self.assertTrue(state["legal_moves"])
+        players = state.pop("players")
+        redis("SET", f"game:{game}", json.dumps(state), "EX", "60")
+        _, headers, state = request("GET", f"/games/{game}")
+        self.assertEqual(headers["x-cache"], "MISS")
+        self.assertEqual(state["players"], players)
 
 
 if __name__ == "__main__":

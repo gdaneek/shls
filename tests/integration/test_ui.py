@@ -295,6 +295,16 @@ def browser_checks(browser, url, screenshot):
     b = browser
     white = b.new_tab(url)
     b.wait("document.fonts.size > 0 && [...document.fonts].every(f => f.status === 'loaded')")
+    b.wait("!document.querySelector('#reload-leaders').disabled")
+    status, _, payload = fetch(url + "/api/leaderboard")
+    assert status == 200
+    leaders = json.loads(payload)
+    assert b.js("return Array.from(document.querySelectorAll('#leader-rows tr'), row => row.cells[1].textContent)") == [
+        entry["username"] for entry in leaders
+    ]
+    assert b.js("return document.querySelector('#leaderboard').hidden") == (not leaders)
+    if not leaders:
+        assert b.js("return document.querySelector('#leader-note').textContent.includes('Пока нет')")
     assert b.js("return document.querySelectorAll('.cell:not(:disabled)').length === 0")
     assert b.js("""
         const board = document.querySelector('#board').getBoundingClientRect();
@@ -368,6 +378,8 @@ def browser_checks(browser, url, screenshot):
     assert b.js("return window.__pollProbe.max") == 1
     b.js("window.__pollProbe.delay = 0")
     older_state = json.loads(fetch(url + f"/api/games/{game}")[2])
+    for side, name in older_state["players"].items():
+        assert name and b.js(f"return document.querySelector('#{side}-name').textContent") == name
     screenshot.write_bytes(base64.b64decode(b.command("GET", "/screenshot")))
     b.click('[data-row="4"][data-col="1"]')
     b.wait("document.querySelector('#game-version').textContent === '3'")

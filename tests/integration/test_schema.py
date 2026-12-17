@@ -43,10 +43,12 @@ class Schema(unittest.TestCase):
         self.apply_schema()
         self.assertEqual(self.query(counts), "1|1|1|1")
         self.assertEqual(self.query("SELECT version FROM games"), "2")
-        self.query("ALTER TABLE games DROP COLUMN capture_from, DROP COLUMN captured_cells; "
+        self.query("ALTER TABLE game_players DROP COLUMN username; "
+                   "ALTER TABLE games DROP COLUMN capture_from, DROP COLUMN captured_cells; "
                    "ALTER TABLE moves DROP COLUMN captured_cell, DROP COLUMN promoted;")
         self.apply_schema()
         self.assertEqual(self.query(counts), "1|1|1|1")
+        self.assertEqual(self.query("SELECT username IS NULL FROM game_players"), "t")
         self.assertEqual(self.query("SELECT COALESCE(capture_from, -1), captured_cells, promoted FROM games CROSS JOIN moves"), "-1|[]|f")
         image_schema = compose("exec", "-T", "game-api", "sh", "-c", 'cat "$POSTGRES_SCHEMA_FILE"')
         self.assertEqual(image_schema, (ROOT / "infra/postgres/schema.sql").read_text().strip())

@@ -17,6 +17,7 @@ class Flows(unittest.TestCase):
         self.assertEqual(redis("EXISTS", f"game:{game}"), "0")
         status, headers, state = request("GET", f"/games/{game}")
         self.assertEqual((status, headers["x-cache"], state["status"]), (200, "MISS", "waiting"))
+        self.assertEqual(created["game"], state)
         self.assertEqual(redis("EXISTS", f"game:{game}"), "1")
         self.assertGreater(int(redis("TTL", f"game:{game}")), 0)
         self.assertLessEqual(int(redis("TTL", f"game:{game}")), 60)
@@ -30,6 +31,7 @@ class Flows(unittest.TestCase):
         wait_for(lambda: outbox_empty(game))
         status, headers, state = request("GET", f"/games/{game}")
         self.assertEqual((status, headers["x-cache"], state["status"]), (200, "MISS", "active"))
+        self.assertEqual(joined["game"], state)
 
         move = {"from": [5, 0], "to": [4, 1]}
         self.assertEqual(request("POST", f"/games/{game}/moves", body=move)[0], 401)

@@ -48,6 +48,8 @@ BEGIN
         created_at timestamptz NOT NULL DEFAULT now()
     );
 
+    -- Older games have no account information. Keep their side tokens valid.
+    ALTER TABLE game_players ADD COLUMN IF NOT EXISTS username text REFERENCES app_users(username);
     ALTER TABLE games ADD COLUMN IF NOT EXISTS capture_from integer
         CHECK (capture_from BETWEEN 0 AND 63);
     ALTER TABLE games ADD COLUMN IF NOT EXISTS captured_cells jsonb NOT NULL DEFAULT '[]'

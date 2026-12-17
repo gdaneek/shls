@@ -184,6 +184,8 @@ function isMove(move) {
 
 function validateGame(value) {
   if (!uuid.test(value.game_id) || !isBoard(value.board) ||
+      !value.players || !["white", "black"].every((side) =>
+        value.players[side] === null || typeof value.players[side] === "string") ||
       !Object.hasOwn(statusName, value.status) || !Object.hasOwn(sideName, value.current_turn) ||
       !Number.isInteger(value.version) || value.version < 1 ||
       (value.winner !== null && !Object.hasOwn(sideName, value.winner)) ||
@@ -200,13 +202,41 @@ function setGame(value) {
   // Redis may briefly return an older version. Never roll back a known state.
   if (sameGame && game.version > value.version) return false;
   const changed = !sameGame || game.version !== value.version;
+  const finished = sameGame && game.board && game.status !== "finished" && value.winner;
   const recovering = stale;
   if (!sameGame || !game.board) $("connect-id").value = value.game_id;
   game = value;
   stale = false;
   if (changed) selected = canMove() && game.capture_from ? [...game.capture_from] : null;
   storageWrite("mini-checkers:game", game.game_id);
+  if (finished && game.players.white && game.players.black && game.players.white !== game.players.black) {
+    loadLeaderboard();
+  }
   return changed || recovering;
+}
+
+async function loadLeaderboard() {
+  const refresh = $("reload-leaders");
+  if (refresh.disabled) return;
+  refresh.disabled = true;
+  try {
+    const leaders = await request("/leaderboard");
+    const rows = leaders.map(({ username, games, wins, losses, win_rate }, index) => {
+      const row = document.createElement("tr");
+      for (const value of [index + 1, username, games, wins, losses, win_rate.toLocaleString("ru-RU")]) {
+        row.insertCell().textContent = value;
+      }
+      row.cells[1].title = username;
+      return row;
+    });
+    $("leader-rows").replaceChildren(...rows);
+    $("leaderboard").hidden = !rows.length;
+    $("leader-note").textContent = rows.length ? "" : "Пока нет завершённых партий между разными игроками.";
+  } catch {
+    $("leader-note").textContent = "Не удалось обновить таблицу. Попробуйте позже.";
+  } finally {
+    refresh.disabled = false;
+  }
 }
 
 function canMove() {
@@ -330,6 +360,9 @@ function renderBoard(myTurn) {
   $("white-count").textContent = position ? counts.w : "—";
   $("black-count").textContent = position ? counts.b : "—";
   for (const side of ["black", "white"]) {
+    const name = $(side + "-name");
+    name.textContent = game?.players?.[side] || sideName[side];
+    name.title = name.textContent;
     $(side + "-side").classList.toggle("to-move", game?.status === "active" && game.current_turn === side);
   }
 }
@@ -368,17 +401,17 @@ async function refresh() {
   catch (error) { stale = true; throw error; }
 }
 
-async function enterAsPlayer(id, value) {
-  // Keep the issued credential before the follow-up GET; never retry POST.
-  player = value;
-  storageWrite(`mini-checkers:player:${id}`, JSON.stringify(value));
-  storageWrite("mini-checkers:game", id);
-  game = { game_id: id };
+function enterAsPlayer({ game_id, side, player_token, game: state }) {
+  player = { side, player_token };
+  storageWrite(`mini-checkers:player:${game_id}`, JSON.stringify(player));
+  storageWrite("mini-checkers:game", game_id);
+  game = { game_id };
   showLobby(false);
-  await refresh();
+  setGame(state);
   message("");
 }
 
+$("reload-leaders").addEventListener("click", loadLeaderboard);
 $("show-rules").addEventListener("click", () => $("rules").showModal());
 $("switch-game").addEventListener("click", () => {
   if (!game) return $("account-token").focus();
@@ -388,8 +421,7 @@ $("switch-game").addEventListener("click", () => {
 });
 
 $("create").addEventListener("click", () => run(async () => {
-  const value = await request("/games", "POST");
-  await enterAsPlayer(value.game_id, value);
+  enterAsPlayer(await request("/games", "POST"));
 }));
 
 $("connect-form").addEventListener("submit", (event) => {
@@ -400,8 +432,7 @@ $("connect-form").addEventListener("submit", (event) => {
   run(async () => {
     const credential = storedPlayer(id);
     if (joining && !credential) {
-      const value = await request(`/games/${id}/join`, "POST");
-      return enterAsPlayer(id, value);
+      return enterAsPlayer(await request(`/games/${id}/join`, "POST"));
     }
     const value = await request(`/games/${id}`);
     player = credential;
@@ -463,6 +494,7 @@ $("account-token").addEventListener("change", () => {
   storageWrite("mini-checkers:account", $("account-token").value.trim());
 });
 render();
+loadLeaderboard();
 const savedId = storageRead("mini-checkers:game");
 if (savedId && uuid.test(savedId)) {
   run(async () => {
