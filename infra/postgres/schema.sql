@@ -27,6 +27,18 @@ BEGIN
         PRIMARY KEY (game_id, side)
     );
 
+    CREATE TABLE IF NOT EXISTS game_messages (
+        id bigserial PRIMARY KEY,
+        game_id uuid NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+        username text REFERENCES app_users(username),
+        type text NOT NULL DEFAULT 'player',
+        text text NOT NULL CHECK (char_length(text) > 0),
+        created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        CHECK ((type = 'player' AND username IS NOT NULL AND char_length(text) <= 300)
+            OR (type = 'system' AND username IS NULL))
+    );
+    CREATE INDEX IF NOT EXISTS game_messages_history ON game_messages (game_id, id);
+
     CREATE TABLE IF NOT EXISTS moves (
         id bigserial PRIMARY KEY,
         game_id uuid NOT NULL REFERENCES games (id) ON DELETE CASCADE,

@@ -17,21 +17,6 @@ namespace {
 using drogon::HttpStatusCode;
 using drogon::Task;
 
-// Game ids are UUIDs; they are normalized to lower case so that the cache key
-// is the same for every spelling of the id.
-std::optional<std::string> NormalizeGameId(std::string id) {
-  if (id.size() != 36) return std::nullopt;
-  for (std::size_t i = 0; i < id.size(); ++i) {
-    const bool dash_position = i == 8 || i == 13 || i == 18 || i == 23;
-    if (dash_position ? id[i] != '-'
-                      : !std::isxdigit(static_cast<unsigned char>(id[i]))) {
-      return std::nullopt;
-    }
-    id[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(id[i])));
-  }
-  return id;
-}
-
 std::string CacheKey(const std::string& game_id) { return "game:" + game_id; }
 
 std::string RequestId(const drogon::HttpRequestPtr& request) {
@@ -45,6 +30,21 @@ std::string RequestId(const drogon::HttpRequestPtr& request) {
 }
 
 }  // namespace
+
+// Game ids are UUIDs; they are normalized to lower case so that the cache key
+// is the same for every spelling of the id.
+std::optional<std::string> GameApi::NormalizeGameId(std::string id) {
+  if (id.size() != 36) return std::nullopt;
+  for (std::size_t i = 0; i < id.size(); ++i) {
+    const bool dash_position = i == 8 || i == 13 || i == 18 || i == 23;
+    if (dash_position ? id[i] != '-'
+                      : !std::isxdigit(static_cast<unsigned char>(id[i]))) {
+      return std::nullopt;
+    }
+    id[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(id[i])));
+  }
+  return id;
+}
 
 GameApi::Response GameApi::JsonResponse(HttpStatusCode code, const Json::Value& body) {
   auto response = drogon::HttpResponse::newHttpJsonResponse(body);
@@ -121,6 +121,12 @@ void GameApi::RegisterRoutes() {
       "/games/{id}/join",
       [this](Request request, std::string id) -> Task<Response> {
         co_return co_await JoinGame(std::move(request), std::move(id));
+      },
+      {drogon::Post});
+  app.registerHandler(
+      "/games/{id}/messages",
+      [this](Request request, std::string id) -> Task<Response> {
+        co_return co_await PostMessage(std::move(request), std::move(id));
       },
       {drogon::Post});
   app.registerHandler(

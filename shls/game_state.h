@@ -33,6 +33,8 @@ Json::Value ParseJson(const std::string& text);
 std::string Serialize(const Json::Value& value);
 /// @brief Возвращает координаты клетки или JSON null для отсутствующей клетки.
 Json::Value CellJson(int index);
+/// @brief Проверяет непустой текст UTF-8 длиной до 300 символов без нулевого байта.
+bool ValidMessageText(const std::string& text);
 /// @brief Читает пару целых координат из запроса.
 std::optional<Cell> ParseCell(const Json::Value& value);
 /// @brief Формирует состояние доски и допустимые ходы для ответа и кеша.

@@ -41,6 +41,7 @@ add_library(game-api-core STATIC
   src/game-api/game_storage.cc
   src/game-api/game_json.cc
   src/game-api/access.cc
+  src/game-api/chat.cc
   src/game-api/event_publisher.cc
 )
 target_link_libraries(game-api-core PUBLIC game-rules Drogon::Drogon PRIVATE rabbitmq-client)

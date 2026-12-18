@@ -2,7 +2,9 @@
 
 #include <json/json.h>
 
+#include <locale>
 #include <memory>
+#include <string_view>
 #include <stdexcept>
 
 namespace mini_checkers {
@@ -62,6 +64,22 @@ std::string Serialize(const Json::Value& value) {
   Json::StreamWriterBuilder builder;
   builder["indentation"] = "";
   return Json::writeString(builder, value);
+}
+
+bool ValidMessageText(const std::string& text) {
+  if (text.empty() || text.find('\0') != std::string::npos) return false;
+  // Count Unicode code points, including emoji, and reject malformed input.
+  char32_t points[300];
+  char32_t* end = points;
+  const char* next = text.data();
+  std::mbstate_t state{};
+  const auto& utf8 = std::use_facet<std::codecvt<char32_t, char, std::mbstate_t>>(
+      std::locale::classic());
+  const auto result = utf8.in(state, text.data(), text.data() + text.size(), next,
+                              points, points + 300, end);
+  if (result != std::codecvt_base::ok || next != text.data() + text.size()) return false;
+  const std::u32string_view value(points, end - points);
+  return value.find_first_not_of(U" \t\r\n\f\v\u00a0") != std::u32string_view::npos;
 }
 
 std::optional<Cell> ParseCell(const Json::Value& value) {

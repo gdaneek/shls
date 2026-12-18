@@ -136,7 +136,8 @@ int main() {
       .setLogLevel(trantor::Logger::kInfo)
       .addListener("0.0.0.0", 8000)
       .setThreadNum(2)
-      .setClientMaxBodySize(1024)
+      // A 300-character chat message may use two JSON escapes per code point.
+      .setClientMaxBodySize(4096)
       // Drogon creates its upload directories at startup; the container
       // root filesystem is read-only, so keep them on the /tmp tmpfs.
       .setUploadPath("/tmp/game-api-uploads")
