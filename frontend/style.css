@@ -305,6 +305,7 @@ input:not([type="radio"]):focus { border-color: var(--link); outline: none; }
 #chat-log time { color: var(--muted); font: 13px monospace; }
 #chat-log b { font-weight: 400; color: var(--link); }
 #chat-log .system { color: #e3bf78; }
+#chat-log .system + span { white-space: pre-line; }
 #chat-text { height: 36px; }
 #chat-send { flex: 0 0 36px; height: 36px; color: var(--green); }
 #chat-send:enabled:hover { background: var(--edge); }

@@ -115,6 +115,9 @@ TEST(GameApi, RegistersGameRoutes) {
   EXPECT_TRUE(registered("/games/{id}/finish", drogon::Post));
   EXPECT_TRUE(registered("/users", drogon::Post));
   EXPECT_TRUE(registered("/users/{username}", drogon::Patch));
+  EXPECT_TRUE(registered("/bans", drogon::Get));
+  EXPECT_TRUE(registered("/bans", drogon::Post));
+  EXPECT_TRUE(registered("/bans/{id}", drogon::Patch));
 }
 
 TEST(EventPublisher, ReadsOutboxAndStopsWhenDatabaseFails) {

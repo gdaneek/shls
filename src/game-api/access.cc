@@ -10,14 +10,15 @@
 #include <stdexcept>
 
 namespace mini_checkers {
-namespace {
 
-bool ValidUsername(const std::string& name) {
+bool GameApi::ValidUsername(const std::string& name) {
   if (name.empty() || name.size() > 32 || name[0] < 'a' || name[0] > 'z') return false;
   return std::all_of(name.begin(), name.end(), [](char c) {
     return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
   });
 }
+
+namespace {
 
 bool ValidRole(const Json::Value& role) {
   if (!role.isString()) return false;
