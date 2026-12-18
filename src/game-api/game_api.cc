@@ -19,7 +19,9 @@ using drogon::Task;
 
 std::string CacheKey(const std::string& game_id) { return "game:" + game_id; }
 
-std::string RequestId(const drogon::HttpRequestPtr& request) {
+}  // namespace
+
+std::string GameApi::RequestId(const Request& request) {
   const std::string& header = request->getHeader("x-request-id");
   const bool valid = !header.empty() && header.size() <= 64 &&
                      std::all_of(header.begin(), header.end(), [](char c) {
@@ -28,8 +30,6 @@ std::string RequestId(const drogon::HttpRequestPtr& request) {
                      });
   return valid ? header : drogon::utils::getUuid();
 }
-
-}  // namespace
 
 // Game ids are UUIDs; they are normalized to lower case so that the cache key
 // is the same for every spelling of the id.
@@ -135,6 +135,12 @@ void GameApi::RegisterRoutes() {
         co_return co_await GetMessages(std::move(request), std::move(id));
       },
       {drogon::Get});
+  app.registerHandler(
+      "/games/{id}/ban",
+      [this](Request request, std::string id) -> Task<Response> {
+        co_return co_await BanPlayer(std::move(request), std::move(id));
+      },
+      {drogon::Post});
   app.registerHandler(
       "/games/{id}/moves",
       [this](Request request, std::string id) -> Task<Response> {

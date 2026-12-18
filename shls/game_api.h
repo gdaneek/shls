@@ -96,6 +96,7 @@ class GameApi {
   enum class Access {
     kPlay,      ///< Создание и изменение партии.
     kRegister,  ///< Выдача ключа новой учётной записи.
+    kModerate,  ///< Блокировка участника до рассмотрения случая.
     kAdmin      ///< Назначение ролей и другие действия администратора.
   };
 
@@ -106,6 +107,13 @@ class GameApi {
   drogon::Task<Response> CreateUser(Request request);
   /// @brief Изменяет роль пользователя. Администратор сохраняет свою роль.
   drogon::Task<Response> ChangeRole(Request request, std::string username);
+
+  /// @brief Идентификатор запроса для всех событий одной операции.
+  static std::string RequestId(const Request& request);
+  /// @brief Блокирует выбранную сторону активной игры до разбирательства.
+  drogon::Task<Response> BanPlayer(Request request, std::string game_id);
+  /// @brief Сбрасывает кеш закрытых партий и возвращает запись блокировки.
+  drogon::Task<Response> BanResponse(Json::Value ban);
 
   /**
    * @brief Создаёт ожидающую партию и выдаёт токен белых.

@@ -79,6 +79,7 @@ Task<GameApi::Response> GameApi::CheckAccess(std::string token_hash, Access acce
     const auto role = users[0]["role"].as<std::string>();
     const bool allowed = (access == Access::kPlay && role == "player") ||
                          (access == Access::kRegister && (role == "registrar" || role == "admin")) ||
+                         (access == Access::kModerate && (role == "moderator" || role == "admin")) ||
                          (access == Access::kAdmin && role == "admin");
     if (!allowed) {
       co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
