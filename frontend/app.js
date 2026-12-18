@@ -210,6 +210,10 @@ function setGame(value) {
   if (!sameGame || !game.board) {
     $("connect-id").value = value.game_id;
     $("chat-text").value = "";
+  } else if ((game.messages.at(-1)?.id ?? 0) > (value.messages.at(-1)?.id ?? 0)) {
+    // Chat advances independently of the board version.
+    value.messages = game.messages;
+    value.has_older = game.has_older;
   } else if (value.has_older) {
     // Keep previously loaded history only when it overlaps the new page.
     const start = game.messages.findIndex(item => item.id === value.messages[0]?.id);
