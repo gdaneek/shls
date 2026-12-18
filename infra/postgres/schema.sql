@@ -110,6 +110,39 @@ BEGIN
         )
     $fn$;
 
+    CREATE OR REPLACE FUNCTION review_ban(
+        actor text, ban_id bigint, decision text, deadline timestamptz, note text
+    ) RETURNS jsonb LANGUAGE plpgsql AS $fn$
+    DECLARE
+        ban user_bans%ROWTYPE;
+    BEGIN
+        PERFORM FROM app_users WHERE username = actor AND role = 'admin' FOR SHARE;
+        IF NOT FOUND THEN
+            RETURN jsonb_build_object('error', 'forbidden');
+        END IF;
+
+        SELECT * INTO ban FROM user_bans WHERE id = ban_id FOR UPDATE;
+        IF NOT FOUND THEN
+            RETURN jsonb_build_object('error', 'not_found');
+        END IF;
+        IF ban.lifted_at IS NOT NULL OR ban.expires_at <= clock_timestamp()
+           OR (ban.reviewed_at IS NOT NULL AND decision <> 'lift') THEN
+            RETURN jsonb_build_object('error', 'closed');
+        END IF;
+
+        IF decision = 'lift' THEN
+            UPDATE user_bans SET lifted_by = actor, lifted_at = clock_timestamp(), lift_comment = note
+                WHERE id = ban_id;
+        ELSIF decision = 'permanent' OR (decision = 'temporary' AND deadline > clock_timestamp()) THEN
+            UPDATE user_bans SET reviewed_by = actor, reviewed_at = clock_timestamp(),
+                expires_at = deadline, comment = note WHERE id = ban_id;
+        ELSE
+            RETURN jsonb_build_object('error', 'deadline');
+        END IF;
+        RETURN (SELECT to_jsonb(h) FROM ban_history h WHERE h.id = ban_id);
+    END;
+    $fn$;
+
     -- Role changes lock the same account FOR UPDATE. A volatile function
     -- takes a fresh snapshot after waiting for a concurrent create or join.
     CREATE OR REPLACE FUNCTION has_open_game(player_name text) RETURNS boolean
