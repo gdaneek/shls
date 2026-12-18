@@ -74,6 +74,8 @@ class GameApi {
   static Response JsonResponse(drogon::HttpStatusCode code, const Json::Value& body);
   /// @brief Ошибка в общем формате API.
   static Response ErrorResponse(drogon::HttpStatusCode code, std::string_view message);
+  /// @brief Проверяет формат UUID и приводит буквы к нижнему регистру.
+  static std::optional<std::string> NormalizeGameId(std::string id);
   /// @brief Одинаковый ответ для неизвестной партии и неверного UUID.
   static Response GameNotFound();
   /// @brief Возвращает HTTP 409 при конфликте версий партии.
@@ -162,6 +164,17 @@ class GameApi {
    * ожидающая партия закрывается без победителя. Остаток цепочки боя очищается.
    */
   drogon::Task<Response> FinishGame(Request request, std::string game_id);
+
+  /// @brief Сохраняет сообщение от имени участника незавершённой партии.
+  drogon::Task<Response> PostMessage(Request request, std::string game_id);
+
+  /// @brief Читает сообщения до указанного идентификатора или последние сообщения.
+  drogon::Task<Response> GetMessages(Request request, std::string game_id);
+  /// @brief Добавляет страницу чата в JSON. Возвращает false для неизвестной партии.
+  drogon::Task<bool> LoadMessages(const std::string& game_id, Json::Value& body,
+                                 std::int64_t before = 0);
+  /// @brief Дополняет подтверждённую запись историей чата, сохраняя успех самой записи.
+  drogon::Task<> AttachChat(Json::Value& state);
 
   /// @brief Возможные результаты попытки занять место чёрных.
   enum class JoinResult {

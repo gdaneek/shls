@@ -153,7 +153,7 @@ aside {
 .leaders { display: flex; flex-direction: column; min-height: 140px; }
 .leaders-heading { display: flex; align-items: center; gap: 9px; padding: 8px 10px 8px 16px; }
 .leaders-heading > .icon { color: #d5af62; }
-.leaders h2 { font-size: 18px; font-weight: 400; }
+.leaders h2, #chat-title { font-size: 18px; font-weight: 400; }
 #reload-leaders { margin-left: auto; width: 32px; height: 32px; color: var(--muted); }
 #reload-leaders:enabled:hover { color: white; background: var(--edge); }
 .standings { overflow: auto; scrollbar-width: thin; scrollbar-color: #67645e var(--panel); }
@@ -254,7 +254,7 @@ input:not([type="radio"]):focus { border-color: var(--link); outline: none; }
 .key { position: relative; }
 .key .icon { position: absolute; top: 10px; left: 11px; color: var(--muted); pointer-events: none; }
 .key #account-token { padding-left: 40px; }
-.controls button { width: 100%; min-height: 42px; }
+.controls :is(#lobby, #match) button { width: 100%; min-height: 42px; }
 #create, #join {
   margin-top: 13px;
   background: #454441;
@@ -282,6 +282,34 @@ input:not([type="radio"]):focus { border-color: var(--link); outline: none; }
 #sync-status:not(:empty) { margin: 0; padding: 0 16px 18px; }
 #message:not(:empty), #storage-warning { border-top: 1px solid var(--edge); padding: 15px 20px; scroll-margin: 18px; }
 .error { color: #ff9682; }
+
+/* Game chat */
+#chat { border-top: 1px solid var(--edge); }
+.chat-heading, #chat-form { display: flex; align-items: center; gap: 9px; padding: 10px 16px; }
+.chat-heading .icon { color: var(--muted); }
+#chat-older { margin-left: auto; color: var(--link); font-size: 14px; }
+#chat-older:enabled:hover { text-decoration: underline; }
+#chat-log {
+  height: clamp(100px, 38vh - 138px, 260px);
+  padding: 10px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #67645e transparent;
+  background: #201f1e;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+#chat-log:empty::before { content: "Сообщений пока нет"; color: var(--muted); }
+#chat-log p + p { margin-top: 8px; }
+#chat-log time { color: var(--muted); font: 13px monospace; }
+#chat-log b { font-weight: 400; color: var(--link); }
+#chat-log .system { color: #e3bf78; }
+#chat-text { height: 36px; }
+#chat-send { flex: 0 0 36px; height: 36px; color: var(--green); }
+#chat-send:enabled:hover { background: var(--edge); }
+#chat-readonly { margin: 0; padding: 10px; }
+
 dialog {
   width: min(500px, 92%);
   padding: 28px;
@@ -305,6 +333,7 @@ dialog .note { padding-top: 16px; border-top: 1px solid var(--edge); text-align:
   .players > div { height: 30px; }
   #invite { padding-block: 10px; }
   #leaderboard :is(th, td) { padding-block: 4px; }
+  .turn, .player { padding-block: 10px; }
 }
 @media (max-width: 1050px) {
   main { grid-template-columns: minmax(0, 650px) 284px; align-items: start; }

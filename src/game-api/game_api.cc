@@ -17,21 +17,6 @@ namespace {
 using drogon::HttpStatusCode;
 using drogon::Task;
 
-// Game ids are UUIDs; they are normalized to lower case so that the cache key
-// is the same for every spelling of the id.
-std::optional<std::string> NormalizeGameId(std::string id) {
-  if (id.size() != 36) return std::nullopt;
-  for (std::size_t i = 0; i < id.size(); ++i) {
-    const bool dash_position = i == 8 || i == 13 || i == 18 || i == 23;
-    if (dash_position ? id[i] != '-'
-                      : !std::isxdigit(static_cast<unsigned char>(id[i]))) {
-      return std::nullopt;
-    }
-    id[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(id[i])));
-  }
-  return id;
-}
-
 std::string CacheKey(const std::string& game_id) { return "game:" + game_id; }
 
 std::string RequestId(const drogon::HttpRequestPtr& request) {
@@ -45,6 +30,21 @@ std::string RequestId(const drogon::HttpRequestPtr& request) {
 }
 
 }  // namespace
+
+// Game ids are UUIDs; they are normalized to lower case so that the cache key
+// is the same for every spelling of the id.
+std::optional<std::string> GameApi::NormalizeGameId(std::string id) {
+  if (id.size() != 36) return std::nullopt;
+  for (std::size_t i = 0; i < id.size(); ++i) {
+    const bool dash_position = i == 8 || i == 13 || i == 18 || i == 23;
+    if (dash_position ? id[i] != '-'
+                      : !std::isxdigit(static_cast<unsigned char>(id[i]))) {
+      return std::nullopt;
+    }
+    id[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(id[i])));
+  }
+  return id;
+}
 
 GameApi::Response GameApi::JsonResponse(HttpStatusCode code, const Json::Value& body) {
   auto response = drogon::HttpResponse::newHttpJsonResponse(body);
@@ -124,6 +124,18 @@ void GameApi::RegisterRoutes() {
       },
       {drogon::Post});
   app.registerHandler(
+      "/games/{id}/messages",
+      [this](Request request, std::string id) -> Task<Response> {
+        co_return co_await PostMessage(std::move(request), std::move(id));
+      },
+      {drogon::Post});
+  app.registerHandler(
+      "/games/{id}/messages",
+      [this](Request request, std::string id) -> Task<Response> {
+        co_return co_await GetMessages(std::move(request), std::move(id));
+      },
+      {drogon::Get});
+  app.registerHandler(
       "/games/{id}/moves",
       [this](Request request, std::string id) -> Task<Response> {
         co_return co_await MakeMove(std::move(request), std::move(id));
@@ -181,8 +193,10 @@ Task<GameApi::Response> GameApi::CreateGame(Request request) {
   co_await InvalidateCache(game.id);
   LOG_INFO << "game created game_id=" << game.id
            << " request_id=" << request_id;
-  co_return JsonResponse(drogon::k201Created,
-                         PlayerJoined(game, Side::kWhite, token));
+  auto body = PlayerJoined(game, Side::kWhite, token);
+  body["game"]["messages"] = Json::Value(Json::arrayValue);
+  body["game"]["has_older"] = false;
+  co_return JsonResponse(drogon::k201Created, body);
 }
 
 Task<GameApi::Response> GameApi::JoinGame(Request request,
@@ -210,8 +224,9 @@ Task<GameApi::Response> GameApi::JoinGame(Request request,
   co_await InvalidateCache(*game_id);
   LOG_INFO << "player joined game_id=" << *game_id
            << " request_id=" << request_id;
-  co_return JsonResponse(drogon::k200OK,
-                         PlayerJoined(game, Side::kBlack, token));
+  auto body = PlayerJoined(game, Side::kBlack, token);
+  co_await AttachChat(body["game"]);
+  co_return JsonResponse(drogon::k200OK, body);
 }
 
 Task<GameApi::Response> GameApi::GetGame(Request request,
@@ -226,9 +241,10 @@ Task<GameApi::Response> GameApi::GetGame(Request request,
   } else {
     try {
       auto cached = co_await redis_->execCommandCoro("GET %s", key.c_str());
-      // Ignore positions cached before names or capture context were included.
+      // Ignore entries from before chat was added.
       const auto state = cached.isNil() ? Json::Value() : ParseJson(cached.asString());
-      if (state["players"].isObject() && state.get("rules_version", 0).asInt() == kRulesVersion) {
+      if (state["messages"].isArray() && state["players"].isObject() &&
+          state.get("rules_version", 0).asInt() == kRulesVersion) {
         auto response = drogon::HttpResponse::newHttpResponse();
         response->setContentTypeCode(drogon::CT_APPLICATION_JSON);
         response->setBody(cached.asString());
@@ -244,14 +260,16 @@ Task<GameApi::Response> GameApi::GetGame(Request request,
     }
   }
 
-  GameState game;
+  Json::Value body;
   try {
+    GameState game;
     if (!co_await LoadGame(*game_id, game)) co_return GameNotFound();
+    body = ToJson(game);
+    if (!co_await LoadMessages(*game_id, body)) co_return GameNotFound();
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
   }
 
-  const Json::Value body = ToJson(game);
   if (cache_status == "MISS") {
     try {
       co_await redis_->execCommandCoro("SET %s %s EX %d", key.c_str(),
@@ -327,7 +345,9 @@ Task<GameApi::Response> GameApi::MakeMove(Request request,
   co_await InvalidateCache(*game_id);
   LOG_INFO << "move made game_id=" << *game_id << " move_no=" << move_no
            << " request_id=" << request_id;
-  co_return JsonResponse(drogon::k200OK, ToJson(game));
+  auto body = ToJson(game);
+  co_await AttachChat(body);
+  co_return JsonResponse(drogon::k200OK, body);
 }
 
 Task<GameApi::Response> GameApi::FinishGame(Request request,
@@ -373,7 +393,9 @@ Task<GameApi::Response> GameApi::FinishGame(Request request,
   co_await InvalidateCache(*game_id);
   LOG_INFO << "game finished game_id=" << *game_id
            << " request_id=" << request_id;
-  co_return JsonResponse(drogon::k200OK, ToJson(game));
+  auto body = ToJson(game);
+  co_await AttachChat(body);
+  co_return JsonResponse(drogon::k200OK, body);
 }
 
 Task<> GameApi::InvalidateCache(const std::string& game_id) {

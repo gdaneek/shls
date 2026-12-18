@@ -200,7 +200,13 @@ def trace_requests(browser):
               const reply = p.reply; p.reply = null;
               return new Response(JSON.stringify(reply), {status: 200});
             }
-          } else p.posts++;
+          } else {
+            p.posts++;
+            if (p.limitOnce) {
+              p.limitOnce = false;
+              return new Response(null, {status: 429, headers: {'Retry-After': '1'}});
+            }
+          }
           return await window.__originalFetch(url, options);
         } finally { p.active--; }
       };
@@ -291,6 +297,34 @@ def browser_smoke(b, url):
     print("PASS Firefox: game board and player controls")
 
 
+def chat_checks(b, white, black):
+    # A rejected POST keeps the draft. Only the next GET may be automatic.
+    b.switch(black)
+    b.wait("!document.querySelector('#chat-send').disabled")
+    trace_requests(b)
+    b.fill("#chat-text", "Привет, <b>белые</b>!")
+    b.js("window.__pollProbe.limitOnce = true")
+    b.click("#chat-send")
+    b.wait("document.querySelector('#message').textContent.includes('Слишком много запросов')")
+    assert b.js("return document.querySelector('#chat-text').value === 'Привет, <b>белые</b>!'")
+    b.wait("window.__pollProbe.gets === 1 && window.__pollProbe.active === 0")
+    assert b.js("return window.__pollProbe.posts === 1 && !document.querySelector('#chat-log p')")
+    b.click("#chat-send")
+    b.wait("document.querySelector('#chat-log p') && !document.querySelector('#chat-text').value")
+    assert b.js("return window.__pollProbe.posts === 2 && window.__pollProbe.gets === 1")
+
+    b.switch(white)
+    b.wait("document.querySelector('#chat-log span')?.textContent === 'Привет, <b>белые</b>!'")
+    assert b.js("""
+        return !document.querySelector('#chat-log span b')
+            && document.querySelector('#chat-log b').textContent === document.querySelector('#black-name').textContent
+            && document.querySelector('#game-version').textContent === '2'
+            && document.querySelector('.selected') === window.__selectedCell
+            && window.__pollProbe.gets === 1;
+    """)
+    print("PASS chat: draft survives 429, one game GET delivers plain text without clearing selection")
+
+
 def browser_checks(browser, url, screenshot):
     b = browser
     white = b.new_tab(url)
@@ -362,6 +396,8 @@ def browser_checks(browser, url, screenshot):
     b.click('[data-row="5"][data-col="0"]')
     assert b.js("return document.querySelectorAll('.cell.legal').length") == 1
     b.js("window.__selectedCell = document.querySelector('.selected')")
+    chat_checks(b, white, black)
+    trace_requests(b)
     b.click("#switch-game")
     b.fill("#connect-id", "draft")
     b.wait("window.__pollProbe.gets >= 1 && window.__pollProbe.active === 0")
@@ -412,6 +448,7 @@ def browser_checks(browser, url, screenshot):
     b.click("#open")
     b.wait("document.querySelector('#player-side').textContent === 'Зритель'")
     assert b.js("return document.querySelector('#finish').disabled && document.querySelectorAll('.cell:not(:disabled)').length === 0")
+    assert b.js("return document.querySelector('#chat-form').hidden && document.querySelector('#chat-log p') !== null")
     b.click("#switch-game")
     b.click("#join")
     b.wait("document.querySelector('#message').classList.contains('error')")
@@ -430,6 +467,7 @@ def browser_checks(browser, url, screenshot):
     b.switch(white)
     b.wait("document.querySelector('#game-status').textContent === 'Завершена'")
     assert b.js("return document.querySelectorAll('.cell:not(:disabled)').length === 0")
+    assert b.js("return document.querySelector('#chat-form').hidden && document.querySelectorAll('#chat-log p').length === 1")
     trace_requests(b)
     time.sleep(3)
     assert b.js("return window.__pollProbe.gets") == 0
@@ -438,6 +476,7 @@ def browser_checks(browser, url, screenshot):
     b.click("#switch-game")
     b.click("#create")
     b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'")
+    assert b.js("return !document.querySelector('#chat-form').hidden && !document.querySelector('#chat-log p')")
     trace_requests(b)
     b.js("window.__pollProbe.fail = true")
     b.wait("document.querySelector('#sync-status').textContent.includes('Повтор через 30 с')")
