@@ -21,7 +21,7 @@
       <span>mini<strong>checkers</strong></span>
     </a>
     <nav aria-label="Игра">
-      <button id="switch-game" type="button">Играть</button>
+      <button id="switch-game" type="button">Партии</button>
       <button id="show-rules" type="button" aria-haspopup="dialog">Правила игры</button>
     </nav>
     <fieldset aria-label="Цвет доски">
@@ -29,6 +29,10 @@
       <input type="radio" name="theme" value="green" aria-label="Зелёная доска" title="Зелёная доска">
       <input type="radio" name="theme" value="blue" aria-label="Синяя доска" title="Синяя доска">
     </fieldset>
+    <div id="account" hidden>
+      <div><span id="account-name"></span><span id="account-role"></span></div>
+      <button id="logout" type="button">Выйти</button>
+    </div>
   </header>
 
   <main>
@@ -104,32 +108,36 @@
 
     <section class="controls panel" aria-label="Управление игрой">
       <div id="lobby">
-        <h1>Новая партия</h1>
-        <div class="create-game">
+        <h1 id="lobby-title">Вход</h1>
+        <form id="login-form" autocomplete="off">
           <label for="account-token">Ключ учётной записи</label>
           <div class="key">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M10.5 13.5a6 6 0 1 1 3 3l-2 2H8v3H3v-4.5Z"/>
               <circle cx="17" cy="7" r="1"/>
             </svg>
-            <input id="account-token" type="password" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Ключ игрока">
+            <input id="account-token" type="password" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Вставьте ключ" required>
           </div>
-          <button id="create" type="button">
+          <button id="login" type="submit" class="primary">Войти</button>
+        </form>
+        <div id="new-game" hidden>
+          <button id="create" class="primary" type="button">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
             Создать игру
           </button>
           <p class="note">Вы начнёте за белых</p>
         </div>
+        <p class="note" id="restricted" hidden></p>
         <form id="connect-form">
-          <label for="connect-id">Войти по ID</label>
+          <label for="connect-id">Открыть партию по ID</label>
           <input id="connect-id" name="game" type="text" maxlength="36" placeholder="ID партии" required autocomplete="off" autocapitalize="off" spellcheck="false">
-          <button id="join" type="submit">Присоединиться</button>
+          <button id="join" type="submit" hidden disabled>Присоединиться</button>
           <button id="open" type="submit">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
               <circle cx="12" cy="12" r="3"/>
             </svg>
-            Смотреть без ключа
+            <span id="watch-label">Смотреть без ключа</span>
           </button>
         </form>
       </div>
@@ -154,7 +162,7 @@
       </div>
 
       <p id="message" role="status"></p>
-      <p id="storage-warning" class="error" hidden>Хранилище вкладки недоступно. После перезагрузки ключ игрока будет потерян.</p>
+      <p id="storage-warning" class="error" hidden>Хранилище вкладки недоступно. После перезагрузки ключи будут потеряны.</p>
 
       <section id="chat" aria-labelledby="chat-title" hidden>
         <div class="chat-heading">

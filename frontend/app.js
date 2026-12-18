@@ -8,6 +8,7 @@ const preview = [
 ];
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const sideName = { white: "Белые", black: "Чёрные" };
+const roleName = { player: "Игрок", registrar: "Регистратор", moderator: "Модератор", admin: "Администратор" };
 const statusName = { waiting: "Ожидание игрока", active: "Идёт игра", finished: "Завершена" };
 const errors = {
   "a valid bearer access token is required": "Проверьте ключ учётной записи.",
@@ -28,6 +29,7 @@ const errors = {
   "storage is temporarily unavailable": "Сервер временно не может обратиться к базе. Попробуйте обновить позже.",
   "the game was changed by another request, read it again and retry": "Состояние игры изменилось. Доска обновлена — выберите ход заново.",
 };
+let account = null;
 let game = null;
 let player = null;
 let selected = null;
@@ -112,6 +114,7 @@ function storageWrite(key, value) {
 }
 
 function storedPlayer(id) {
+  if (account?.role !== "player" || account.banned) return null;
   try {
     const value = JSON.parse(storageRead(`mini-checkers:player:${id}`));
     return value && /^[0-9a-f]{64}$/i.test(value.player_token) &&
@@ -130,13 +133,12 @@ function rateLimitMessage() {
   return `Слишком много запросов. Повторите через ${Math.ceil((retryAt - Date.now()) / 1000)} с.`;
 }
 
-async function request(path, method = "GET", body) {
+async function request(path, method = "GET", body, key = account?.key) {
   if (retryAt > Date.now()) throw new Error(rateLimitMessage());
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (method === "POST") {
-    const key = $("account-token").value.trim();
-    if (!/^[a-f0-9]{64}$/.test(key)) throw new Error("Введите ключ учётной записи игрока.");
+  if (method !== "GET" || path === "/me" || path.startsWith("/bans")) {
+    if (!key) throw new Error("Введите ключ учётной записи.");
     headers.Authorization = `Bearer ${key}`;
   }
   if (player && method === "POST" && /\/(moves|finish|messages)$/.test(path)) {
@@ -156,6 +158,14 @@ async function request(path, method = "GET", body) {
     }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
+      if (account && ["a valid bearer access token is required", "insufficient access role"].includes(data.error)) {
+        signOut();
+        throw new Error("Права доступа изменились. Войдите ещё раз.");
+      }
+      if (account && data.error === "account is banned") {
+        account.banned = true;
+        player = selected = null;
+      }
       const error = new Error(errors[data.error] || `Ошибка сервера (HTTP ${response.status}).`);
       error.status = response.status;
       throw error;
@@ -271,7 +281,7 @@ function legalTarget(row, col) {
 function showLobby(visible) {
   $("lobby").hidden = !visible;
   $("match").hidden = visible;
-  $("switch-game").textContent = visible ? "Вернуться к партии" : "Другая партия";
+  $("switch-game").textContent = !game ? "Партии" : visible ? "Вернуться к партии" : "Другая партия";
   renderChat();
 }
 
@@ -317,10 +327,25 @@ function renderChat() {
 }
 
 function renderControls() {
-  for (const id of ["create", "connect-id", "join", "open", "switch-game"]) $(id).disabled = busy;
+  const play = account?.role === "player" && !account.banned;
+  $("account").hidden = !account;
+  $("account-name").textContent = account?.username || "";
+  $("account-role").textContent = account?.banned ? "Заблокирован" : roleName[account?.role] || "Без роли";
+  $("lobby-title").textContent = !account ? "Вход" : play ? "Новая партия" : "Просмотр партии";
+  $("login-form").hidden = Boolean(account);
+  $("new-game").hidden = $("join").hidden = !play;
+  $("join").type = play ? "submit" : "button";
+  $("join").disabled = busy || !play;
+  $("watch-label").textContent = account ? "Смотреть" : "Смотреть без ключа";
+  $("restricted").hidden = !account || (account.role && !account.banned);
+  $("restricted").textContent = account?.banned ? errors["account is banned"] : "У этой записи пока нет роли.";
+  for (const id of ["login", "account-token", "logout", "create", "connect-id", "open", "switch-game"]) {
+    $(id).disabled = busy;
+  }
   $("invite").hidden = !game;
   $("refresh").disabled = busy || !game;
   $("copy-id").disabled = busy || !game;
+  $("finish").hidden = !player;
   $("finish").disabled = busy || !game || !player || stale || game.status === "finished";
   $("finish").textContent = game?.status === "waiting" ? "Закрыть игру" : "Сдаться";
   $("game-id").value = game?.game_id || "";
@@ -473,13 +498,49 @@ function enterAsPlayer({ game_id, side, player_token, game: state }) {
   message("");
 }
 
+async function signIn(key) {
+  if (!/^[a-f0-9]{64}$/.test(key)) throw new Error("Проверьте ключ учётной записи.");
+  const profile = await request("/me", "GET", undefined, key);
+  account = { ...profile, key };
+  storageWrite("mini-checkers:account", key);
+  $("login-form").reset();
+  message("");
+}
+
+function signOut() {
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith("mini-checkers:")) sessionStorage.removeItem(key);
+    }
+  } catch { $("storage-warning").hidden = false; }
+  account = player = game = selected = null;
+  stale = pollFailed = false;
+  stopPollTimer();
+  $("connect-form").reset();
+  $("login-form").reset();
+  $("chat-text").value = "";
+  $("chat-log").replaceChildren();
+  showLobby(true);
+  render();
+  message("");
+}
+
+$("login-form").addEventListener("submit", event => {
+  event.preventDefault();
+  run(() => signIn($("account-token").value.trim()));
+});
+$("logout").addEventListener("click", () => {
+  if (player && game.status !== "finished" &&
+      !window.confirm("При выходе ключи сторон в этой вкладке будут удалены. Выйти?")) return;
+  signOut();
+  $("account-token").focus();
+});
 $("reload-leaders").addEventListener("click", loadLeaderboard);
 $("show-rules").addEventListener("click", () => $("rules").showModal());
 $("switch-game").addEventListener("click", () => {
-  if (!game) return $("account-token").focus();
-  showLobby($("lobby").hidden);
+  if (game) showLobby($("lobby").hidden);
   message("");
-  ($("lobby").hidden ? $("copy-id") : $("account-token")).focus();
+  ($("lobby").hidden ? $("copy-id") : account ? $("connect-id") : $("account-token")).focus();
 });
 
 $("create").addEventListener("click", () => run(async () => {
@@ -575,15 +636,13 @@ $("copy-id").addEventListener("click", async () => {
   catch { $("game-id").select(); message("Скопируйте выделенный ID вручную (Ctrl+C)."); }
 });
 
-$("account-token").value = storageRead("mini-checkers:account") || "";
-$("account-token").addEventListener("change", () => {
-  storageWrite("mini-checkers:account", $("account-token").value.trim());
-});
-render();
-loadLeaderboard();
-const savedId = storageRead("mini-checkers:game");
-if (savedId && uuid.test(savedId)) {
+function restoreSession() {
+  const savedKey = storageRead("mini-checkers:account");
+  const savedId = storageRead("mini-checkers:game");
+  if (!savedKey && !savedId) return;
   run(async () => {
+    if (savedKey) await signIn(savedKey);
+    if (!savedId || !uuid.test(savedId)) return;
     player = storedPlayer(savedId);
     // A placeholder lets refresh retry after a transient startup failure.
     game = { game_id: savedId };
@@ -592,3 +651,7 @@ if (savedId && uuid.test(savedId)) {
     message("");
   });
 }
+
+render();
+loadLeaderboard();
+restoreSession();

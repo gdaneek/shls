@@ -151,18 +151,20 @@ class Browser:
         self.command("POST", "/window", {"handle": handle})
 
 
-def http_checks(url, full):
+def http_checks(url, full, http_only=False):
     status, headers, page = fetch(url + "/")
     assert status == 200 and b'id="board"' in page and b'/app.js' in page
     assert headers["X-Content-Type-Options"] == "nosniff"
     assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
     assert "font-src 'self'" in headers["Content-Security-Policy"]
     assert headers["Cache-Control"] == "no-store"
-    status, headers, body = fetch(url + "/api/hello")
-    assert status == 200 and json.loads(body) == {"message": "hello-world"}
-    assert headers["Cache-Control"] == "no-store"
+    # A public browser run uses the last three quota slots for login, create and close.
+    if full or http_only:
+        status, headers, body = fetch(url + "/api/hello")
+        assert status == 200 and json.loads(body) == {"message": "hello-world"}
+        assert headers["Cache-Control"] == "no-store"
     if not full:
-        print("PASS HTTPS: frontend, security headers and Game API")
+        print("PASS HTTPS: frontend and security headers")
         return
     for path, mime in [("/app.js", "javascript"), ("/style.css", "text/css")]:
         status, headers, body = fetch(url + path)
@@ -221,14 +223,21 @@ def trace_requests(browser):
     """)
 
 
+def login_player(b):
+    b.fill("#account-token", player_access_key())
+    b.click("#login")
+    b.wait("document.querySelector('#account-role').textContent === 'Игрок'")
+    assert b.js("return !document.querySelector('#account-token').value")
+
+
 def capture_checks(b, url, screenshot):
     white = b.new_tab(url)
-    b.fill("#account-token", player_access_key())
+    login_player(b)
     b.click("#create")
     b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'")
     game = b.js("return document.querySelector('#game-id').value")
     black = b.new_tab(url)
-    b.fill("#account-token", player_access_key())
+    login_player(b)
     b.fill("#connect-id", game)
     b.click("#join")
     b.wait("document.querySelector('#player-side').textContent === 'Чёрные'")
@@ -284,10 +293,9 @@ def capture_checks(b, url, screenshot):
 
 def browser_smoke(b, url):
     b.new_tab(url)
-    b.click("#create")
-    b.wait("document.querySelector('#message').textContent.includes('ключ учётной записи')")
+    assert b.js("return document.querySelector('#join').hidden && !document.querySelector('#login-form').hidden")
     if os.environ.get("CHECKERS_ACCESS_TOKEN"):
-        b.fill("#account-token", player_access_key())
+        login_player(b)
         b.click("#create")
         b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'")
         assert b.js("return document.querySelectorAll('.piece').length") == 24
@@ -361,7 +369,7 @@ def browser_checks(browser, url, screenshot):
     b.wait("document.querySelector('#rules').open")
     b.click("#rules button")
     b.wait("!document.querySelector('#rules').open")
-    b.fill("#account-token", player_access_key())
+    login_player(b)
     b.fill("#connect-id", "not-a-game")
     b.click("#join")
     b.wait("document.querySelector('#message').classList.contains('error')")
@@ -383,7 +391,7 @@ def browser_checks(browser, url, screenshot):
     b.switch(black)
     b.wait("document.querySelectorAll('.cell').length === 64")
     assert b.js("return sessionStorage.length") == 0
-    b.fill("#account-token", player_access_key())
+    login_player(b)
     b.fill("#connect-id", game)
     b.click("#join")
     b.wait("document.querySelector('#player-side').textContent === 'Чёрные'")
@@ -443,7 +451,7 @@ def browser_checks(browser, url, screenshot):
     b.command("POST", "/refresh", {})
     b.wait("document.querySelector('#game-id').value !== '' && !document.querySelector('#refresh').disabled")
     assert b.js("return document.querySelector('#player-side').textContent") == "Белые"
-    assert b.js("return document.querySelector('#account-token').value.length === 64")
+    assert b.js("return document.querySelector('#account-role').textContent === 'Игрок' && !document.querySelector('#account-token').value")
     b.wait("document.querySelector('#turn-badge').textContent === 'Ваш ход'")
     print("PASS polling: join and both moves arrive automatically, hidden tab pauses, return refreshes; reload preserves white")
 
@@ -455,10 +463,9 @@ def browser_checks(browser, url, screenshot):
     assert b.js("return document.querySelector('#finish').disabled && document.querySelectorAll('.cell:not(:disabled)').length === 0")
     assert b.js("return document.querySelector('#chat-form').hidden && document.querySelector('#chat-log p') !== null")
     b.click("#switch-game")
-    b.click("#join")
-    b.wait("document.querySelector('#message').classList.contains('error')")
+    assert b.js("return document.querySelector('#join').hidden && document.querySelector('#new-game').hidden")
     assert b.js("return document.querySelector('#player-side').textContent") == "Зритель"
-    b.fill("#account-token", player_access_key())
+    login_player(b)
     b.click("#join")
     b.wait("document.querySelector('#message').textContent.includes('нельзя занять место')")
     assert b.js("return document.querySelector('#player-side').textContent") == "Зритель"
@@ -507,29 +514,32 @@ def main():
     mode.add_argument("--docker-bridge", action="store_true", help="проверить WAF через TCP-туннель Docker")
     mode.add_argument("--full", action="store_true", help="проверить игру на отдельном тестовом входе")
     parser.add_argument("--http-only", action="store_true")
-    args = parser.parse_args()
+    run_browser(**vars(parser.parse_args()))
+
+
+def run_browser(scenario=None, *, full=True, docker_bridge=False, http_only=False):
     os.chdir(ROOT)
     with interruptible(), ExitStack() as cleanup:
         url = os.environ.get("FRONTEND_URL", "https://127.0.0.1:8000").rstrip("/")
-        if args.docker_bridge or args.full:
+        if docker_bridge or full:
             frontend = container_id("frontend")
             target = frontend
-            if args.full:
+            if full:
                 player_access_key()
                 target = start_ui_origin(frontend)
                 cleanup.callback(run, "docker", "stop", "-t", "1", target)
             server = cleanup.enter_context(socketserver.ThreadingTCPServer(("127.0.0.1", 0), Bridge))
             server.daemon_threads = True
             server.forward = ["docker", "exec", "-i", target, "nc", "-w", "15", "127.0.0.1",
-                              "18443" if args.full else "8080"]
+                              "18443" if full else "8080"]
             threading.Thread(target=server.serve_forever, daemon=True).start()
             cleanup.callback(server.shutdown)
             url = f"https://127.0.0.1:{server.server_address[1]}"
-            print("INFO TLS bridge to " + ("private UI test origin" if args.full else "public WAF"))
+            print("INFO TLS bridge to " + ("private UI test origin" if full else "public WAF"))
         if not url.startswith("https://"):
             raise SystemExit("FRONTEND_URL must use https://")
-        http_checks(url, args.full)
-        if args.http_only:
+        http_checks(url, full and not scenario, http_only)
+        if http_only:
             return
         if not shutil.which("geckodriver") or not shutil.which("certutil"):
             raise SystemExit("Browser checks need Firefox, geckodriver and NSS certutil (or use --http-only)")
@@ -552,11 +562,14 @@ def main():
             cleanup.callback(browser.command, "DELETE", "", None)
             desktop = {"width": 1440, "height": 986}
             browser.command("POST", "/window/rect", desktop)
-            if not args.full:
+            if not full:
                 browser_smoke(browser, url)
                 return
             screenshot = Path(os.environ.get("UI_SCREENSHOT", str(ROOT / "build/test-artifacts/t01-ui.png")))
             screenshot.parent.mkdir(parents=True, exist_ok=True)
+            if scenario:
+                scenario(browser, url, screenshot.parent / "roles")
+                return
             browser_checks(browser, url, screenshot)
             browser.command("POST", "/window/rect", desktop)
             capture_checks(browser, url, screenshot.parent / "t01-capture.png")
