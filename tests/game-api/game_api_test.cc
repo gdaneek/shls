@@ -59,6 +59,7 @@ class RecordingDbClient : public drogon::orm::DbClient {
 TEST(GameApi, ValidatesChatLengthAndEncoding) {
   EXPECT_FALSE(ValidMessageText(""));
   EXPECT_FALSE(ValidMessageText(" \n\t\u00a0"));
+  EXPECT_FALSE(ValidMessageText("\u2003\u3000\u202f\ufeff"));
   EXPECT_FALSE(ValidMessageText(std::string("t\0x", 3)));
   EXPECT_FALSE(ValidMessageText("\xc0\x80"));
   EXPECT_FALSE(ValidMessageText("x\xe0"));
