@@ -96,9 +96,9 @@ class GameApi {
 
   /// @brief Владелец ключа. У бывших зрителей роли нет.
   struct Account {
-    std::string username;
-    std::optional<std::string> role;
-    bool banned = false;
+    std::string username;             ///< Имя владельца ключа.
+    std::optional<std::string> role;  ///< Текущая роль, если назначена.
+    bool banned = false;              ///< Действует ли блокировка.
   };
 
   /// @brief Находит владельца ключа без проверки прав. Возвращает ошибку или nullptr.
