@@ -105,6 +105,7 @@ GameState ReadGameState(const drogon::orm::Row& row) {
   game.position.board = row["board"].as<std::string>();
   game.position.turn = ParseSide(row["current_turn"].as<std::string>()).value();
   if (!row["winner"].isNull()) game.winner = row["winner"].as<std::string>();
+  if (!row["finish_reason"].isNull()) game.finish_reason = row["finish_reason"].as<std::string>();
   game.version = row["version"].as<int>();
   if (!row["white_username"].isNull()) game.white_username = row["white_username"].as<std::string>();
   if (!row["black_username"].isNull()) game.black_username = row["black_username"].as<std::string>();

@@ -39,10 +39,26 @@ class Schema(unittest.TestCase):
                                     "FROM app_users WHERE username = 'guest'"), "t|t")
         self.assertEqual(self.query("SELECT role FROM app_users WHERE username = 'operator'"), "admin")
 
+    def test_failed_system_message_rolls_back_the_entire_ban(self):
+        self.apply_schema()
+        game = str(uuid.uuid4())
+        self.query(f"""
+            INSERT INTO app_users VALUES ('referee', 'moderator', repeat('a', 64)),
+                                         ('alice', 'player', repeat('b', 64));
+            INSERT INTO games (id, status, board, current_turn) VALUES
+                ('{game}', 'active', repeat('.', 64), 'white');
+            INSERT INTO game_players VALUES ('{game}', 'white', 'test', 'alice');
+            ALTER TABLE game_messages ADD CONSTRAINT fail_notice CHECK (type <> 'system');
+        """)
+        with self.assertRaisesRegex(RuntimeError, "fail_notice"):
+            self.query(f"SELECT issue_ban('referee', 'alice', '{game}', 'test', 'rollback')")
+        self.assertEqual(self.query("SELECT status, version, (SELECT count(*) FROM user_bans), "
+                                    "(SELECT count(*) FROM outbox_events) FROM games"), "active|1|0|0")
+
     def test_initialization_idempotency_and_legacy_upgrade(self):
         self.apply_schema()
         tables = self.query("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")
-        self.assertEqual(tables, "6")
+        self.assertEqual(tables, "7")
         game = "10000000-0000-4000-8000-000000000001"
         self.query(f"""
             INSERT INTO games (id, status, board, current_turn) VALUES

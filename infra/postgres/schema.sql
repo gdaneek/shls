@@ -73,6 +73,26 @@ BEGIN
     ALTER TABLE game_players ADD COLUMN IF NOT EXISTS username text REFERENCES app_users(username);
     CREATE INDEX IF NOT EXISTS game_players_username ON game_players (username);
 
+    CREATE TABLE IF NOT EXISTS user_bans (
+        id bigserial PRIMARY KEY,
+        username text NOT NULL REFERENCES app_users(username),
+        issued_by text NOT NULL REFERENCES app_users(username),
+        game_id uuid REFERENCES games(id) ON DELETE SET NULL,
+        reason text NOT NULL CHECK (char_length(reason) BETWEEN 1 AND 300),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        expires_at timestamptz DEFAULT now() + interval '720 hours',
+        CHECK (expires_at > created_at)
+    );
+    CREATE INDEX IF NOT EXISTS user_bans_player ON user_bans (username, expires_at);
+
+    CREATE OR REPLACE FUNCTION is_banned(player_name text) RETURNS boolean
+    LANGUAGE sql VOLATILE AS $fn$
+        SELECT EXISTS (
+            SELECT FROM user_bans WHERE username = player_name
+              AND (expires_at IS NULL OR expires_at > clock_timestamp())
+        )
+    $fn$;
+
     -- Role changes lock the same account FOR UPDATE. A volatile function
     -- takes a fresh snapshot after waiting for a concurrent create or join.
     CREATE OR REPLACE FUNCTION has_open_game(player_name text) RETURNS boolean
@@ -87,7 +107,7 @@ BEGIN
     LANGUAGE plpgsql AS $fn$
     BEGIN
         PERFORM FROM app_users WHERE username = player_name AND role = 'player' FOR SHARE;
-        RETURN FOUND;
+        RETURN FOUND AND NOT is_banned(player_name);
     END;
     $fn$;
 
@@ -98,6 +118,72 @@ BEGIN
     ALTER TABLE moves ADD COLUMN IF NOT EXISTS captured_cell integer
         CHECK (captured_cell BETWEEN 0 AND 63);
     ALTER TABLE moves ADD COLUMN IF NOT EXISTS promoted boolean NOT NULL DEFAULT false;
+    ALTER TABLE games ADD COLUMN IF NOT EXISTS finish_reason text
+        CHECK (finish_reason IS NULL OR (finish_reason = 'ban' AND status = 'finished'));
+
+    -- One call, one transaction. Lock accounts before games, and games in UUID
+    -- order so simultaneous bans of two opponents cannot lock them in reverse.
+    CREATE OR REPLACE FUNCTION issue_ban(
+        actor text, target text, source_game uuid, explanation text, correlation text
+    ) RETURNS jsonb LANGUAGE plpgsql AS $fn$
+    DECLARE
+        ban user_bans%ROWTYPE;
+        game games%ROWTYPE;
+        square integer;
+        victor text;
+        notice text;
+        closed uuid[] := '{}';
+    BEGIN
+        PERFORM FROM app_users WHERE username IN (actor, target)
+            ORDER BY username FOR NO KEY UPDATE;
+        IF NOT EXISTS (SELECT FROM app_users WHERE username = actor AND role IN ('moderator', 'admin')) THEN
+            RETURN jsonb_build_object('error', 'forbidden');
+        END IF;
+        IF NOT EXISTS (SELECT FROM app_users WHERE username = target AND role = 'player')
+           OR is_banned(target) THEN
+            RETURN jsonb_build_object('error', 'unavailable');
+        END IF;
+
+        -- can_enter_game holds a share lock until create/join commits. After
+        -- acquiring the account, this query sees all games won by that race.
+        PERFORM FROM games g WHERE g.status <> 'finished'
+            AND g.id IN (SELECT game_id FROM game_players WHERE username = target)
+            ORDER BY g.id FOR UPDATE;
+        IF NOT EXISTS (SELECT FROM games g JOIN game_players p ON p.game_id = g.id
+                       WHERE g.id = source_game AND g.status = 'active' AND p.username = target) THEN
+            RETURN jsonb_build_object('error', 'inactive');
+        END IF;
+
+        INSERT INTO user_bans (username, issued_by, game_id, reason)
+            VALUES (target, actor, source_game, explanation) RETURNING * INTO ban;
+        FOR game IN
+            SELECT * FROM games WHERE status <> 'finished'
+              AND id IN (SELECT game_id FROM game_players WHERE username = target)
+        LOOP
+            -- Waiting games and self-play have no opponent to award a win to.
+            SELECT side INTO victor FROM game_players
+                WHERE game_id = game.id AND username IS DISTINCT FROM target
+                  AND game.status = 'active';
+            FOR square IN SELECT jsonb_array_elements_text(game.captured_cells) LOOP
+                game.board := overlay(game.board placing '.' from square + 1 for 1);
+            END LOOP;
+            UPDATE games SET status = 'finished', winner = victor, finish_reason = 'ban',
+                board = game.board, capture_from = NULL, captured_cells = '[]',
+                version = version + 1, updated_at = now() WHERE id = game.id;
+            notice := format('Игрок %s заблокирован до разбирательства. Причина — %s', target, explanation);
+            INSERT INTO game_messages (game_id, type, text)
+                VALUES (game.id, 'system', notice || E'\n' || CASE victor
+                    WHEN 'white' THEN 'Чёрным засчитано техническое поражение.'
+                    WHEN 'black' THEN 'Белым засчитано техническое поражение.'
+                    ELSE 'Партия закрыта без результата.' END);
+            INSERT INTO outbox_events (game_id, type, request_id, data)
+                VALUES (game.id, 'game.finished', correlation,
+                        jsonb_build_object('winner', victor, 'version', game.version + 1, 'finish_reason', 'ban'));
+            closed := array_append(closed, game.id);
+        END LOOP;
+        RETURN to_jsonb(ban) || jsonb_build_object('closed', closed);
+    END;
+    $fn$;
 
     -- Upgrade games from the earlier one-step rules: crown only men already
     -- on their own promotion rank, not the opposing men starting there.

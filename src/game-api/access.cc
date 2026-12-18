@@ -70,11 +70,16 @@ Task<GameApi::Response> GameApi::CheckAccess(std::string token_hash, Access acce
   if (token_hash.empty()) co_return BearerRequired();
   try {
     auto users = co_await db_->execSqlCoro(
-        "SELECT username, role FROM app_users WHERE token_hash = lower($1)", token_hash);
+        "SELECT username, role, is_banned(username) AS banned "
+        "FROM app_users WHERE token_hash = lower($1)", token_hash);
     if (users.empty()) co_return BearerRequired();
+    if (users[0]["banned"].as<bool>()) {
+      co_return ErrorResponse(drogon::k403Forbidden, "account is banned");
+    }
     const auto role = users[0]["role"].as<std::string>();
     const bool allowed = (access == Access::kPlay && role == "player") ||
                          (access == Access::kRegister && (role == "registrar" || role == "admin")) ||
+                         (access == Access::kModerate && (role == "moderator" || role == "admin")) ||
                          (access == Access::kAdmin && role == "admin");
     if (!allowed) {
       co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
@@ -141,7 +146,7 @@ Task<GameApi::Response> GameApi::ChangeRole(Request request, std::string usernam
     auto result = co_await db_->execSqlCoro(R"sql(
         WITH accounts AS MATERIALIZED (
           SELECT username, role, token_hash FROM app_users
-          WHERE token_hash = lower($1) OR username = $2 ORDER BY username FOR UPDATE
+          WHERE token_hash = lower($1) OR username = $2 ORDER BY username FOR NO KEY UPDATE
         ), actor AS (
           SELECT username, role FROM accounts WHERE token_hash = lower($1)
         ), changed AS (
@@ -150,6 +155,7 @@ Task<GameApi::Response> GameApi::ChangeRole(Request request, std::string usernam
             AND (actor.username <> $2 OR $3 = 'admin')
             AND EXISTS (SELECT FROM accounts WHERE username = $2)
             AND (u.role = $3 OR NOT has_open_game(u.username))
+            AND NOT is_banned(u.username)
           RETURNING u.username
         )
         SELECT EXISTS (SELECT FROM changed) AS changed,
@@ -165,7 +171,7 @@ Task<GameApi::Response> GameApi::ChangeRole(Request request, std::string usernam
     if (!result[0]["changed"].as<bool>()) {
       const bool self = result[0]["actor"].as<std::string>() == username;
       co_return ErrorResponse(drogon::k409Conflict, self
-          ? "an administrator cannot demote their own account" : "the player has an open game");
+          ? "an administrator cannot demote their own account" : "the player has an open game or ban");
     }
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());

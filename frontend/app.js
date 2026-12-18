@@ -12,6 +12,7 @@ const statusName = { waiting: "Ожидание игрока", active: "Идёт
 const errors = {
   "a valid bearer access token is required": "Проверьте ключ учётной записи.",
   "insufficient access role": "У этой учётной записи нет прав на действие.",
+  "account is banned": "Учётная запись заблокирована. Доступен только просмотр.",
   "game not found": "Игра не найдена. Проверьте ID.",
   "the game is not waiting for a second player": "В этой игре уже нельзя занять место. Можно открыть её для просмотра.",
   "invalid player token": "Ключ игрока недействителен. В этой вкладке нельзя управлять этим игроком.",
@@ -348,7 +349,7 @@ function renderTurn(myTurn) {
     badge = myTurn ? "Ваш ход" : (player ? "Ход соперника" : "Просмотр");
   } else if (game?.status === "finished") {
     heading = game.winner ? `Победили ${sideName[game.winner].toLowerCase()}` : "Игра закрыта";
-    badge = "Завершена";
+    badge = game.finish_reason === "ban" ? "Блокировка игрока" : "Завершена";
   }
   $("turn-status").textContent = heading;
   $("turn-badge").textContent = stale ? "Обновите доску" : badge;

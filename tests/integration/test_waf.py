@@ -68,7 +68,8 @@ class Waf(unittest.TestCase):
         game = "00000000-0000-4000-8000-000000000001"
         for index, (method, path) in enumerate((
                 ("POST", "/api/users"), ("PATCH", "/api/users/alice"),
-                ("POST", f"/api/games/{game}/moves"), ("POST", f"/api/games/{game}/messages"))):
+                ("POST", f"/api/games/{game}/moves"), ("POST", f"/api/games/{game}/messages"),
+                ("POST", f"/api/games/{game}/ban"))):
             ip = f"127.0.0.{10 + index}"
             with self.subTest(method=method, path=path):
                 for port in (8080, 8443):

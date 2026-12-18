@@ -33,6 +33,7 @@ Json::Value ToJson(const GameState& game) {
   Json::Value json;
   json["game_id"] = game.id;
   json["status"] = game.status;
+  if (!game.finish_reason.empty()) json["finish_reason"] = game.finish_reason;
   json["current_turn"] = std::string(SideName(position.turn));
   json["winner"] = game.winner.empty() ? Json::Value() : Json::Value(game.winner);
   json["players"]["white"] = game.white_username.empty() ? Json::Value() : Json::Value(game.white_username);
@@ -83,7 +84,9 @@ bool ValidMessageText(const std::string& text) {
   for (const auto point : value) {
     if (point >= 0xd800 && point <= 0xdfff) return false;
   }
-  return value.find_first_not_of(U" \t\r\n\f\v\u00a0") != std::u32string_view::npos;
+  constexpr auto spaces = U" \t\r\n\f\v\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004"
+                          U"\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+  return value.find_first_not_of(spaces) != std::u32string_view::npos;
 }
 
 std::optional<Cell> ParseCell(const Json::Value& value) {
