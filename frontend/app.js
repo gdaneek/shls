@@ -14,6 +14,11 @@ const errors = {
   "a valid bearer access token is required": "Проверьте ключ учётной записи.",
   "insufficient access role": "У этой учётной записи нет прав на действие.",
   "account is banned": "Учётная запись заблокирована. Доступен только просмотр.",
+  "expected a valid username and role": "Проверьте имя пользователя и роль.",
+  "username already exists": "Это имя уже занято.",
+  "user not found": "Пользователь с таким именем не найден.",
+  "an administrator cannot demote their own account": "Нельзя снять с себя роль администратора.",
+  "the player has an open game or ban": "Сначала завершите открытые партии или снимите блокировку.",
   "game not found": "Игра не найдена. Проверьте ID.",
   "the game is not waiting for a second player": "В этой игре уже нельзя занять место. Можно открыть её для просмотра.",
   "invalid player token": "Ключ игрока недействителен. В этой вкладке нельзя управлять этим игроком.",
@@ -30,6 +35,7 @@ const errors = {
   "the game was changed by another request, read it again and retry": "Состояние игры изменилось. Доска обновлена — выберите ход заново.",
 };
 let account = null;
+let staff = null;
 let game = null;
 let player = null;
 let selected = null;
@@ -339,6 +345,7 @@ function renderControls() {
   $("watch-label").textContent = account ? "Смотреть" : "Смотреть без ключа";
   $("restricted").hidden = !account || (account.role && !account.banned);
   $("restricted").textContent = account?.banned ? errors["account is banned"] : "У этой записи пока нет роли.";
+  staff?.render(account?.banned ? null : account?.role, busy);
   for (const id of ["login", "account-token", "logout", "create", "connect-id", "open", "switch-game"]) {
     $(id).disabled = busy;
   }
@@ -501,6 +508,11 @@ function enterAsPlayer({ game_id, side, player_token, game: state }) {
 async function signIn(key) {
   if (!/^[a-f0-9]{64}$/.test(key)) throw new Error("Проверьте ключ учётной записи.");
   const profile = await request("/me", "GET", undefined, key);
+  // Keep the public board within the request quota. Only staff need these forms.
+  if (!staff && !profile.banned && ["registrar", "moderator", "admin"].includes(profile.role)) {
+    const { setupStaff } = await import("./staff.js");
+    staff = setupStaff({ request, run, message, roleName });
+  }
   account = { ...profile, key };
   storageWrite("mini-checkers:account", key);
   $("login-form").reset();
@@ -508,6 +520,7 @@ async function signIn(key) {
 }
 
 function signOut() {
+  staff?.reset();
   try {
     for (const key of Object.keys(sessionStorage)) {
       if (key.startsWith("mini-checkers:")) sessionStorage.removeItem(key);

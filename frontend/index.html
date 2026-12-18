@@ -128,6 +128,28 @@
           <p class="note">Вы начнёте за белых</p>
         </div>
         <p class="note" id="restricted" hidden></p>
+        <section id="users" hidden>
+          <div class="tabs" id="user-tabs" hidden>
+            <button type="button" id="create-user" aria-pressed="true">Создать</button>
+            <button type="button" id="change-role" aria-pressed="false">Сменить роль</button>
+          </div>
+          <form id="user-form" autocomplete="off">
+            <label for="username">Имя пользователя</label>
+            <input id="username" type="text" required maxlength="32" pattern="[a-z][a-z0-9_\-]{0,31}"
+                   placeholder="Например, alex" spellcheck="false" autocapitalize="off"
+                   title="От 1 до 32 латинских строчных букв, цифр, - и _. Начните с буквы.">
+            <div id="role-field" hidden>
+              <label for="user-role">Роль</label>
+              <select id="user-role">
+                <option value="player">Игрок</option>
+                <option value="registrar">Регистратор</option>
+                <option value="moderator">Модератор</option>
+                <option value="admin">Администратор</option>
+              </select>
+            </div>
+            <button id="save-user" class="primary" type="submit">Создать и выдать ключ</button>
+          </form>
+        </section>
         <form id="connect-form">
           <label for="connect-id">Открыть партию по ID</label>
           <input id="connect-id" name="game" type="text" maxlength="36" placeholder="ID партии" required autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -186,6 +208,17 @@
       </section>
     </section>
   </main>
+
+  <dialog id="issued-key" aria-labelledby="key-title">
+    <h2 id="key-title">Ключ учётной записи</h2>
+    <p id="key-owner"></p>
+    <textarea id="new-key" rows="2" readonly spellcheck="false" aria-label="Новый ключ"></textarea>
+    <p class="note">Скопируйте ключ и передайте его владельцу лично. После закрытия окна получить ключ повторно нельзя.</p>
+    <div class="actions">
+      <button type="button" id="close-key">Закрыть</button>
+      <button type="button" id="copy-key" class="primary" autofocus>Скопировать</button>
+    </div>
+  </dialog>
 
   <dialog id="rules" aria-labelledby="rules-title">
     <form method="dialog">
