@@ -341,13 +341,35 @@ dialog textarea { display: block; height: auto; padding-block: 9px; resize: vert
 #new-key { margin-top: 10px; font: 15px/1.5 monospace; overflow-wrap: anywhere; }
 .actions { justify-content: flex-end; gap: 12px; margin-top: 20px; }
 .actions button { padding: 10px 15px; margin: 0; text-transform: none; }
-.actions button:not(.primary):enabled:hover { background: var(--edge); }
+.actions button:not(.primary, .danger):enabled:hover { background: var(--edge); }
 #judge-help { margin: 0; padding: 16px 22px; }
 #moderate { color: #ffab96; }
 dialog label { margin-top: 15px; }
 dialog .feedback:empty { display: none; }
 .actions .danger { color: white; background: #a23e2c; }
 .actions .danger:enabled:hover { background: #b74836; }
+
+/* Ban history */
+#bans { width: min(790px, 94%); padding: 0; }
+.dialog-title { display: flex; justify-content: space-between; align-items: center; padding: 16px 23px; }
+#close-bans { font-size: 24px; width: 36px; color: var(--muted); }
+#close-bans:hover, #case-list button:hover { background: var(--edge); }
+.cases { display: grid; grid-template-columns: 265px minmax(0, 1fr); border-top: 1px solid var(--edge); }
+.cases section { min-width: 0; padding: 22px; }
+.cases section:first-child { background: #201f1e; padding: 16px; }
+#direct-ban, #view-game { color: var(--link); font-size: 15px; padding: 5px 0; }
+#direct-ban:hover, #view-game:hover { color: white; }
+#case-filter, #case-search { margin-top: 10px; font-size: 15px; }
+#case-list { max-height: 40vh; overflow-y: auto; margin-top: 12px; }
+#case-list button { display: block; width: 100%; text-align: left; padding: 9px 12px; overflow-wrap: anywhere; }
+#case-list [aria-pressed="true"] { background: #373632; box-shadow: inset 3px 0 var(--green); }
+#case-list span, #case-info, #case-history, #empty-cases { display: block; font-size: 14px; color: var(--muted); }
+#case-panel { overflow-wrap: anywhere; }
+#case-panel h3 { margin: 0; font-weight: 400; font-size: 20px; }
+#case-panel p { margin-top: 10px; white-space: pre-line; }
+#case-history:empty { display: none; }
+#case-details + form:not([hidden]) { border-top: 1px solid var(--edge); margin-top: 12px; }
+#case-details[hidden] + form { border: 0; margin: 0; }
 
 @media (min-width: 1051px) and (max-height: 850px) {
   aside { margin-top: 0; max-height: calc(96vh - 84px); }
@@ -381,4 +403,8 @@ dialog .feedback:empty { display: none; }
   main { margin-top: 15px; grid-template-columns: minmax(0, 560px); }
   #board { grid-area: 1 / 1; }
   .controls { grid-row: 2; }
+  nav { gap: 12px; }
+  nav > * { font-size: 12px; }
+  .cases { grid-template-columns: 1fr; }
+  #case-list { max-height: 150px; }
 }

@@ -21,6 +21,10 @@ const errors = {
   "the player has an open game or ban": "Сначала завершите открытые партии или снимите блокировку.",
   "game or player unavailable for a ban": "Проверьте статус партии и игрока. Возможно, бан уже действует.",
   "expected a side and a public reason": "Выберите игрока и укажите причину до 300 символов.",
+  "invalid ban decision": "Проверьте решение и срок блокировки.",
+  "expected a future deadline": "Укажите будущую дату окончания блокировки.",
+  "ban not found": "Дело не найдено.",
+  "ban already reviewed or inactive": "Решение уже принято или срок истёк. Откройте список заново.",
   "game not found": "Игра не найдена. Проверьте ID.",
   "the game is not waiting for a second player": "В этой игре уже нельзя занять место. Можно открыть её для просмотра.",
   "invalid player token": "Ключ игрока недействителен. В этой вкладке нельзя управлять этим игроком.",
@@ -66,7 +70,7 @@ function stopPollTimer() {
 }
 
 function canPoll() {
-  return game && game.status !== "finished" && !busy && !pollRequest && !document.hidden;
+  return game && game.status !== "finished" && !busy && !pollRequest && !document.hidden && !$("bans").open;
 }
 
 function schedulePoll() {
@@ -552,6 +556,7 @@ $("logout").addEventListener("click", () => {
 });
 $("reload-leaders").addEventListener("click", loadLeaderboard);
 $("show-rules").addEventListener("click", () => $("rules").showModal());
+$("bans").addEventListener("close", schedulePoll);
 $("switch-game").addEventListener("click", () => {
   if (game) showLobby($("lobby").hidden);
   message("");
