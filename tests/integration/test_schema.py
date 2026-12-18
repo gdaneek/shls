@@ -42,7 +42,7 @@ class Schema(unittest.TestCase):
     def test_initialization_idempotency_and_legacy_upgrade(self):
         self.apply_schema()
         tables = self.query("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")
-        self.assertEqual(tables, "6")
+        self.assertEqual(tables, "7")
         game = "10000000-0000-4000-8000-000000000001"
         self.query(f"""
             INSERT INTO games (id, status, board, current_turn) VALUES

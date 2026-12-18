@@ -73,6 +73,26 @@ BEGIN
     ALTER TABLE game_players ADD COLUMN IF NOT EXISTS username text REFERENCES app_users(username);
     CREATE INDEX IF NOT EXISTS game_players_username ON game_players (username);
 
+    CREATE TABLE IF NOT EXISTS user_bans (
+        id bigserial PRIMARY KEY,
+        username text NOT NULL REFERENCES app_users(username),
+        issued_by text NOT NULL REFERENCES app_users(username),
+        game_id uuid REFERENCES games(id) ON DELETE SET NULL,
+        reason text NOT NULL CHECK (char_length(reason) BETWEEN 1 AND 300),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        expires_at timestamptz DEFAULT now() + interval '720 hours',
+        CHECK (expires_at > created_at)
+    );
+    CREATE INDEX IF NOT EXISTS user_bans_player ON user_bans (username, expires_at);
+
+    CREATE OR REPLACE FUNCTION is_banned(player_name text) RETURNS boolean
+    LANGUAGE sql VOLATILE AS $fn$
+        SELECT EXISTS (
+            SELECT FROM user_bans WHERE username = player_name
+              AND (expires_at IS NULL OR expires_at > clock_timestamp())
+        )
+    $fn$;
+
     -- Role changes lock the same account FOR UPDATE. A volatile function
     -- takes a fresh snapshot after waiting for a concurrent create or join.
     CREATE OR REPLACE FUNCTION has_open_game(player_name text) RETURNS boolean
@@ -87,7 +107,7 @@ BEGIN
     LANGUAGE plpgsql AS $fn$
     BEGIN
         PERFORM FROM app_users WHERE username = player_name AND role = 'player' FOR SHARE;
-        RETURN FOUND;
+        RETURN FOUND AND NOT is_banned(player_name);
     END;
     $fn$;
 

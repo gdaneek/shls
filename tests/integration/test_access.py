@@ -99,6 +99,19 @@ class Roles(unittest.TestCase):
         for operation in ("join", "moves", "finish"):
             self.assertEqual(self.call("POST", path + "/" + operation, key, token=game["player_token"])[0], 403)
 
+    def test_expired_ban_restores_play_without_changing_key(self):
+        name, key = self.new_user("player")
+        moderator, _ = self.new_user("moderator")
+        self.addCleanup(sql, f"DELETE FROM user_bans WHERE username='{name}'")
+        sql(f"INSERT INTO user_bans(username, issued_by, reason) VALUES ('{name}', '{moderator}', 'test')")
+        self.assertEqual(self.call("POST", "/games", key)[0], 403)
+        self.assertEqual(self.call("PATCH", f"/users/{name}", self.admin, body={"role": "moderator"})[0], 409)
+        sql("UPDATE user_bans SET created_at = now() - interval '720 hours', expires_at = now() "
+            f"WHERE username='{name}'")
+        status, _, game = self.call("POST", "/games", key)
+        self.assertEqual(status, 201)
+        self.addCleanup(sql, f"DELETE FROM games WHERE id='{game['game_id']}'")
+
     def test_concurrent_admin_demotion(self):
         a, a_key = self.new_user("admin")
         b, b_key = self.new_user("admin")
