@@ -197,6 +197,8 @@ class GameApi {
   /// @brief Занимает сторону чёрных в партии game.id и заполняет состояние после входа.
   drogon::Task<JoinResult> AddOpponent(GameState& game, const std::string& username,
                                        const std::string& token, const std::string& request_id);
+  /// @brief Читает доску и последние сообщения в одном снимке PostgreSQL.
+  drogon::Task<bool> LoadSnapshot(const std::string& game_id, Json::Value& body);
   /// @brief Загружает состояние из PostgreSQL. Возвращает false для неизвестного UUID.
   drogon::Task<bool> LoadGame(const std::string& game_id, GameState& game);
   /// @brief Считает первую десятку по числу побед в партиях разных пользователей.

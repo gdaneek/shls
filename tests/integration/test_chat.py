@@ -67,6 +67,20 @@ class Chat(unittest.TestCase):
         self.assertEqual(finished["messages"], [message])
         self.assertEqual(request("GET", self.chat)[2], {"messages": [message], "has_older": False})
 
+    def test_competing_reader_cannot_replace_an_inflight_fill(self):
+        wait_for(lambda: outbox_empty(self.game))
+        key = f"game:{self.game}"
+        marker = "loading:" + secrets.token_hex(16)
+        redis("SET", key, marker, "EX", "5")
+        status, headers, board = request("GET", self.path)
+        self.assertEqual((status, headers["x-cache"], board["messages"]), (200, "MISS", []))
+        self.assertEqual(redis("GET", key), marker)
+        status, _, sent = request("POST", self.chat, self.white, {"text": "Ход за белыми"})
+        self.assertEqual(status, 201)
+        self.assertEqual(redis("EXISTS", key), "0")
+        self.assertEqual(request("GET", self.path)[2]["messages"], [sent])
+        self.assertEqual(request("GET", self.path)[1]["x-cache"], "HIT")
+
     def test_public_history_is_ordered_and_paged(self):
         sql(f"""INSERT INTO game_messages (game_id, type, text)
                 SELECT '{self.game}', 'system', n::text FROM generate_series(1, 32) n""")
