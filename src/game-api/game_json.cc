@@ -79,6 +79,10 @@ bool ValidMessageText(const std::string& text) {
                               points, points + 300, end);
   if (result != std::codecvt_base::ok || next != text.data() + text.size()) return false;
   const std::u32string_view value(points, end - points);
+  // Some codecvt implementations accept unpaired UTF-16 surrogates.
+  for (const auto point : value) {
+    if (point >= 0xd800 && point <= 0xdfff) return false;
+  }
   return value.find_first_not_of(U" \t\r\n\f\v\u00a0") != std::u32string_view::npos;
 }
 
