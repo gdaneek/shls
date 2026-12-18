@@ -173,8 +173,10 @@ BEGIN
 
     -- One call, one transaction. Lock accounts before games, and games in UUID
     -- order so simultaneous bans of two opponents cannot lock them in reverse.
+    DROP FUNCTION IF EXISTS issue_ban(text, text, uuid, text, text);
     CREATE OR REPLACE FUNCTION issue_ban(
-        actor text, target text, source_game uuid, explanation text, correlation text
+        actor text, target text, source_game uuid, explanation text, correlation text,
+        deadline timestamptz DEFAULT NULL
     ) RETURNS jsonb LANGUAGE plpgsql AS $fn$
     DECLARE
         ban user_bans%ROWTYPE;
@@ -186,7 +188,8 @@ BEGIN
     BEGIN
         PERFORM FROM app_users WHERE username IN (actor, target)
             ORDER BY username FOR NO KEY UPDATE;
-        IF NOT EXISTS (SELECT FROM app_users WHERE username = actor AND role IN ('moderator', 'admin')) THEN
+        IF NOT EXISTS (SELECT FROM app_users WHERE username = actor
+                       AND (role = 'admin' OR (role = 'moderator' AND source_game IS NOT NULL))) THEN
             RETURN jsonb_build_object('error', 'forbidden');
         END IF;
         IF NOT EXISTS (SELECT FROM app_users WHERE username = target AND role = 'player')
@@ -199,13 +202,30 @@ BEGIN
         PERFORM FROM games g WHERE g.status <> 'finished'
             AND g.id IN (SELECT game_id FROM game_players WHERE username = target)
             ORDER BY g.id FOR UPDATE;
-        IF NOT EXISTS (SELECT FROM games g JOIN game_players p ON p.game_id = g.id
+        IF source_game IS NOT NULL AND NOT EXISTS (
+                       SELECT FROM games g JOIN game_players p ON p.game_id = g.id
                        WHERE g.id = source_game AND g.status = 'active' AND p.username = target) THEN
             RETURN jsonb_build_object('error', 'inactive');
         END IF;
 
-        INSERT INTO user_bans (username, issued_by, game_id, reason)
-            VALUES (target, actor, source_game, explanation) RETURNING * INTO ban;
+        ban.created_at := clock_timestamp();
+        IF source_game IS NOT NULL THEN
+            deadline := ban.created_at + interval '720 hours';
+            notice := 'до разбирательства';
+        ELSE
+            IF deadline <= ban.created_at THEN
+                RETURN jsonb_build_object('error', 'deadline');
+            END IF;
+            ban.reviewed_by := actor;
+            ban.reviewed_at := ban.created_at;
+            notice := CASE WHEN deadline IS NULL THEN 'бессрочно'
+                ELSE 'до ' || to_char(deadline AT TIME ZONE 'UTC', 'DD.MM.YYYY HH24:MI:SS') || ' UTC' END;
+        END IF;
+        INSERT INTO user_bans (username, issued_by, game_id, reason, created_at, expires_at,
+                               reviewed_by, reviewed_at)
+            VALUES (target, actor, source_game, explanation, ban.created_at, deadline,
+                    ban.reviewed_by, ban.reviewed_at) RETURNING * INTO ban;
+        notice := format('Игрок %s заблокирован %s. Причина — %s', target, notice, explanation);
         FOR game IN
             SELECT * FROM games WHERE status <> 'finished'
               AND id IN (SELECT game_id FROM game_players WHERE username = target)
@@ -220,7 +240,6 @@ BEGIN
             UPDATE games SET status = 'finished', winner = victor, finish_reason = 'ban',
                 board = game.board, capture_from = NULL, captured_cells = '[]',
                 version = version + 1, updated_at = now() WHERE id = game.id;
-            notice := format('Игрок %s заблокирован до разбирательства. Причина — %s', target, explanation);
             INSERT INTO game_messages (game_id, type, text)
                 VALUES (game.id, 'system', notice || E'\n' || CASE victor
                     WHEN 'white' THEN 'Чёрным засчитано техническое поражение.'

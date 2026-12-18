@@ -64,6 +64,22 @@ class BanReviews(BanCase):
         self.assertEqual(self.history()[0]["status"], "expired")
         self.game(self.white)
 
+    def test_direct_temporary_and_permanent_bans(self):
+        body = {"username": self.name, "reason": "Нарушение", "decision": "temporary"}
+        self.call("POST", "/bans", self.moderator, 403, body | {"expires_at": tomorrow()})
+        self.call("POST", "/bans", self.admin, 400, body)
+        self.call("POST", "/bans", self.admin, 400, body | {"expires_at": "2000-01-01T00:00:00Z"})
+        ban = self.call("POST", "/bans", self.admin, 201, body | {"expires_at": tomorrow()})
+        self.call("POST", "/games", self.white, 403)
+        self.expire(ban["id"])
+        game, _ = self.game(self.white, self.black)
+        ban = self.call("POST", "/bans", self.admin, 201, body | {"decision": "permanent"})
+        self.assertEqual(self.call("GET", game)["winner"], "black")
+        self.assertCountEqual([row["status"] for row in self.history()], ["expired", "permanent"])
+        self.call("POST", "/games", self.white, 403)
+        self.call("PATCH", f"/bans/{ban['id']}", self.admin, 200, {"decision": "lift"})
+        self.game(self.white)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

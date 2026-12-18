@@ -118,6 +118,8 @@ class GameApi {
   drogon::Task<Response> BanResponse(Json::Value ban);
   /// @brief Возвращает историю блокировок с фильтрами по игроку и состоянию.
   drogon::Task<Response> ListBans(Request request);
+  /// @brief Блокирует игрока по имени на срок или бессрочно по решению администратора.
+  drogon::Task<Response> CreateBan(Request request);
   /// @brief Назначает срок, подтверждает бессрочный бан или снимает блокировку.
   drogon::Task<Response> ReviewBan(Request request, std::string id);
 

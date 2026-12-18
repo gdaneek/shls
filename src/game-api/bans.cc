@@ -86,6 +86,28 @@ Task<GameApi::Response> GameApi::ListBans(Request request) {
   }
 }
 
+Task<GameApi::Response> GameApi::CreateBan(Request request) {
+  std::string actor;
+  if (auto denied = co_await CheckAccess(BearerHash(request), Access::kAdmin, &actor)) co_return denied;
+  const auto json = request->getJsonObject();
+  if (!json || !json->isObject() || json->size() != 3u + json->isMember("expires_at") ||
+      !(*json)["username"].isString() || !ValidUsername((*json)["username"].asString()) ||
+      !(*json)["reason"].isString() || !ValidMessageText((*json)["reason"].asString()) ||
+      ((*json)["decision"] != "temporary" && (*json)["decision"] != "permanent") ||
+      !ValidDeadline(*json)) {
+    co_return ErrorResponse(drogon::k400BadRequest, "expected a player, public reason and ban duration");
+  }
+  try {
+    const auto rows = co_await db_->execSqlCoro(R"sql(
+        SELECT issue_ban($1, $2, NULL, $3, $4, NULLIF($5, '')::timestamptz) AS ban
+        )sql", actor, (*json)["username"].asString(), (*json)["reason"].asString(),
+        RequestId(request), json->get("expires_at", "").asString());
+    co_return co_await BanResponse(ParseJson(rows[0]["ban"].as<std::string>()));
+  } catch (const drogon::orm::DrogonDbException& error) {
+    co_return ServiceUnavailable(error.base().what());
+  }
+}
+
 Task<GameApi::Response> GameApi::BanPlayer(Request request, std::string raw_game_id) {
   std::string actor;
   if (auto denied = co_await CheckAccess(BearerHash(request), Access::kModerate, &actor)) {
