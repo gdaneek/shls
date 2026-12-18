@@ -5,9 +5,18 @@ DO $schema$
 BEGIN
     CREATE TABLE IF NOT EXISTS app_users (
         username text PRIMARY KEY CHECK (username ~ '^[a-z][a-z0-9_-]{0,31}$'),
-        role text NOT NULL CHECK (role IN ('viewer', 'player', 'admin')),
+        role text CONSTRAINT account_role CHECK (role IN ('player', 'registrar', 'moderator', 'admin')),
         token_hash text NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$')
     );
+
+    -- Keep former viewer accounts without granting them any permissions.
+    IF EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'app_users'::regclass
+               AND conname = 'app_users_role_check') THEN
+        ALTER TABLE app_users DROP CONSTRAINT app_users_role_check, ALTER COLUMN role DROP NOT NULL;
+        UPDATE app_users SET role = NULL WHERE role = 'viewer';
+        ALTER TABLE app_users ADD CONSTRAINT account_role
+            CHECK (role IN ('player', 'registrar', 'moderator', 'admin'));
+    END IF;
 
     CREATE TABLE IF NOT EXISTS games (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -50,6 +59,26 @@ BEGIN
 
     -- Older games have no account information. Keep their side tokens valid.
     ALTER TABLE game_players ADD COLUMN IF NOT EXISTS username text REFERENCES app_users(username);
+    CREATE INDEX IF NOT EXISTS game_players_username ON game_players (username);
+
+    -- Role changes lock the same account FOR UPDATE. A volatile function
+    -- takes a fresh snapshot after waiting for a concurrent create or join.
+    CREATE OR REPLACE FUNCTION has_open_game(player_name text) RETURNS boolean
+    LANGUAGE sql VOLATILE AS $fn$
+        SELECT EXISTS (
+            SELECT FROM game_players p JOIN games g ON g.id = p.game_id
+            WHERE p.username = player_name AND g.status <> 'finished'
+        )
+    $fn$;
+
+    CREATE OR REPLACE FUNCTION can_enter_game(player_name text) RETURNS boolean
+    LANGUAGE plpgsql AS $fn$
+    BEGIN
+        PERFORM FROM app_users WHERE username = player_name AND role = 'player' FOR SHARE;
+        RETURN FOUND;
+    END;
+    $fn$;
+
     ALTER TABLE games ADD COLUMN IF NOT EXISTS capture_from integer
         CHECK (capture_from BETWEEN 0 AND 63);
     ALTER TABLE games ADD COLUMN IF NOT EXISTS captured_cells jsonb NOT NULL DEFAULT '[]'

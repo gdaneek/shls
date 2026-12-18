@@ -35,7 +35,7 @@ constexpr char kLeaderboard[] = R"sql(
 constexpr char kCreateGame[] = R"sql(
     WITH created AS (
       INSERT INTO games (status, board, current_turn)
-      VALUES ('waiting', $1, 'white')
+      SELECT 'waiting', $1, 'white' WHERE can_enter_game($4)
       RETURNING *), player AS (
       INSERT INTO game_players (game_id, side, token_hash, username)
       SELECT id, 'white', $2, $4 FROM created RETURNING game_id, username), event AS (
@@ -45,10 +45,12 @@ constexpr char kCreateGame[] = R"sql(
     FROM created JOIN player ON player.game_id = created.id)sql";
 
 constexpr char kJoinGame[] = R"sql(
-    WITH joined AS (
+    WITH entrant AS MATERIALIZED (
+      SELECT can_enter_game($4) AS allowed
+    ), joined AS (
       UPDATE games SET status = 'active', version = version + 1,
                        updated_at = now()
-      WHERE id = $1::uuid AND status = 'waiting'
+      WHERE id = $1::uuid AND status = 'waiting' AND (SELECT allowed FROM entrant)
       RETURNING *), player AS (
       INSERT INTO game_players (game_id, side, token_hash, username)
       SELECT id, 'black', $2, $4 FROM joined RETURNING game_id, username), event AS (
@@ -129,10 +131,11 @@ void GameApi::CreateSchema(const std::string& path) {
   db_->execSqlSync(schema);
 }
 
-Task<GameState> GameApi::InsertGame(const std::string& username, const std::string& token,
-                                   const std::string& request_id) {
+Task<std::optional<GameState>> GameApi::InsertGame(const std::string& username, const std::string& token,
+                                                  const std::string& request_id) {
   auto result = co_await db_->execSqlCoro(kCreateGame, InitialBoard(), HashToken(token),
                                         request_id, username);
+  if (result.empty()) co_return std::nullopt;
   co_return ReadGameState(result[0]);
 }
 

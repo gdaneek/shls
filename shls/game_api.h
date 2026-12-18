@@ -27,7 +27,7 @@ namespace mini_checkers {
  * @details PostgreSQL хранит состояние и события одной атомарной операции.
  * После записи обработчик инвалидирует кеш; публикацию в RabbitMQ выполняет
  * EventPublisher независимо от HTTP-ответа. Для записи в игру нужен bearer-ключ
- * роли player или admin, для управления пользователями — admin. Отсутствующий
+ * роли player, для назначения ролей — admin. Отсутствующий
  * или недействительный ключ даёт HTTP 401, недостаточная роль — HTTP 403.
  * Ход и завершение партии дополнительно требуют токен стороны X-Player-Token
  * того же пользователя, который занял сторону.
@@ -92,14 +92,15 @@ class GameApi {
 
   /// @brief Действие, для которого проверяются права владельца ключа.
   enum class Access {
-    kPlay,        ///< Создание и изменение партии.
-    kManageUsers  ///< Создание пользователей и назначение ролей.
+    kPlay,      ///< Создание и изменение партии.
+    kRegister,  ///< Выдача ключа новой учётной записи.
+    kAdmin      ///< Назначение ролей и другие действия администратора.
   };
 
   /// @brief Проверяет ключ и роль. При успехе заполняет запрошенное имя и возвращает nullptr.
   drogon::Task<Response> CheckAccess(std::string token_hash, Access access,
                                      std::string* username = nullptr);
-  /// @brief Создаёт пользователя и однократно выдаёт ключ администратору.
+  /// @brief Создаёт пользователя. Регистратор может выдать ключ только новому игроку.
   drogon::Task<Response> CreateUser(Request request);
   /// @brief Изменяет роль пользователя. Администратор сохраняет свою роль.
   drogon::Task<Response> ChangeRole(Request request, std::string username);
@@ -169,9 +170,9 @@ class GameApi {
     kNotWaiting  ///< Партия уже началась или закончилась.
   };
 
-  /// @brief Сохраняет партию, хеш ключа белых и первое событие. Возвращает позицию.
-  drogon::Task<GameState> InsertGame(const std::string& username, const std::string& token,
-                                     const std::string& request_id);
+  /// @brief Сохраняет партию, ключ белых и событие. При потере прав возвращает nullopt.
+  drogon::Task<std::optional<GameState>> InsertGame(
+      const std::string& username, const std::string& token, const std::string& request_id);
   /// @brief Занимает сторону чёрных в партии game.id и заполняет состояние после входа.
   drogon::Task<JoinResult> AddOpponent(GameState& game, const std::string& username,
                                        const std::string& token, const std::string& request_id);

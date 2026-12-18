@@ -171,7 +171,9 @@ Task<GameApi::Response> GameApi::CreateGame(Request request) {
   const std::string token = NewToken();
   GameState game;
   try {
-    game = co_await InsertGame(username, token, request_id);
+    auto created = co_await InsertGame(username, token, request_id);
+    if (!created) co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
+    game = std::move(*created);
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
   }
