@@ -349,7 +349,7 @@ function renderTurn(myTurn) {
     badge = myTurn ? "Ваш ход" : (player ? "Ход соперника" : "Просмотр");
   } else if (game?.status === "finished") {
     heading = game.winner ? `Победили ${sideName[game.winner].toLowerCase()}` : "Игра закрыта";
-    badge = "Завершена";
+    badge = game.finish_reason === "ban" ? "Блокировка игрока" : "Завершена";
   }
   $("turn-status").textContent = heading;
   $("turn-badge").textContent = stale ? "Обновите доску" : badge;

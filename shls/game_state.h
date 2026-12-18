@@ -22,6 +22,7 @@ struct GameState {
   std::string status;  ///< waiting, active или finished.
   Position position;   ///< Доска, очередь хода и цепочка взятий.
   std::string winner;  ///< Сторона победителя или пустая строка.
+  std::string finish_reason;  ///< ban для партии, закрытой при блокировке.
   int version = 0;     ///< Версия строки для проверки конкурентной записи.
   std::string white_username;  ///< Имя белых, пустое для старых партий.
   std::string black_username;  ///< Имя чёрных, пустое до входа или для старых партий.

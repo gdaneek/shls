@@ -33,6 +33,7 @@ Json::Value ToJson(const GameState& game) {
   Json::Value json;
   json["game_id"] = game.id;
   json["status"] = game.status;
+  if (!game.finish_reason.empty()) json["finish_reason"] = game.finish_reason;
   json["current_turn"] = std::string(SideName(position.turn));
   json["winner"] = game.winner.empty() ? Json::Value() : Json::Value(game.winner);
   json["players"]["white"] = game.white_username.empty() ? Json::Value() : Json::Value(game.white_username);
