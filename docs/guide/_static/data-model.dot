@@ -4,7 +4,7 @@ digraph DataModel {
   edge [color="#587083", fontname="DejaVu Sans", fontsize=10, arrowsize=0.7];
   users [label="{app_users|username · PK\lrole\ltoken_hash · UNIQUE\l}"];
   games [label="{games|id · PK\lstatus\lboard\lcurrent_turn\lwinner / finish_reason\lversion\lcapture_from\lcaptured_cells\lcreated_at / updated_at\l}"];
-  bans [label="{user_bans|id · PK\lusername / issued_by · FK\lgame_id · FK, NULL\lreason\lcreated_at / expires_at\l}"];
+  bans [label="{user_bans|id · PK\lusername / issued_by · FK\lgame_id · FK, NULL\lreason\lcreated_at / expires_at\lreviewed_by / reviewed_at / comment\llifted_by / lifted_at / lift_comment\l}"];
   users -> bans [label="игрок и автор"];
   games -> bans [label="исходная партия"];
   players [label="{game_players|game_id · FK\lside\lusername · FK, NULL\ltoken_hash\l}"];
