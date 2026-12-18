@@ -73,7 +73,10 @@ Task<GameApi::Response> GameApi::CheckAccess(std::string token_hash, Access acce
         "SELECT username, role FROM app_users WHERE token_hash = lower($1)", token_hash);
     if (users.empty()) co_return BearerRequired();
     const auto role = users[0]["role"].as<std::string>();
-    if (role != (access == Access::kPlay ? "player" : "admin")) {
+    const bool allowed = (access == Access::kPlay && role == "player") ||
+                         (access == Access::kRegister && (role == "registrar" || role == "admin")) ||
+                         (access == Access::kAdmin && role == "admin");
+    if (!allowed) {
       co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
     }
     if (username) *username = users[0]["username"].as<std::string>();
@@ -85,7 +88,7 @@ Task<GameApi::Response> GameApi::CheckAccess(std::string token_hash, Access acce
 
 Task<GameApi::Response> GameApi::CreateUser(Request request) {
   const auto actor_hash = BearerHash(request);
-  if (auto denied = co_await CheckAccess(actor_hash, Access::kManageUsers)) co_return denied;
+  if (auto denied = co_await CheckAccess(actor_hash, Access::kRegister)) co_return denied;
   const auto json = request->getJsonObject();
   if (!json || !json->isObject() || !(*json)["username"].isString() ||
       !ValidUsername((*json)["username"].asString()) || !ValidRole((*json)["role"])) {
@@ -98,15 +101,16 @@ Task<GameApi::Response> GameApi::CreateUser(Request request) {
     // A concurrent role change must finish before the insert or wait for it.
     auto result = co_await db_->execSqlCoro(R"sql(
         WITH actor AS (
-          SELECT role FROM app_users WHERE token_hash = lower($1) FOR SHARE
+          SELECT username FROM app_users WHERE token_hash = lower($1)
+            AND (role = 'admin' OR (role = 'registrar' AND $3 = 'player')) FOR SHARE
         ), created AS (
           INSERT INTO app_users (username, role, token_hash)
-          SELECT $2, $3, lower($4) FROM actor WHERE role = 'admin'
+          SELECT $2, $3, lower($4) FROM actor
           ON CONFLICT (username) DO NOTHING RETURNING username
         )
-        SELECT (SELECT role FROM actor) AS role, EXISTS (SELECT FROM created) AS created
+        SELECT EXISTS (SELECT FROM actor) AS allowed, EXISTS (SELECT FROM created) AS created
         )sql", actor_hash, username, role, HashToken(token));
-    if (result[0]["role"].as<std::string>() != "admin") {
+    if (!result[0]["allowed"].as<bool>()) {
       co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
     }
     if (!result[0]["created"].as<bool>()) {
@@ -126,7 +130,7 @@ Task<GameApi::Response> GameApi::CreateUser(Request request) {
 
 Task<GameApi::Response> GameApi::ChangeRole(Request request, std::string username) {
   const auto actor_hash = BearerHash(request);
-  if (auto denied = co_await CheckAccess(actor_hash, Access::kManageUsers)) co_return denied;
+  if (auto denied = co_await CheckAccess(actor_hash, Access::kAdmin)) co_return denied;
   const auto json = request->getJsonObject();
   if (!ValidUsername(username) || !json || !json->isObject() || !ValidRole((*json)["role"])) {
     co_return ErrorResponse(drogon::k400BadRequest, "expected a valid username and role");

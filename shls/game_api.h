@@ -92,14 +92,15 @@ class GameApi {
 
   /// @brief Действие, для которого проверяются права владельца ключа.
   enum class Access {
-    kPlay,        ///< Создание и изменение партии.
-    kManageUsers  ///< Создание пользователей и назначение ролей.
+    kPlay,      ///< Создание и изменение партии.
+    kRegister,  ///< Выдача ключа новой учётной записи.
+    kAdmin      ///< Назначение ролей и другие действия администратора.
   };
 
   /// @brief Проверяет ключ и роль. При успехе заполняет запрошенное имя и возвращает nullptr.
   drogon::Task<Response> CheckAccess(std::string token_hash, Access access,
                                      std::string* username = nullptr);
-  /// @brief Создаёт пользователя и однократно выдаёт ключ администратору.
+  /// @brief Создаёт пользователя. Регистратор может выдать ключ только новому игроку.
   drogon::Task<Response> CreateUser(Request request);
   /// @brief Изменяет роль пользователя. Администратор сохраняет свою роль.
   drogon::Task<Response> ChangeRole(Request request, std::string username);

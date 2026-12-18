@@ -40,9 +40,9 @@ class Roles(unittest.TestCase):
     def call(self, method, path, key, **kwargs):
         return request(method, path, access=key, **kwargs)
 
-    def new_user(self, role):
+    def new_user(self, role, issuer=None):
         name = "test_" + uuid.uuid4().hex[:20]
-        status, _, user = self.call("POST", "/users", self.admin, body={"username": name, "role": role})
+        status, _, user = self.call("POST", "/users", issuer or self.admin, body={"username": name, "role": role})
         self.assertEqual(status, 201)
         self.addCleanup(sql, f"DELETE FROM app_users WHERE username='{name}'")
         self.assertEqual((user["username"], user["role"]), (name, role))
@@ -58,6 +58,19 @@ class Roles(unittest.TestCase):
                 self.assertEqual(self.call("POST", "/games", key)[0], 403)
         body = {"username": "retired_viewer", "role": "viewer"}
         self.assertEqual(self.call("POST", "/users", self.admin, body=body)[0], 400)
+
+    def test_registrar_can_only_register_players(self):
+        registrar, key = self.new_user("registrar")
+        name, player_key = self.new_user("player", issuer=key)
+        body = {"username": name, "role": "player"}
+        self.assertEqual(self.call("POST", "/users", key, body=body)[0], 409)
+        self.assertEqual(sql(f"SELECT token_hash FROM app_users WHERE username='{name}'"),
+                         hashlib.sha256(player_key.encode()).hexdigest())
+        for role in ("moderator", "admin", "registrar"):
+            self.assertEqual(self.call("POST", "/users", key, body={"username": name, "role": role})[0], 403)
+        self.assertEqual(self.call("PATCH", f"/users/{name}", key, body={"role": "admin"})[0], 403)
+        self.assertEqual(self.call("PATCH", f"/users/{registrar}", self.admin, body={"role": "player"})[0], 200)
+        self.assertEqual(self.call("POST", "/users", key, body=body)[0], 403)
 
     def test_role_changes_apply_to_existing_keys(self):
         name, key = self.new_user("moderator")

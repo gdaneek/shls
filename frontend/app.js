@@ -134,7 +134,7 @@ async function request(path, method = "GET", body) {
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method === "POST") {
     const key = $("account-token").value.trim();
-    if (!/^[a-f0-9]{64}$/.test(key)) throw new Error("Введите ключ учётной записи, выданный администратором.");
+    if (!/^[a-f0-9]{64}$/.test(key)) throw new Error("Введите ключ учётной записи игрока.");
     headers.Authorization = `Bearer ${key}`;
   }
   if (player && method === "POST" && /\/(moves|finish)$/.test(path)) {
