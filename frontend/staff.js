@@ -144,7 +144,7 @@ function setupReviews({ request, run, message }) {
     $("empty-cases").hidden = true;
     $("case-details").hidden = !row;
     $("direct-fields").hidden = $("ban-user").disabled = Boolean(row);
-    form.hidden = row && !active(row);
+    form.hidden = Boolean(row && !active(row));
     decision.options[0].hidden = !row;
     decision.value = row ? "lift" : "temporary";
     decision.disabled = Boolean(row && row.status !== "pending");
@@ -234,8 +234,10 @@ function setupReviews({ request, run, message }) {
       body.username = $("ban-user").value;
       body.reason = comment;
     } else if (comment) body.comment = comment;
-    const question = current ? `Сохранить решение по делу №${current.id} (${current.username})?`
-      : `Заблокировать игрока ${body.username} и завершить все его партии?`;
+    const name = current?.username || body.username;
+    const term = body.expires_at ? "до " + date(body.expires_at) : "бессрочно";
+    const question = body.decision === "lift" ? `Снять блокировку с игрока ${name}?`
+      : `Заблокировать игрока ${name} ${term}?` + (current ? "" : " Все открытые партии будут завершены.");
     if (!window.confirm(question)) return;
     run(async () => {
       const updated = current ? await request(`/bans/${current.id}`, "PATCH", body)

@@ -293,7 +293,8 @@ function legalTarget(row, col) {
 function showLobby(visible) {
   $("lobby").hidden = !visible;
   $("match").hidden = visible;
-  $("switch-game").textContent = !game ? "Партии" : visible ? "Вернуться к партии" : "Другая партия";
+  $("switch-game").textContent = !game ? "Партии" : visible ? "Вернуться к партии" :
+    account?.role === "admin" ? "Пользователи" : account?.role === "registrar" ? "Регистрация" : "Другая партия";
   renderChat();
 }
 
@@ -349,7 +350,7 @@ function renderControls() {
   $("join").type = play ? "submit" : "button";
   $("join").disabled = busy || !play;
   $("watch-label").textContent = account ? "Смотреть" : "Смотреть без ключа";
-  $("restricted").hidden = !account || (account.role && !account.banned);
+  $("restricted").hidden = !account || Boolean(account.role && !account.banned);
   $("restricted").textContent = account?.banned ? errors["account is banned"] : "У этой записи пока нет роли.";
   staff?.render(account?.banned ? null : account?.role, busy, game, stale);
   for (const id of ["login", "account-token", "logout", "create", "connect-id", "open", "switch-game"]) {
@@ -516,22 +517,30 @@ async function signIn(key) {
   const profile = await request("/me", "GET", undefined, key);
   // Keep the public board within the request quota. Only staff need these forms.
   if (!staff && !profile.banned && ["registrar", "moderator", "admin"].includes(profile.role)) {
-    const { setupStaff } = await import("./staff.js");
+    const { setupStaff } = await import("./staff.js").catch(() => {
+      throw new Error("Не удалось загрузить панель. Подождите минуту и обновите страницу.");
+    });
     staff = setupStaff({ request, run, message, roleName, refresh });
   }
+  const previous = storageRead("mini-checkers:account");
+  if (previous && previous !== key) clearCredentials();
   account = { ...profile, key };
   storageWrite("mini-checkers:account", key);
   $("login-form").reset();
   message("");
 }
 
-function signOut() {
-  staff?.reset();
+function clearCredentials() {
   try {
     for (const key of Object.keys(sessionStorage)) {
       if (key.startsWith("mini-checkers:")) sessionStorage.removeItem(key);
     }
   } catch { $("storage-warning").hidden = false; }
+}
+
+function signOut() {
+  staff?.reset();
+  clearCredentials();
   account = player = game = selected = null;
   stale = pollFailed = false;
   stopPollTimer();
@@ -549,8 +558,8 @@ $("login-form").addEventListener("submit", event => {
   run(() => signIn($("account-token").value.trim()));
 });
 $("logout").addEventListener("click", () => {
-  if (player && game.status !== "finished" &&
-      !window.confirm("При выходе ключи сторон в этой вкладке будут удалены. Выйти?")) return;
+  if (account?.role === "player" && game &&
+      !window.confirm("При выходе удалятся ключи всех партий в этой вкладке. Вернуться в них можно будет только зрителем. Выйти?")) return;
   signOut();
   $("account-token").focus();
 });
