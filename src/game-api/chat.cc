@@ -2,6 +2,9 @@
 
 #include <drogon/orm/Exception.h>
 
+#include <charconv>
+#include <utility>
+
 namespace mini_checkers {
 namespace {
 
@@ -22,6 +25,20 @@ constexpr char kPostMessage[] = R"sql(
     SELECT game.status, EXISTS (SELECT FROM author) AS participant,
            (SELECT row_to_json(posted) FROM posted) AS message
     FROM game)sql";
+
+constexpr int kPageSize = 30;
+
+// Fetch one extra row with the same index scan to signal an older page.
+constexpr char kReadMessages[] = R"sql(
+    SELECT (
+      SELECT json_agg(m ORDER BY m.id)
+      FROM (
+        SELECT id, username, type, text, created_at
+        FROM game_messages
+        WHERE game_id = g.id AND ($2::bigint = 0 OR id < $2)
+        ORDER BY id DESC LIMIT $3::int
+      ) m
+    ) AS messages FROM games g WHERE g.id = $1::uuid)sql";
 
 }  // namespace
 
@@ -53,6 +70,56 @@ drogon::Task<GameApi::Response> GameApi::PostMessage(Request request, std::strin
       co_return ErrorResponse(drogon::k409Conflict, "the game is already finished");
     }
     co_return JsonResponse(drogon::k201Created, ParseJson(rows[0]["message"].as<std::string>()));
+  } catch (const drogon::orm::DrogonDbException& error) {
+    co_return ServiceUnavailable(error.base().what());
+  }
+}
+
+drogon::Task<bool> GameApi::LoadMessages(const std::string& game_id, Json::Value& body,
+                                         std::int64_t before) {
+  auto rows = co_await db_->execSqlCoro(kReadMessages, game_id, before, kPageSize + 1);
+  if (rows.empty()) co_return false;
+  auto messages = rows[0]["messages"].isNull()
+                      ? Json::Value(Json::arrayValue)
+                      : ParseJson(rows[0]["messages"].as<std::string>());
+  const bool has_older = messages.size() > kPageSize;
+  if (has_older) {
+    Json::Value discarded;
+    messages.removeIndex(0, &discarded);
+  }
+  body["messages"] = std::move(messages);
+  body["has_older"] = has_older;
+  co_return true;
+}
+
+drogon::Task<> GameApi::AttachChat(Json::Value& state) {
+  // A failed history lookup must not hide a committed move or a new side token.
+  try {
+    const auto game_id = state["game_id"].asString();
+    if (co_await LoadMessages(game_id, state)) co_return;
+  } catch (const drogon::orm::DrogonDbException& error) {
+    LOG_WARN << "chat history unavailable after game update: " << error.base().what();
+  }
+  state["messages"] = Json::Value(Json::arrayValue);
+  state["has_older"] = false;
+}
+
+drogon::Task<GameApi::Response> GameApi::GetMessages(Request request, std::string raw_game_id) {
+  const auto game_id = NormalizeGameId(std::move(raw_game_id));
+  if (!game_id) co_return GameNotFound();
+  std::int64_t before = 0;
+  if (request->parameters().contains("before")) {
+    const auto& value = request->getParameter("before");
+    const auto end = value.data() + value.size();
+    const auto parsed = std::from_chars(value.data(), end, before);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || before <= 0) {
+      co_return ErrorResponse(drogon::k400BadRequest, "invalid message cursor");
+    }
+  }
+  try {
+    Json::Value body;
+    if (!co_await LoadMessages(*game_id, body, before)) co_return GameNotFound();
+    co_return JsonResponse(drogon::k200OK, body);
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
   }

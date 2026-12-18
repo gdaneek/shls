@@ -167,6 +167,14 @@ class GameApi {
   /// @brief Сохраняет сообщение от имени участника незавершённой партии.
   drogon::Task<Response> PostMessage(Request request, std::string game_id);
 
+  /// @brief Читает сообщения до указанного идентификатора или последние сообщения.
+  drogon::Task<Response> GetMessages(Request request, std::string game_id);
+  /// @brief Добавляет страницу чата в JSON. Возвращает false для неизвестной партии.
+  drogon::Task<bool> LoadMessages(const std::string& game_id, Json::Value& body,
+                                 std::int64_t before = 0);
+  /// @brief Дополняет подтверждённую запись историей чата, сохраняя успех самой записи.
+  drogon::Task<> AttachChat(Json::Value& state);
+
   /// @brief Возможные результаты попытки занять место чёрных.
   enum class JoinResult {
     kJoined,     ///< Второй игрок присоединился.
