@@ -84,11 +84,28 @@ BEGIN
         CHECK (expires_at > created_at)
     );
     CREATE INDEX IF NOT EXISTS user_bans_player ON user_bans (username, expires_at);
+    ALTER TABLE user_bans
+        ADD COLUMN IF NOT EXISTS reviewed_by text REFERENCES app_users(username),
+        ADD COLUMN IF NOT EXISTS reviewed_at timestamptz,
+        ADD COLUMN IF NOT EXISTS comment text,
+        ADD COLUMN IF NOT EXISTS lifted_by text REFERENCES app_users(username),
+        ADD COLUMN IF NOT EXISTS lifted_at timestamptz,
+        ADD COLUMN IF NOT EXISTS lift_comment text;
+
+    -- The original report, decision and early lift have separate authors and dates.
+    CREATE OR REPLACE VIEW ban_history AS
+        SELECT b.*, CASE
+            WHEN lifted_at IS NOT NULL THEN 'lifted'
+            WHEN expires_at <= statement_timestamp() THEN 'expired'
+            WHEN reviewed_at IS NULL THEN 'pending'
+            WHEN expires_at IS NULL THEN 'permanent'
+            ELSE 'temporary'
+        END AS status FROM user_bans b;
 
     CREATE OR REPLACE FUNCTION is_banned(player_name text) RETURNS boolean
     LANGUAGE sql VOLATILE AS $fn$
         SELECT EXISTS (
-            SELECT FROM user_bans WHERE username = player_name
+            SELECT FROM user_bans WHERE username = player_name AND lifted_at IS NULL
               AND (expires_at IS NULL OR expires_at > clock_timestamp())
         )
     $fn$;
@@ -181,7 +198,8 @@ BEGIN
                         jsonb_build_object('winner', victor, 'version', game.version + 1, 'finish_reason', 'ban'));
             closed := array_append(closed, game.id);
         END LOOP;
-        RETURN to_jsonb(ban) || jsonb_build_object('closed', closed);
+        RETURN (SELECT to_jsonb(h) FROM ban_history h WHERE h.id = ban.id)
+               || jsonb_build_object('closed', closed);
     END;
     $fn$;
 

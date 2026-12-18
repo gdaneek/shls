@@ -91,6 +91,8 @@ class GameApi {
   static std::string BearerHash(const Request& request);
   /// @brief HTTP 401 с заголовком WWW-Authenticate.
   static Response BearerRequired();
+  /// @brief Проверяет формат имени учётной записи.
+  static bool ValidUsername(const std::string& name);
 
   /// @brief Действие, для которого проверяются права владельца ключа.
   enum class Access {
@@ -114,6 +116,8 @@ class GameApi {
   drogon::Task<Response> BanPlayer(Request request, std::string game_id);
   /// @brief Сбрасывает кеш закрытых партий и возвращает запись блокировки.
   drogon::Task<Response> BanResponse(Json::Value ban);
+  /// @brief Возвращает историю блокировок с фильтрами по игроку и состоянию.
+  drogon::Task<Response> ListBans(Request request);
 
   /**
    * @brief Создаёт ожидающую партию и выдаёт токен белых.

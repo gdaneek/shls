@@ -106,6 +106,12 @@ void GameApi::RegisterRoutes() {
       },
       {drogon::Patch});
   app.registerHandler(
+      "/bans",
+      [this](Request request) -> Task<Response> {
+        co_return co_await ListBans(std::move(request));
+      },
+      {drogon::Get});
+  app.registerHandler(
       "/games",
       [this](Request request) -> Task<Response> {
         co_return co_await CreateGame(std::move(request));

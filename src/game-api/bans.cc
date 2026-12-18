@@ -6,6 +6,32 @@ namespace mini_checkers {
 
 using drogon::Task;
 
+Task<GameApi::Response> GameApi::ListBans(Request request) {
+  if (auto denied = co_await CheckAccess(BearerHash(request), Access::kAdmin)) co_return denied;
+  const auto& name = request->getParameter("username");
+  const auto& status = request->getParameter("status");
+  if ((request->parameters().contains("username") && !ValidUsername(name)) ||
+      (request->parameters().contains("status") && status != "pending" && status != "temporary" &&
+       status != "permanent" && status != "expired" && status != "lifted")) {
+    co_return ErrorResponse(drogon::k400BadRequest, "invalid username or ban status");
+  }
+
+  try {
+    const auto rows = co_await db_->execSqlCoro(R"sql(
+        SELECT row_to_json(h) AS ban FROM ban_history h
+        WHERE ($1::text = '' OR username = $1) AND ($2::text = '' OR status = $2)
+        ORDER BY id DESC
+        )sql", name, status);
+    Json::Value history(Json::arrayValue);
+    for (const auto& row : rows) history.append(ParseJson(row["ban"].as<std::string>()));
+    auto response = JsonResponse(drogon::k200OK, history);
+    response->addHeader("Cache-Control", "no-store");
+    co_return response;
+  } catch (const drogon::orm::DrogonDbException& error) {
+    co_return ServiceUnavailable(error.base().what());
+  }
+}
+
 Task<GameApi::Response> GameApi::BanPlayer(Request request, std::string raw_game_id) {
   std::string actor;
   if (auto denied = co_await CheckAccess(BearerHash(request), Access::kModerate, &actor)) {
