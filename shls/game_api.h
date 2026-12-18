@@ -94,6 +94,16 @@ class GameApi {
   /// @brief Проверяет формат имени учётной записи.
   static bool ValidUsername(const std::string& name);
 
+  /// @brief Владелец ключа. У бывших зрителей роли нет.
+  struct Account {
+    std::string username;
+    std::optional<std::string> role;
+    bool banned = false;
+  };
+
+  /// @brief Находит владельца ключа без проверки прав. Возвращает ошибку или nullptr.
+  drogon::Task<Response> Authenticate(const std::string& token_hash, Account& account);
+
   /// @brief Действие, для которого проверяются права владельца ключа.
   enum class Access {
     kPlay,      ///< Создание и изменение партии.

@@ -51,6 +51,20 @@ class Roles(unittest.TestCase):
                          hashlib.sha256(key.encode()).hexdigest())
         return name, key
 
+    def test_me_requires_a_valid_key_and_returns_only_the_current_account(self):
+        for invalid in ("", "0" * 64):
+            status, headers, _ = self.call("GET", "/me", invalid)
+            self.assertEqual(status, 401)
+            self.assertIn("Bearer", headers["www-authenticate"])
+        name, key = self.new_user("registrar")
+        status, headers, profile = self.call("GET", "/me", key)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["cache-control"], "no-store")
+        self.assertEqual(profile, {"username": name, "role": "registrar", "banned": False})
+        sql(f"UPDATE app_users SET role=NULL WHERE username='{name}'")
+        self.assertEqual(self.call("GET", "/me", key)[2], {"username": name, "role": None, "banned": False})
+        self.assertEqual(self.call("POST", "/games", key)[0], 403)
+
     def test_only_players_can_play(self):
         for role in ("admin", "moderator", "registrar"):
             with self.subTest(role=role):
@@ -104,10 +118,14 @@ class Roles(unittest.TestCase):
         moderator, _ = self.new_user("moderator")
         self.addCleanup(sql, f"DELETE FROM user_bans WHERE username='{name}'")
         sql(f"INSERT INTO user_bans(username, issued_by, reason) VALUES ('{name}', '{moderator}', 'test')")
+        status, _, profile = self.call("GET", "/me", key)
+        self.assertEqual(status, 200)
+        self.assertEqual(profile, {"username": name, "role": "player", "banned": True})
         self.assertEqual(self.call("POST", "/games", key)[0], 403)
         self.assertEqual(self.call("PATCH", f"/users/{name}", self.admin, body={"role": "moderator"})[0], 409)
         sql("UPDATE user_bans SET created_at = now() - interval '720 hours', expires_at = now() "
             f"WHERE username='{name}'")
+        self.assertIs(self.call("GET", "/me", key)[2]["banned"], False)
         status, _, game = self.call("POST", "/games", key)
         self.assertEqual(status, 201)
         self.addCleanup(sql, f"DELETE FROM games WHERE id='{game['game_id']}'")
