@@ -525,7 +525,8 @@ def run_browser(scenario=None, *, full=True, docker_bridge=False, http_only=Fals
             frontend = container_id("frontend")
             target = frontend
             if full:
-                player_access_key()
+                if not scenario:
+                    player_access_key()
                 target = start_ui_origin(frontend)
                 cleanup.callback(run, "docker", "stop", "-t", "1", target)
             server = cleanup.enter_context(socketserver.ThreadingTCPServer(("127.0.0.1", 0), Bridge))
