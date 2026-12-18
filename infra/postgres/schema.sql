@@ -59,6 +59,26 @@ BEGIN
 
     -- Older games have no account information. Keep their side tokens valid.
     ALTER TABLE game_players ADD COLUMN IF NOT EXISTS username text REFERENCES app_users(username);
+    CREATE INDEX IF NOT EXISTS game_players_username ON game_players (username);
+
+    -- Role changes lock the same account FOR UPDATE. A volatile function
+    -- takes a fresh snapshot after waiting for a concurrent create or join.
+    CREATE OR REPLACE FUNCTION has_open_game(player_name text) RETURNS boolean
+    LANGUAGE sql VOLATILE AS $fn$
+        SELECT EXISTS (
+            SELECT FROM game_players p JOIN games g ON g.id = p.game_id
+            WHERE p.username = player_name AND g.status <> 'finished'
+        )
+    $fn$;
+
+    CREATE OR REPLACE FUNCTION can_enter_game(player_name text) RETURNS boolean
+    LANGUAGE plpgsql AS $fn$
+    BEGIN
+        PERFORM FROM app_users WHERE username = player_name AND role = 'player' FOR SHARE;
+        RETURN FOUND;
+    END;
+    $fn$;
+
     ALTER TABLE games ADD COLUMN IF NOT EXISTS capture_from integer
         CHECK (capture_from BETWEEN 0 AND 63);
     ALTER TABLE games ADD COLUMN IF NOT EXISTS captured_cells jsonb NOT NULL DEFAULT '[]'

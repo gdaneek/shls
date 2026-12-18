@@ -149,11 +149,12 @@ Task<GameApi::Response> GameApi::ChangeRole(Request request, std::string usernam
           WHERE u.username = $2 AND actor.role = 'admin'
             AND (actor.username <> $2 OR $3 = 'admin')
             AND EXISTS (SELECT FROM accounts WHERE username = $2)
+            AND (u.role = $3 OR NOT has_open_game(u.username))
           RETURNING u.username
         )
         SELECT EXISTS (SELECT FROM changed) AS changed,
                EXISTS (SELECT FROM accounts WHERE username = $2) AS found,
-               (SELECT role FROM actor) AS role
+               (SELECT role FROM actor) AS role, (SELECT username FROM actor) AS actor
         )sql", actor_hash, username, role);
     if (result[0]["role"].as<std::string>() != "admin") {
       co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
@@ -162,7 +163,9 @@ Task<GameApi::Response> GameApi::ChangeRole(Request request, std::string usernam
       co_return ErrorResponse(drogon::k404NotFound, "user not found");
     }
     if (!result[0]["changed"].as<bool>()) {
-      co_return ErrorResponse(drogon::k409Conflict, "an administrator cannot demote their own account");
+      const bool self = result[0]["actor"].as<std::string>() == username;
+      co_return ErrorResponse(drogon::k409Conflict, self
+          ? "an administrator cannot demote their own account" : "the player has an open game");
     }
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());

@@ -74,6 +74,7 @@ class Roles(unittest.TestCase):
 
     def test_role_changes_apply_to_existing_keys(self):
         name, key = self.new_user("moderator")
+        _, opponent_key = self.new_user("player")
         target = f"/users/{name}"
         self.assertEqual(self.call("POST", "/users", self.admin, body={"username": name, "role": "player"})[0], 409)
         self.assertEqual(self.call("POST", "/games", "")[0], 401)
@@ -87,13 +88,16 @@ class Roles(unittest.TestCase):
         self.addCleanup(sql, f"DELETE FROM games WHERE id='{game['game_id']}'")
         path = "/games/" + game["game_id"]
         self.assertEqual(self.call("POST", path + "/finish", key)[0], 401)
-        self.assertEqual(self.call("PATCH", target, self.admin, body={"role": "moderator"})[0], 200)
+        change = {"role": "moderator"}
+        self.assertEqual(self.call("PATCH", target, self.admin, body=change)[0], 409)
+        self.assertEqual(self.call("POST", path + "/join", opponent_key)[0], 200)
+        self.assertEqual(self.call("PATCH", target, self.admin, body=change)[0], 409)
+        self.assertEqual(self.call("POST", path + "/finish", self.admin, token=game["player_token"])[0], 403)
+        self.assertEqual(self.call("POST", path + "/finish", key, token=game["player_token"])[0], 200)
+        self.assertEqual(self.call("PATCH", target, self.admin, body=change)[0], 200)
         self.assertEqual(self.call("GET", path, key)[0], 200)
         for operation in ("join", "moves", "finish"):
             self.assertEqual(self.call("POST", path + "/" + operation, key, token=game["player_token"])[0], 403)
-        self.assertEqual(self.call("POST", path + "/finish", self.admin, token=game["player_token"])[0], 403)
-        self.assertEqual(self.call("PATCH", target, self.admin, body={"role": "player"})[0], 200)
-        self.assertEqual(self.call("POST", path + "/finish", key, token=game["player_token"])[0], 200)
 
     def test_concurrent_admin_demotion(self):
         a, a_key = self.new_user("admin")

@@ -170,9 +170,9 @@ class GameApi {
     kNotWaiting  ///< Партия уже началась или закончилась.
   };
 
-  /// @brief Сохраняет партию, хеш ключа белых и первое событие. Возвращает позицию.
-  drogon::Task<GameState> InsertGame(const std::string& username, const std::string& token,
-                                     const std::string& request_id);
+  /// @brief Сохраняет партию, ключ белых и событие. При потере прав возвращает nullopt.
+  drogon::Task<std::optional<GameState>> InsertGame(
+      const std::string& username, const std::string& token, const std::string& request_id);
   /// @brief Занимает сторону чёрных в партии game.id и заполняет состояние после входа.
   drogon::Task<JoinResult> AddOpponent(GameState& game, const std::string& username,
                                        const std::string& token, const std::string& request_id);
