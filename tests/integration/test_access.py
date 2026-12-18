@@ -51,8 +51,16 @@ class Roles(unittest.TestCase):
                          hashlib.sha256(key.encode()).hexdigest())
         return name, key
 
+    def test_only_players_can_play(self):
+        for role in ("admin", "moderator", "registrar"):
+            with self.subTest(role=role):
+                _, key = self.new_user(role)
+                self.assertEqual(self.call("POST", "/games", key)[0], 403)
+        body = {"username": "retired_viewer", "role": "viewer"}
+        self.assertEqual(self.call("POST", "/users", self.admin, body=body)[0], 400)
+
     def test_role_changes_apply_to_existing_keys(self):
-        name, key = self.new_user("viewer")
+        name, key = self.new_user("moderator")
         target = f"/users/{name}"
         self.assertEqual(self.call("POST", "/users", self.admin, body={"username": name, "role": "player"})[0], 409)
         self.assertEqual(self.call("POST", "/games", "")[0], 401)
@@ -65,8 +73,8 @@ class Roles(unittest.TestCase):
         self.assertEqual(status, 201)
         self.addCleanup(sql, f"DELETE FROM games WHERE id='{game['game_id']}'")
         path = "/games/" + game["game_id"]
-        self.assertEqual(self.call("POST", path + "/finish", self.admin)[0], 401)
-        self.assertEqual(self.call("PATCH", target, self.admin, body={"role": "viewer"})[0], 200)
+        self.assertEqual(self.call("POST", path + "/finish", key)[0], 401)
+        self.assertEqual(self.call("PATCH", target, self.admin, body={"role": "moderator"})[0], 200)
         self.assertEqual(self.call("GET", path, key)[0], 200)
         for operation in ("join", "moves", "finish"):
             self.assertEqual(self.call("POST", path + "/" + operation, key, token=game["player_token"])[0], 403)
@@ -78,7 +86,7 @@ class Roles(unittest.TestCase):
         a, a_key = self.new_user("admin")
         b, b_key = self.new_user("admin")
         def demote(name, key):
-            return self.call("PATCH", f"/users/{name}", key, body={"role": "viewer"})[0]
+            return self.call("PATCH", f"/users/{name}", key, body={"role": "moderator"})[0]
         self.assertEqual(demote(a, a_key), 409)
         with ThreadPoolExecutor(2) as pool:
             attempts = [pool.submit(demote, b, a_key), pool.submit(demote, a, b_key)]

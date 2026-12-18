@@ -22,7 +22,7 @@ bool ValidUsername(const std::string& name) {
 bool ValidRole(const Json::Value& role) {
   if (!role.isString()) return false;
   const std::string value = role.asString();
-  return value == "viewer" || value == "player" || value == "admin";
+  return value == "player" || value == "registrar" || value == "moderator" || value == "admin";
 }
 
 }  // namespace
@@ -73,7 +73,7 @@ Task<GameApi::Response> GameApi::CheckAccess(std::string token_hash, Access acce
         "SELECT username, role FROM app_users WHERE token_hash = lower($1)", token_hash);
     if (users.empty()) co_return BearerRequired();
     const auto role = users[0]["role"].as<std::string>();
-    if (role != "admin" && !(access == Access::kPlay && role == "player")) {
+    if (role != (access == Access::kPlay ? "player" : "admin")) {
       co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
     }
     if (username) *username = users[0]["username"].as<std::string>();

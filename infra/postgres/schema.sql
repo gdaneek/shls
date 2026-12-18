@@ -5,9 +5,18 @@ DO $schema$
 BEGIN
     CREATE TABLE IF NOT EXISTS app_users (
         username text PRIMARY KEY CHECK (username ~ '^[a-z][a-z0-9_-]{0,31}$'),
-        role text NOT NULL CHECK (role IN ('viewer', 'player', 'admin')),
+        role text CONSTRAINT account_role CHECK (role IN ('player', 'registrar', 'moderator', 'admin')),
         token_hash text NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$')
     );
+
+    -- Keep former viewer accounts without granting them any permissions.
+    IF EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'app_users'::regclass
+               AND conname = 'app_users_role_check') THEN
+        ALTER TABLE app_users DROP CONSTRAINT app_users_role_check, ALTER COLUMN role DROP NOT NULL;
+        UPDATE app_users SET role = NULL WHERE role = 'viewer';
+        ALTER TABLE app_users ADD CONSTRAINT account_role
+            CHECK (role IN ('player', 'registrar', 'moderator', 'admin'));
+    END IF;
 
     CREATE TABLE IF NOT EXISTS games (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
