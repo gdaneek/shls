@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 
-export function setupStaff({ request, run, message, roleName }) {
+export function setupStaff({ request, run, message, roleName, refresh }) {
   let editing = false;
 
   function userMode(change) {
@@ -51,16 +51,57 @@ export function setupStaff({ request, run, message, roleName }) {
     $("copy-key").textContent = "Скопировать";
   };
 
-  function render(role, busy) {
+  function report(game) {
+    $("ban-form").reset();
+    for (const side of ["white", "black"]) {
+      const option = $("ban-side").querySelector(`[value="${side}"]`);
+      const name = game.players[side];
+      option.disabled = !name;
+      option.textContent = `${side === "white" ? "Белые" : "Чёрные"} · ${name || "без аккаунта"}`;
+    }
+    $("report").showModal();
+    message("");
+    $("ban-form").onsubmit = event => {
+      event.preventDefault();
+      const side = $("ban-side").value;
+      const reason = $("ban-reason").value.trim();
+      if (!reason || [...reason].length > 300) return message("Укажите причину до 300 символов.", "error");
+      if (!window.confirm(`Заблокировать игрока ${game.players[side]} и завершить все его партии?`)) return;
+      run(async () => {
+        await request(`/games/${game.game_id}/ban`, "POST", { side, reason });
+        $("report").close();
+        try {
+          await refresh();
+          message("");
+        } catch {
+          message("Блокировка применена. Обновите доску позже.");
+        }
+      });
+    };
+  }
+  $("cancel-ban").onclick = () => $("report").close();
+
+  function render(role, busy, game, stale) {
     const admin = role === "admin";
     $("users").hidden = !admin && role !== "registrar";
     $("user-tabs").hidden = $("role-field").hidden = !admin;
     if (admin) $("lobby-title").textContent = "Пользователи";
     if (role === "registrar") $("lobby-title").textContent = "Новый игрок";
+    $("judge-help").hidden = role !== "moderator";
+    if (role === "moderator") $("lobby-title").textContent = "Модерация";
+    const canBan = (admin || role === "moderator") && game?.status === "active" &&
+      (game.players.white || game.players.black);
+    $("moderate").hidden = !canBan;
+    $("moderate").disabled = busy || stale;
+    $("moderate").onclick = () => report(game);
+    $("confirm-ban").disabled = busy || stale || !canBan;
+    if ($("report").open && !canBan) $("report").close();
     for (const field of $("users").querySelectorAll("button, input, select")) field.disabled = busy;
   }
 
   function reset() {
+    $("report").close();
+    $("ban-form").reset();
     $("issued-key").close();
     userMode(false);
   }

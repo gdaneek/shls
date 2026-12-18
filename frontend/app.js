@@ -19,6 +19,8 @@ const errors = {
   "user not found": "Пользователь с таким именем не найден.",
   "an administrator cannot demote their own account": "Нельзя снять с себя роль администратора.",
   "the player has an open game or ban": "Сначала завершите открытые партии или снимите блокировку.",
+  "game or player unavailable for a ban": "Проверьте статус партии и игрока. Возможно, бан уже действует.",
+  "expected a side and a public reason": "Выберите игрока и укажите причину до 300 символов.",
   "game not found": "Игра не найдена. Проверьте ID.",
   "the game is not waiting for a second player": "В этой игре уже нельзя занять место. Можно открыть её для просмотра.",
   "invalid player token": "Ключ игрока недействителен. В этой вкладке нельзя управлять этим игроком.",
@@ -129,7 +131,7 @@ function storedPlayer(id) {
 }
 
 function message(text, tone = "") {
-  const status = $("message");
+  const status = document.querySelector("dialog[open] .feedback") || $("message");
   status.textContent = text;
   status.classList.toggle("error", tone === "error");
   if (tone === "error" && !$("lobby").hidden) status.scrollIntoView({ block: "nearest" });
@@ -345,7 +347,7 @@ function renderControls() {
   $("watch-label").textContent = account ? "Смотреть" : "Смотреть без ключа";
   $("restricted").hidden = !account || (account.role && !account.banned);
   $("restricted").textContent = account?.banned ? errors["account is banned"] : "У этой записи пока нет роли.";
-  staff?.render(account?.banned ? null : account?.role, busy);
+  staff?.render(account?.banned ? null : account?.role, busy, game, stale);
   for (const id of ["login", "account-token", "logout", "create", "connect-id", "open", "switch-game"]) {
     $(id).disabled = busy;
   }
@@ -511,7 +513,7 @@ async function signIn(key) {
   // Keep the public board within the request quota. Only staff need these forms.
   if (!staff && !profile.banned && ["registrar", "moderator", "admin"].includes(profile.role)) {
     const { setupStaff } = await import("./staff.js");
-    staff = setupStaff({ request, run, message, roleName });
+    staff = setupStaff({ request, run, message, roleName, refresh });
   }
   account = { ...profile, key };
   storageWrite("mini-checkers:account", key);

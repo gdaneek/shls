@@ -342,6 +342,12 @@ dialog textarea { display: block; height: auto; padding-block: 9px; resize: vert
 .actions { justify-content: flex-end; gap: 12px; margin-top: 20px; }
 .actions button { padding: 10px 15px; margin: 0; text-transform: none; }
 .actions button:not(.primary):enabled:hover { background: var(--edge); }
+#judge-help { margin: 0; padding: 16px 22px; }
+#moderate { color: #ffab96; }
+dialog label { margin-top: 15px; }
+dialog .feedback:empty { display: none; }
+.actions .danger { color: white; background: #a23e2c; }
+.actions .danger:enabled:hover { background: #b74836; }
 
 @media (min-width: 1051px) and (max-height: 850px) {
   aside { margin-top: 0; max-height: calc(96vh - 84px); }

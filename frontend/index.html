@@ -128,6 +128,7 @@
           <p class="note">Вы начнёте за белых</p>
         </div>
         <p class="note" id="restricted" hidden></p>
+        <p id="judge-help" class="note" hidden>Откройте активную партию, чтобы выбрать нарушителя.</p>
         <section id="users" hidden>
           <div class="tabs" id="user-tabs" hidden>
             <button type="button" id="create-user" aria-pressed="true">Создать</button>
@@ -178,6 +179,7 @@
             Обновить
           </button>
           <button id="finish" type="button">Сдаться</button>
+          <button id="moderate" type="button" aria-haspopup="dialog" hidden>Заблокировать</button>
         </div>
         <div class="player">Ваша сторона<span id="player-side"></span></div>
         <p class="note" id="sync-status" role="status"></p>
@@ -208,6 +210,26 @@
       </section>
     </section>
   </main>
+
+  <dialog id="report" aria-labelledby="report-title">
+    <h2 id="report-title">Блокировка игрока</h2>
+    <form id="ban-form" autocomplete="off">
+      <label for="ban-side">Участник партии</label>
+      <select id="ban-side" required>
+        <option value="" disabled selected>Выберите игрока</option>
+        <option value="white"></option>
+        <option value="black"></option>
+      </select>
+      <label for="ban-reason">Причина для чата</label>
+      <textarea id="ban-reason" required rows="3" placeholder="Причину увидят все зрители"></textarea>
+      <p class="note">Во всех активных партиях игрок получит техническое поражение. Без решения администратора бан снимется через 30 суток.</p>
+      <p class="feedback" role="status"></p>
+      <div class="actions">
+        <button type="button" id="cancel-ban">Отмена</button>
+        <button type="submit" id="confirm-ban" class="danger">Заблокировать</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="issued-key" aria-labelledby="key-title">
     <h2 id="key-title">Ключ учётной записи</h2>
