@@ -26,20 +26,6 @@ constexpr char kPostMessage[] = R"sql(
            (SELECT row_to_json(posted) FROM posted) AS message
     FROM game)sql";
 
-constexpr int kPageSize = 30;
-
-// Fetch one extra row with the same index scan to signal an older page.
-constexpr char kReadMessages[] = R"sql(
-    SELECT (
-      SELECT json_agg(m ORDER BY m.id)
-      FROM (
-        SELECT id, username, type, text, created_at
-        FROM game_messages
-        WHERE game_id = g.id AND ($2::bigint = 0 OR id < $2)
-        ORDER BY id DESC LIMIT $3::int
-      ) m
-    ) AS messages FROM games g WHERE g.id = $1::uuid)sql";
-
 }  // namespace
 
 drogon::Task<GameApi::Response> GameApi::PostMessage(Request request, std::string raw_game_id) {
@@ -74,23 +60,6 @@ drogon::Task<GameApi::Response> GameApi::PostMessage(Request request, std::strin
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
   }
-}
-
-drogon::Task<bool> GameApi::LoadMessages(const std::string& game_id, Json::Value& body,
-                                         std::int64_t before) {
-  auto rows = co_await db_->execSqlCoro(kReadMessages, game_id, before, kPageSize + 1);
-  if (rows.empty()) co_return false;
-  auto messages = rows[0]["messages"].isNull()
-                      ? Json::Value(Json::arrayValue)
-                      : ParseJson(rows[0]["messages"].as<std::string>());
-  const bool has_older = messages.size() > kPageSize;
-  if (has_older) {
-    Json::Value discarded;
-    messages.removeIndex(0, &discarded);
-  }
-  body["messages"] = std::move(messages);
-  body["has_older"] = has_older;
-  co_return true;
 }
 
 drogon::Task<> GameApi::AttachChat(Json::Value& state) {

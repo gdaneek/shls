@@ -414,6 +414,11 @@ def browser_checks(browser, url, screenshot):
     assert b.js("return window.__pollProbe.max") == 1
     b.js("window.__pollProbe.delay = 0")
     older_state = json.loads(fetch(url + f"/api/games/{game}")[2])
+    # Replay an older chat page for the same version of the board.
+    b.js("window.__pollProbe.reply = " + json.dumps(older_state | {"messages": []}))
+    b.click("#refresh")
+    b.wait("window.__pollProbe.reply === null && !document.querySelector('#refresh').disabled")
+    assert b.js("return document.querySelector('#chat-log span')?.textContent") == "Привет, <b>белые</b>!"
     for side, name in older_state["players"].items():
         assert name and b.js(f"return document.querySelector('#{side}-name').textContent") == name
     screenshot.write_bytes(base64.b64decode(b.command("GET", "/screenshot")))

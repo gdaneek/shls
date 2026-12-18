@@ -17,6 +17,15 @@ namespace {
 using drogon::HttpStatusCode;
 using drogon::Task;
 
+// Only the reader that reserved this miss may fill the cache. A concurrent
+// move, message or ban deletes its marker along with any older game snapshot.
+constexpr char kFillCache[] = R"lua(
+  if redis.call('GET', KEYS[1]) == ARGV[1] then
+    return redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+  end
+  return 0
+)lua";
+
 std::string CacheKey(const std::string& game_id) { return "game:" + game_id; }
 
 }  // namespace
@@ -260,22 +269,32 @@ Task<GameApi::Response> GameApi::GetGame(Request request,
   const std::string key = CacheKey(*game_id);
 
   std::string cache_status = "MISS";
+  std::string marker;
   if (!redis_) {
     cache_status = "BYPASS";
   } else {
     try {
       auto cached = co_await redis_->execCommandCoro("GET %s", key.c_str());
-      // Ignore entries from before chat was added.
-      const auto state = cached.isNil() ? Json::Value() : ParseJson(cached.asString());
+      const auto value = cached.isNil() ? std::string{} : cached.asString();
+      const bool pending = value.starts_with("loading:");
+      const auto state = cached.isNil() || pending ? Json::Value() : ParseJson(value);
       if (state["messages"].isArray() && state["players"].isObject() &&
           state.get("rules_version", 0).asInt() == kRulesVersion) {
         auto response = drogon::HttpResponse::newHttpResponse();
         response->setContentTypeCode(drogon::CT_APPLICATION_JSON);
-        response->setBody(cached.asString());
+        response->setBody(value);
         response->addHeader("X-Cache", "HIT");
         ++redis_reads_;
         LOG_INFO << "game read game_id=" << *game_id << " cache=HIT";
         co_return response;
+      }
+      if (cached.isNil()) {
+        const auto ticket = "loading:" + drogon::utils::getUuid();
+        auto claim = co_await redis_->execCommandCoro("SET %s %s NX EX 5", key.c_str(), ticket.c_str());
+        if (!claim.isNil()) marker = ticket;
+      } else if (!pending) {
+        // Replace an obsolete cache format only if it has not changed.
+        marker = value;
       }
     } catch (const std::exception& error) {
       LOG_WARN << "Redis read failed, falling back to PostgreSQL: "
@@ -286,19 +305,15 @@ Task<GameApi::Response> GameApi::GetGame(Request request,
 
   Json::Value body;
   try {
-    GameState game;
-    if (!co_await LoadGame(*game_id, game)) co_return GameNotFound();
-    body = ToJson(game);
-    if (!co_await LoadMessages(*game_id, body)) co_return GameNotFound();
+    if (!co_await LoadSnapshot(*game_id, body)) co_return GameNotFound();
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
   }
 
-  if (cache_status == "MISS") {
+  if (!marker.empty()) {
     try {
-      co_await redis_->execCommandCoro("SET %s %s EX %d", key.c_str(),
-                                       Serialize(body).c_str(),
-                                       cache_ttl_seconds_);
+      co_await redis_->execCommandCoro("EVAL %s 1 %s %s %s %d", kFillCache, key.c_str(),
+                                       marker.c_str(), Serialize(body).c_str(), cache_ttl_seconds_);
     } catch (const std::exception& error) {
       LOG_WARN << "Redis write failed: " << error.what();
     }
