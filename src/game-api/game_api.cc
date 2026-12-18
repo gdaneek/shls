@@ -233,18 +233,23 @@ Task<GameApi::Response> GameApi::GetGame(Request request,
   if (!game_id) co_return GameNotFound();
   const std::string key = CacheKey(*game_id);
 
-  Json::Value body;
   std::string cache_status = "MISS";
   if (!redis_) {
     cache_status = "BYPASS";
   } else {
     try {
       auto cached = co_await redis_->execCommandCoro("GET %s", key.c_str());
-      // Ignore positions cached before names or capture context were included.
-      auto state = cached.isNil() ? Json::Value() : ParseJson(cached.asString());
-      if (state["players"].isObject() && state.get("rules_version", 0).asInt() == kRulesVersion) {
-        body = std::move(state);
-        cache_status = "HIT";
+      // Ignore entries from before chat was added.
+      const auto state = cached.isNil() ? Json::Value() : ParseJson(cached.asString());
+      if (state["messages"].isArray() && state["players"].isObject() &&
+          state.get("rules_version", 0).asInt() == kRulesVersion) {
+        auto response = drogon::HttpResponse::newHttpResponse();
+        response->setContentTypeCode(drogon::CT_APPLICATION_JSON);
+        response->setBody(cached.asString());
+        response->addHeader("X-Cache", "HIT");
+        ++redis_reads_;
+        LOG_INFO << "game read game_id=" << *game_id << " cache=HIT";
+        co_return response;
       }
     } catch (const std::exception& error) {
       LOG_WARN << "Redis read failed, falling back to PostgreSQL: "
@@ -253,27 +258,26 @@ Task<GameApi::Response> GameApi::GetGame(Request request,
     }
   }
 
-  // Only the board lives in Redis. Messages can change without a new move.
+  Json::Value body;
   try {
-    if (cache_status != "HIT") {
-      GameState game;
-      if (!co_await LoadGame(*game_id, game)) co_return GameNotFound();
-      body = ToJson(game);
-      if (cache_status == "MISS") {
-        try {
-          co_await redis_->execCommandCoro("SET %s %s EX %d", key.c_str(),
-                                           Serialize(body).c_str(), cache_ttl_seconds_);
-        } catch (const std::exception& error) {
-          LOG_WARN << "Redis write failed: " << error.what();
-        }
-      }
-    }
+    GameState game;
+    if (!co_await LoadGame(*game_id, game)) co_return GameNotFound();
+    body = ToJson(game);
     if (!co_await LoadMessages(*game_id, body)) co_return GameNotFound();
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
   }
-  if (cache_status == "HIT") ++redis_reads_;
-  else ++postgres_reads_;
+
+  if (cache_status == "MISS") {
+    try {
+      co_await redis_->execCommandCoro("SET %s %s EX %d", key.c_str(),
+                                       Serialize(body).c_str(),
+                                       cache_ttl_seconds_);
+    } catch (const std::exception& error) {
+      LOG_WARN << "Redis write failed: " << error.what();
+    }
+  }
+  ++postgres_reads_;
   LOG_INFO << "game read game_id=" << *game_id << " cache=" << cache_status;
   auto response = JsonResponse(drogon::k200OK, body);
   response->addHeader("X-Cache", cache_status);

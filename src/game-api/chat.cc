@@ -69,6 +69,7 @@ drogon::Task<GameApi::Response> GameApi::PostMessage(Request request, std::strin
     if (rows[0]["status"].as<std::string>() == "finished") {
       co_return ErrorResponse(drogon::k409Conflict, "the game is already finished");
     }
+    co_await InvalidateCache(*game_id);
     co_return JsonResponse(drogon::k201Created, ParseJson(rows[0]["message"].as<std::string>()));
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
