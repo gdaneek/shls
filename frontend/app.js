@@ -15,6 +15,7 @@ const errors = {
   "game not found": "Игра не найдена. Проверьте ID.",
   "the game is not waiting for a second player": "В этой игре уже нельзя занять место. Можно открыть её для просмотра.",
   "invalid player token": "Ключ игрока недействителен. В этой вкладке нельзя управлять этим игроком.",
+  "expected a message of 1 to 300 characters": "Введите сообщение длиной от 1 до 300 символов.",
   "the game is not active": "Игра ещё не началась или уже завершена.",
   "it is not your turn": "Сейчас ход соперника. Обновите доску.",
   "the game is already finished": "Игра уже завершена.",
@@ -137,7 +138,7 @@ async function request(path, method = "GET", body) {
     if (!/^[a-f0-9]{64}$/.test(key)) throw new Error("Введите ключ учётной записи, выданный администратором.");
     headers.Authorization = `Bearer ${key}`;
   }
-  if (player && method === "POST" && /\/(moves|finish)$/.test(path)) {
+  if (player && method === "POST" && /\/(moves|finish|messages)$/.test(path)) {
     headers["X-Player-Token"] = player.player_token;
   }
   const controller = new AbortController();
@@ -186,6 +187,7 @@ function validateGame(value) {
   if (!uuid.test(value.game_id) || !isBoard(value.board) ||
       !value.players || !["white", "black"].every((side) =>
         value.players[side] === null || typeof value.players[side] === "string") ||
+      !Array.isArray(value.messages) || typeof value.has_older !== "boolean" ||
       !Object.hasOwn(statusName, value.status) || !Object.hasOwn(sideName, value.current_turn) ||
       !Number.isInteger(value.version) || value.version < 1 ||
       (value.winner !== null && !Object.hasOwn(sideName, value.winner)) ||
@@ -204,9 +206,21 @@ function setGame(value) {
   const changed = !sameGame || game.version !== value.version;
   const finished = sameGame && game.board && game.status !== "finished" && value.winner;
   const recovering = stale;
-  if (!sameGame || !game.board) $("connect-id").value = value.game_id;
+  if (!sameGame || !game.board) {
+    $("connect-id").value = value.game_id;
+    $("chat-text").value = "";
+  } else if (value.has_older) {
+    // Keep previously loaded history only when it overlaps the new page.
+    const start = game.messages.findIndex(item => item.id === value.messages[0]?.id);
+    if (start > 0) {
+      value.messages = game.messages.slice(0, start).concat(value.messages);
+      value.has_older = game.has_older;
+    }
+  }
   game = value;
   stale = false;
+  // Messages can change without a move. Leave the board and selection alone.
+  renderChat();
   if (changed) selected = canMove() && game.capture_from ? [...game.capture_from] : null;
   storageWrite("mini-checkers:game", game.game_id);
   if (finished && game.players.white && game.players.black && game.players.white !== game.players.black) {
@@ -253,6 +267,48 @@ function showLobby(visible) {
   $("lobby").hidden = !visible;
   $("match").hidden = visible;
   $("switch-game").textContent = visible ? "Вернуться к партии" : "Другая партия";
+  renderChat();
+}
+
+function chatLine({ id, username, type, text, created_at }) {
+  const line = document.createElement("p");
+  line.dataset.id = id;
+  const time = document.createElement("time");
+  time.dateTime = created_at;
+  time.textContent = new Date(created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const author = document.createElement("b");
+  if (type === "system") author.className = "system";
+  author.textContent = type === "system" ? "Система" : username;
+  const body = document.createElement("span");
+  body.textContent = text;
+  line.append(time, " ", author, " ", body);
+  return line;
+}
+
+function renderChat() {
+  const chat = $("chat");
+  const opening = chat.hidden;
+  chat.hidden = !game?.board || !$("lobby").hidden;
+  if (chat.hidden) return;
+  const writable = player && game.players[player.side] && game.status !== "finished";
+  $("chat-form").hidden = !writable;
+  $("chat-readonly").hidden = Boolean(writable);
+  $("chat-send").disabled = busy || stale;
+  $("chat-text").readOnly = busy || stale;
+  $("chat-older").disabled = busy;
+  $("chat-older").hidden = !game.has_older;
+
+  const log = $("chat-log");
+  const last = log.lastElementChild?.dataset.id;
+  const sameEnd = last === game.messages.at(-1)?.id.toString();
+  if (!opening && sameEnd && log.childElementCount === game.messages.length) return;
+  const bottom = log.scrollHeight - log.scrollTop;
+  log.replaceChildren(...game.messages.map(chatLine));
+  if (opening || (!sameEnd && (game.status === "finished" || bottom <= log.clientHeight + 2))) {
+    log.scrollTop = log.scrollHeight;
+  } else if (sameEnd) {
+    log.scrollTop = log.scrollHeight - bottom;
+  }
 }
 
 function renderControls() {
@@ -370,6 +426,7 @@ function renderBoard(myTurn) {
 function render() {
   const myTurn = canMove();
   renderControls();
+  renderChat();
   if (game) renderTurn(myTurn);
   renderBoard(myTurn);
   syncStatus();
@@ -446,6 +503,30 @@ $("refresh").addEventListener("click", () => run(async () => {
   await refresh();
   message("Доска обновлена.");
 }));
+
+$("chat-older").addEventListener("click", () => run(async () => {
+  const page = await request(`/games/${game.game_id}/messages?before=${game.messages[0].id}`);
+  game.messages = page.messages.concat(game.messages);
+  game.has_older = page.has_older;
+  message("");
+}));
+
+$("chat-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const input = $("chat-text");
+  const text = input.value.trim();
+  if (!text || [...text].length > 300) {
+    message(errors["expected a message of 1 to 300 characters"], "error");
+    return;
+  }
+  run(async () => {
+    const sent = await request(`/games/${game.game_id}/messages`, "POST", { text });
+    game.messages.push(sent);
+    input.value = "";
+    input.focus();
+    message("");
+  });
+});
 
 board.addEventListener("click", (event) => {
   const cell = event.target.closest("button.cell");

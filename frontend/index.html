@@ -155,6 +155,27 @@
 
       <p id="message" role="status"></p>
       <p id="storage-warning" class="error" hidden>Хранилище вкладки недоступно. После перезагрузки ключ игрока будет потерян.</p>
+
+      <section id="chat" aria-labelledby="chat-title" hidden>
+        <div class="chat-heading">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/>
+          </svg>
+          <h2 id="chat-title">Чат партии</h2>
+          <button type="button" id="chat-older" aria-label="Показать предыдущие сообщения" hidden>Показать ещё</button>
+        </div>
+        <div id="chat-log" role="log" aria-labelledby="chat-title" tabindex="0"></div>
+        <form id="chat-form" hidden>
+          <input id="chat-text" aria-label="Сообщение в чат партии" autocomplete="off"
+                 placeholder="Сообщение для всех" title="До 300 символов" required>
+          <button type="submit" id="chat-send" aria-label="Отправить сообщение" title="Отправить">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m3 4 18 8-18 8 3-8-3-8zm3 8h15"/>
+            </svg>
+          </button>
+        </form>
+        <p class="note" id="chat-readonly">Только просмотр</p>
+      </section>
     </section>
   </main>
 
