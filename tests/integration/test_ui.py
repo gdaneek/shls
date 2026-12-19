@@ -188,7 +188,7 @@ def trace_requests(browser):
       window.__originalFetch ??= window.fetch;
       const p = window.__pollProbe = {
         gets: 0, posts: 0, active: 0, max: 0, fail: false, reply: null,
-        delay: 0, hiddenAt: null, hiddenGets: null
+        delay: 0, hiddenAt: null, hiddenGets: null, snapshots: 0
       };
       window.fetch = async (url, options) => {
         const method = options?.method || 'GET';
@@ -196,6 +196,10 @@ def trace_requests(browser):
         try {
           if (method === 'GET') {
             p.gets++;
+            if (p.limitStream && url.endsWith('/updates')) {
+              p.limitStream = false;
+              return new Response(null, {status: 429, headers: {'Retry-After': '2'}});
+            }
             if (p.delay) await new Promise(resolve => setTimeout(resolve, p.delay));
             if (p.fail) throw new TypeError('Injected offline error');
             if (p.reply) {
@@ -209,7 +213,15 @@ def trace_requests(browser):
               return new Response(null, {status: 429, headers: {'Retry-After': '1'}});
             }
           }
-          return await window.__originalFetch(url, options);
+          const response = await window.__originalFetch(url, options);
+          if (!url.endsWith('/updates') || !response.ok) return response;
+          const body = response.body.pipeThrough(new TransformStream({
+            transform(chunk, output) {
+              for (const byte of chunk) if (byte === 10) window.__pollProbe.snapshots++;
+              output.enqueue(chunk);
+            }
+          }));
+          return new Response(body, {headers: response.headers});
         } finally { p.active--; }
       };
       if (!window.__visibilityProbe) {
@@ -306,7 +318,7 @@ def browser_smoke(b, url):
 
 
 def chat_checks(b, white, black):
-    # A rejected POST keeps the draft. Only the next GET may be automatic.
+    # A rejected POST keeps the draft. The open stream stays connected.
     b.switch(black)
     b.wait("!document.querySelector('#chat-send').disabled")
     trace_requests(b)
@@ -314,12 +326,13 @@ def chat_checks(b, white, black):
     b.js("window.__pollProbe.limitOnce = true")
     b.click("#chat-send")
     b.wait("document.querySelector('#message').textContent.includes('Слишком много запросов')")
+    assert b.js("return document.body.innerText.split('Слишком много запросов').length === 2")
     assert b.js("return document.querySelector('#chat-text').value === 'Привет, <b>белые</b>!'")
-    b.wait("window.__pollProbe.gets === 1 && window.__pollProbe.active === 0")
+    b.wait("!document.querySelector('#message').textContent")
     assert b.js("return window.__pollProbe.posts === 1 && !document.querySelector('#chat-log p')")
     b.click("#chat-send")
     b.wait("document.querySelector('#chat-log p') && !document.querySelector('#chat-text').value")
-    assert b.js("return window.__pollProbe.posts === 2 && window.__pollProbe.gets === 1")
+    assert b.js("return window.__pollProbe.posts === 2 && window.__pollProbe.gets === 0")
 
     b.switch(white)
     b.wait("document.querySelector('#chat-log span')?.textContent === 'Привет, <b>белые</b>!'")
@@ -330,7 +343,7 @@ def chat_checks(b, white, black):
             && document.querySelector('.selected') === window.__selectedCell
             && window.__pollProbe.gets === 1;
     """)
-    print("PASS chat: draft survives 429, one game GET delivers plain text without clearing selection")
+    print("PASS chat: 429 displayed once, draft kept, stream delivers plain text without clearing selection")
 
 
 def browser_checks(browser, url, screenshot):
@@ -408,18 +421,20 @@ def browser_checks(browser, url, screenshot):
     trace_requests(b)
     b.click("#switch-game")
     b.fill("#connect-id", "draft")
-    b.wait("window.__pollProbe.gets >= 1 && window.__pollProbe.active === 0")
+    b.wait("window.__pollProbe.snapshots >= 2", seconds=12)
+    assert b.js("return window.__pollProbe.gets === 0")
     assert b.js("return document.querySelector('.selected') === window.__selectedCell && document.querySelector('#connect-id').value === 'draft'")
     b.fill("#connect-id", game)
     b.click("#switch-game")
-    print("PASS polling: unchanged state preserves selected piece, DOM and form input")
+    print("PASS stream: two updates without a new GET preserve selection, DOM and input")
 
-    # Start a manual refresh during a deliberately delayed automatic GET.
+    # A manual refresh neither opens another stream nor allows a second refresh.
     b.js("window.__pollProbe.delay = 400")
-    b.wait("window.__pollProbe.active === 1")
     b.click("#refresh")
+    b.wait("window.__pollProbe.active === 1 && document.querySelector('#refresh').disabled", seconds=2)
+    b.js("document.querySelector('#refresh').click()")
     b.wait("!document.querySelector('#refresh').disabled && window.__pollProbe.active === 0")
-    assert b.js("return window.__pollProbe.max") == 1
+    assert b.js("return window.__pollProbe.max === 1 && window.__pollProbe.gets === 1")
     b.js("window.__pollProbe.delay = 0")
     older_state = json.loads(fetch(url + f"/api/games/{game}")[2])
     # Replay an older chat page for the same version of the board.
@@ -434,10 +449,11 @@ def browser_checks(browser, url, screenshot):
     b.wait("document.querySelector('#game-version').textContent === '3'")
     assert b.js("return document.querySelectorAll('.cell:not(:disabled)').length") == 0
     b.js("window.__pollProbe.reply = " + json.dumps(older_state))
+    b.click("#refresh")
     b.wait("window.__pollProbe.reply === null && window.__pollProbe.active === 0")
     assert b.js("return document.querySelector('#game-version').textContent") == "3"
     assert b.js("return window.__pollProbe.max === 1 && window.__pollProbe.posts === 1")
-    print("PASS polling: requests serialized, POST not retried, older cached version ignored")
+    print("PASS stream: user requests serialized, POST not retried, older cached version ignored")
 
     b.switch(black)
     b.wait("document.querySelector('#turn-badge').textContent === 'Ваш ход'")
@@ -453,7 +469,7 @@ def browser_checks(browser, url, screenshot):
     assert b.js("return document.querySelector('#player-side').textContent") == "Белые"
     assert b.js("return document.querySelector('#account-role').textContent === 'Игрок' && !document.querySelector('#account-token').value")
     b.wait("document.querySelector('#turn-badge').textContent === 'Ваш ход'")
-    print("PASS polling: join and both moves arrive automatically, hidden tab pauses, return refreshes; reload preserves white")
+    print("PASS stream: join and moves arrive automatically, hidden tab pauses, return refreshes; reload preserves white")
 
     b.new_tab(url)
     assert b.js("return document.querySelector('#account-token').value === ''")
@@ -481,25 +497,30 @@ def browser_checks(browser, url, screenshot):
     assert b.js("return document.querySelectorAll('.cell:not(:disabled)').length === 0")
     assert b.js("return document.querySelector('#chat-form').hidden && document.querySelectorAll('#chat-log p').length === 1")
     trace_requests(b)
-    time.sleep(3)
-    assert b.js("return window.__pollProbe.gets") == 0
-    print("PASS polling: resignation arrives automatically and finished game stops polling")
+    time.sleep(5.5)
+    assert b.js("return window.__pollProbe.gets === 0 && window.__pollProbe.snapshots === 0")
+    print("PASS stream: resignation arrives automatically and finished game stops updates")
 
     b.click("#switch-game")
     b.click("#create")
     b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'")
     assert b.js("return !document.querySelector('#chat-form').hidden && !document.querySelector('#chat-log p')")
     trace_requests(b)
-    b.js("window.__pollProbe.fail = true")
-    b.wait("document.querySelector('#sync-status').textContent.includes('Повтор через 30 с')")
+    b.js("window.__pollProbe.limitStream = window.__pollProbe.fail = true")
+    b.wait("document.querySelector('#message').textContent.includes('через 2 с')", seconds=7)
+    assert b.js("return document.body.innerText.split('Слишком много запросов').length === 2")
+    b.wait("document.querySelector('#message').textContent.includes('через 1 с')", seconds=2)
+    assert b.js("return window.__pollProbe.gets === 1")
+    b.wait("document.querySelector('#sync-status').textContent.includes('Повтор через 5 с')", seconds=3)
     count = b.js("return window.__pollProbe.gets")
     time.sleep(2.2)
     assert b.js("return window.__pollProbe.gets") == count
     assert b.js("return document.querySelector('#finish').disabled")
     b.js("window.__pollProbe.fail = false")
-    b.wait("!document.querySelector('#finish').disabled && document.querySelector('#sync-status').textContent.includes('каждые 20 с')")
+    b.wait("!document.querySelector('#finish').disabled && document.querySelector('#sync-status').textContent.includes('каждые 5 с')", seconds=7)
     assert b.js("return window.__pollProbe.posts") == 0
-    print("PASS polling: injected network error backs off, marks stale state and recovers with GET only")
+    assert b.js("return window.__pollProbe.gets === 3 && !document.querySelector('#message').textContent")
+    print("PASS stream: one 429 countdown, Retry-After, offline backoff and recovery with GET only")
     b.click("#finish")
     b.command("POST", "/alert/accept", {})
     b.wait("document.querySelector('#turn-status').textContent === 'Игра закрыта'")
