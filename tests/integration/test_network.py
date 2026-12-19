@@ -52,7 +52,8 @@ class Network(unittest.TestCase):
 
     def test_allowed_connections(self):
         pairs = [
-            ("frontend", API_PUBLIC, 8000), ("game-api", PG, 5432),
+            ("frontend", "10.10.1.8", 8080), ("frontend-a", API_PUBLIC, 8000),
+            ("frontend-b", API_PUBLIC, 8000), ("game-api", PG, 5432),
             ("game-api", PG2, 5432), ("postgres", PG2, 5432),
             ("postgres-standby", PG, 5432), ("game-api", REDIS, 6379),
         ]
@@ -63,6 +64,7 @@ class Network(unittest.TestCase):
 
     def test_denied_connections(self):
         pairs = [
+            ("frontend", API_PUBLIC, 8000), ("frontend", "10.10.1.9", 8080),
             ("game-api", FRONTEND, 8080), ("event-worker", API_MSG, 8000),
             ("rabbitmq", API_MSG, 8000), ("redis", PG, 5432),
             ("postgres", REDIS, 6379), ("postgres", API_DATA, 8000),
