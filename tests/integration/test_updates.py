@@ -3,12 +3,11 @@
 import http.client
 import json
 import os
-import re
 import time
 import unittest
 from urllib.parse import urlsplit
 
-from support import client_tls, create_game, redis, request, sql
+from support import TOKEN_PATTERN, client_tls, create_game, redis, request, sql
 
 
 @unittest.skipUnless(os.environ.get("CHECKERS_HOST_TEST") == "1" or os.environ.get("FRONTEND_URL"),
@@ -28,8 +27,8 @@ class Updates(unittest.TestCase):
             self.assertEqual(stream.status, 200)
             self.assertEqual(stream.headers.get_content_type(), "application/x-ndjson")
             self.assertIn("no-store", stream.getheader("Cache-Control", ""))
-            line = stream.readline(128 * 1024)
-            self.assertFalse(re.search(rb"[a-f0-9]{64}|token", line, re.I))
+            line = stream.readline(128 * 1024).decode()
+            self.assertTrue(TOKEN_PATTERN.search(line) is None, "credentials in public stream")
             self.assertEqual(json.loads(line), white["game"])
             start = time.monotonic()
             self.assertEqual(json.loads(stream.readline()), white["game"])

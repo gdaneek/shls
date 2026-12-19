@@ -9,6 +9,7 @@ import json
 from math import ceil
 import os
 from pathlib import Path
+import re
 import signal
 import ssl
 import subprocess
@@ -23,6 +24,7 @@ SERVICES = (
     "redis", "rabbitmq", "rabbitmq-2", "rabbitmq-3",
 )
 BROKERS = ("rabbitmq", "rabbitmq-2", "rabbitmq-3")
+TOKEN_PATTERN = re.compile(r'[a-f0-9]{64}|"(?:player_token|access_token|token_hash)"\s*:', re.I)
 DISRUPTIVE = unittest.skipUnless(
     os.environ.get("CHECKERS_DISRUPTIVE") == "1", "set CHECKERS_DISRUPTIVE=1 on a demo stack")
 

@@ -3,10 +3,9 @@
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
-import re
 import unittest
 
-from support import create_game, outbox_empty, redis, request, sql, wait_for, worker_events
+from support import TOKEN_PATTERN, create_game, outbox_empty, redis, request, sql, wait_for, worker_events
 
 
 class Flows(unittest.TestCase):
@@ -53,8 +52,9 @@ class Flows(unittest.TestCase):
         self.assertEqual((status, final["status"], final["winner"]), (200, "finished", "black"))
         self.assertEqual(request("POST", moves, black, move)[0], 409)
         self.assertEqual(len(final["recent_moves"]), 2)
-        self.assertEqual(request("GET", self.path)[2], final)
-        self.assertFalse(re.search(r"[a-f0-9]{64}|token", json.dumps(final), re.I))
+        public = request("GET", self.path)[2]
+        self.assertTrue(TOKEN_PATTERN.search(json.dumps(public)) is None, "credentials in public game")
+        self.assertEqual(public, final)
         wait_for(lambda: outbox_empty(self.game))
         # Повторная доставка одного event_id допустима.
         events = wait_for(lambda: worker_events(self.game, "game.finished"))
