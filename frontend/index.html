@@ -44,10 +44,8 @@
     <aside aria-label="Сведения о партии">
       <div class="game-info panel">
         <div class="variant">
-          <svg class="icon" viewBox="0 0 36 32" aria-hidden="true">
-            <path d="M18 16c-4-6-6-8-9-8a8 8 0 0 0 0 16c7 0 11-16 18-16a8 8 0 0 1 0 16c-3 0-5-2-9-8Z"/>
-          </svg>
-          <div>Шашки 8×8<p>Без контроля времени</p></div>
+          <h2>Шашки 8×8</h2>
+          <p>Без контроля времени</p>
         </div>
         <div class="players">
           <div id="black-side">
@@ -61,22 +59,28 @@
             <span id="white-count" aria-label="Белых шашек"></span>
           </div>
         </div>
-        <div class="status">
-          <span id="game-status">Начальная позиция</span>
-          <span id="game-version" title="Версия позиции"></span>
-        </div>
-      </div>
-      <div id="invite" class="panel" hidden>
-        <label for="game-id">ID партии</label>
-        <div class="copy">
-          <textarea id="game-id" readonly rows="2" spellcheck="false"></textarea>
-          <button id="copy-id" type="button" aria-label="Скопировать ID" title="Скопировать ID">
+        <p id="game-status">Начальная позиция</p>
+        <div id="invite" hidden>
+          <button id="copy-link" type="button">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h9"/>
+              <path d="m9 15 6-6m-5 0 4-4a4.24 4.24 0 0 1 6 6l-4 4m-2 0-4 4a4.24 4.24 0 0 1-6-6l4-4"/>
             </svg>
+            Скопировать ссылку
           </button>
+          <details id="id-details">
+            <summary>ID партии</summary>
+            <div class="copy">
+              <textarea id="game-id" aria-label="ID партии" readonly rows="2" spellcheck="false"></textarea>
+              <button id="copy-id" type="button" aria-label="Скопировать ID" title="Скопировать ID">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h9"/>
+                </svg>
+              </button>
+            </div>
+            <a href="/" target="_blank" rel="noopener noreferrer">Вторая вкладка ↗</a>
+            <span id="game-version" title="Версия позиции"></span>
+          </details>
         </div>
-        <a href="/" target="_blank" rel="noopener noreferrer">Вторая вкладка ↗</a>
       </div>
       <section class="panel leaders" id="leaders" aria-labelledby="leaders-title">
         <div class="leaders-heading">
@@ -155,8 +159,8 @@
         <p class="note" id="restricted" hidden></p>
         <p id="judge-help" class="note" hidden>Откройте активную партию, чтобы выбрать нарушителя.</p>
         <form id="connect-form">
-          <label for="connect-id">Открыть партию по ID</label>
-          <input id="connect-id" name="game" type="text" maxlength="36" placeholder="ID партии" required autocomplete="off" autocapitalize="off" spellcheck="false">
+          <label for="connect-id">Открыть партию</label>
+          <input id="connect-id" name="game" type="text" maxlength="320" placeholder="ID или ссылка на партию" required autocomplete="off" autocapitalize="off" spellcheck="false">
           <button id="join" type="submit" hidden disabled>Присоединиться</button>
           <button id="open" type="submit">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">

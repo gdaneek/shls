@@ -9,7 +9,8 @@ const preview = [
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const sideName = { white: "Белые", black: "Чёрные" };
 const roleName = { player: "Игрок", registrar: "Регистратор", moderator: "Модератор", admin: "Администратор" };
-const statusName = { waiting: "Ожидание игрока", active: "Идёт игра", finished: "Завершена" };
+const statusName = { waiting: "Ожидание игрока", active: "Идёт игра", finished: "Партия завершена" };
+const gameLink = location.origin + "/#";
 const errors = {
   "a valid bearer access token is required": "Проверьте ключ учётной записи.",
   "insufficient access role": "У этой учётной записи нет прав на действие.",
@@ -275,6 +276,7 @@ function setGame(value) {
     if (value.recent_moves?.length === 0) replay.initial = value.board;
     $("move-list").replaceChildren();
     $("connect-id").value = value.game_id;
+    $("id-details").open = value.status === "waiting";
     $("chat-text").value = "";
   } else if ((game.messages.at(-1)?.id ?? 0) > (value.messages.at(-1)?.id ?? 0)) {
     // Chat advances independently of the board version.
@@ -411,7 +413,7 @@ function renderControls() {
   }
   $("invite").hidden = !game;
   $("refresh").disabled = busy || !game;
-  $("copy-id").disabled = busy || !game;
+  $("copy-id").disabled = $("copy-link").disabled = busy || !game;
   $("finish").hidden = !player;
   $("finish").disabled = busy || !game || !player || stale || game.status === "finished" || replay?.reviewing;
   $("finish").textContent = game?.status === "waiting" ? "Закрыть игру" : "Сдаться";
@@ -647,8 +649,9 @@ $("create").addEventListener("click", () => run(async () => {
 
 $("connect-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const id = $("connect-id").value.trim().toLowerCase();
-  if (!uuid.test(id)) { message("Введите полный ID игры в формате UUID.", "error"); return; }
+  const input = $("connect-id").value.trim();
+  const id = (input.startsWith(gameLink) ? input.slice(gameLink.length) : input).toLowerCase();
+  if (!uuid.test(id)) { message("Введите ID партии или ссылку с этого сайта.", "error"); return; }
   const joining = event.submitter?.id === "join";
   run(async () => {
     const credential = storedPlayer(id);
@@ -757,6 +760,16 @@ $("finish").addEventListener("click", () => {
     message(closing ? "" : "Вы сдались.");
   });
 });
+
+$("copy-link").onclick = async () => {
+  if (!game) return;
+  try {
+    await navigator.clipboard.writeText(gameLink + game.game_id);
+    message("Ссылка скопирована.");
+  } catch {
+    message("Скопируйте ссылку из адресной строки браузера.");
+  }
+};
 
 $("copy-id").addEventListener("click", async () => {
   if (!game) return;
