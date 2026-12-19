@@ -5,8 +5,14 @@ digraph Context {
   white [label="Игрок 1\nбелые", fillcolor="#ffffff"];
   black [label="Игрок 2\nчёрные", fillcolor="#ffffff"];
   observer [label="Зритель", fillcolor="#ffffff"];
+  registrar [label="Регистратор", fillcolor="#ffffff"];
+  moderator [label="Модератор", fillcolor="#ffffff"];
+  admin [label="Администратор", fillcolor="#ffffff"];
   system [label="Mini Checkers\nигровой сервис", fillcolor="#dfeffa"];
   white -> system [label="создание / ход"];
   black -> system [label="присоединение / ход"];
-  observer -> system [label="чтение состояния"];
+  observer -> system [label="просмотр партии и чата"];
+  registrar -> system [label="регистрация игроков"];
+  moderator -> system [label="блокировка участника"];
+  admin -> system [label="учётные записи и решения по банам"];
 }

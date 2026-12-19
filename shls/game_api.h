@@ -14,6 +14,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -27,7 +28,7 @@ namespace mini_checkers {
  * @details PostgreSQL хранит состояние и события одной атомарной операции.
  * После записи обработчик инвалидирует кеш; публикацию в RabbitMQ выполняет
  * EventPublisher независимо от HTTP-ответа. Для записи в игру нужен bearer-ключ
- * роли player или admin, для управления пользователями — admin. Отсутствующий
+ * роли player, для назначения ролей — admin. Отсутствующий
  * или недействительный ключ даёт HTTP 401, недостаточная роль — HTTP 403.
  * Ход и завершение партии дополнительно требуют токен стороны X-Player-Token
  * того же пользователя, который занял сторону.
@@ -74,6 +75,8 @@ class GameApi {
   static Response JsonResponse(drogon::HttpStatusCode code, const Json::Value& body);
   /// @brief Ошибка в общем формате API.
   static Response ErrorResponse(drogon::HttpStatusCode code, std::string_view message);
+  /// @brief Проверяет формат UUID и приводит буквы к нижнему регистру.
+  static std::optional<std::string> NormalizeGameId(std::string id);
   /// @brief Одинаковый ответ для неизвестной партии и неверного UUID.
   static Response GameNotFound();
   /// @brief Возвращает HTTP 409 при конфликте версий партии.
@@ -89,20 +92,49 @@ class GameApi {
   static std::string BearerHash(const Request& request);
   /// @brief HTTP 401 с заголовком WWW-Authenticate.
   static Response BearerRequired();
+  /// @brief Проверяет формат имени учётной записи.
+  static bool ValidUsername(const std::string& name);
+
+  /// @brief Владелец ключа. У бывших зрителей роли нет.
+  struct Account {
+    std::string username;             ///< Имя владельца ключа.
+    std::optional<std::string> role;  ///< Текущая роль, если назначена.
+    bool banned = false;              ///< Действует ли блокировка.
+  };
+
+  /// @brief Находит владельца ключа без проверки прав. Возвращает ошибку или nullptr.
+  drogon::Task<Response> Authenticate(const std::string& token_hash, Account& account);
 
   /// @brief Действие, для которого проверяются права владельца ключа.
   enum class Access {
-    kPlay,        ///< Создание и изменение партии.
-    kManageUsers  ///< Создание пользователей и назначение ролей.
+    kPlay,      ///< Создание и изменение партии.
+    kRegister,  ///< Выдача ключа новой учётной записи.
+    kModerate,  ///< Блокировка участника до рассмотрения случая.
+    kAdmin      ///< Назначение ролей и другие действия администратора.
   };
 
   /// @brief Проверяет ключ и роль. При успехе заполняет запрошенное имя и возвращает nullptr.
   drogon::Task<Response> CheckAccess(std::string token_hash, Access access,
                                      std::string* username = nullptr);
-  /// @brief Создаёт пользователя и однократно выдаёт ключ администратору.
+  /// @brief Возвращает администратору имена пользователей, их роли и статус блокировки.
+  drogon::Task<Response> ListUsers(Request request);
+  /// @brief Создаёт пользователя. Регистратор может выдать ключ только новому игроку.
   drogon::Task<Response> CreateUser(Request request);
   /// @brief Изменяет роль пользователя. Администратор сохраняет свою роль.
   drogon::Task<Response> ChangeRole(Request request, std::string username);
+
+  /// @brief Идентификатор запроса для всех событий одной операции.
+  static std::string RequestId(const Request& request);
+  /// @brief Блокирует выбранную сторону активной игры до разбирательства.
+  drogon::Task<Response> BanPlayer(Request request, std::string game_id);
+  /// @brief Сбрасывает кеш закрытых партий и возвращает запись блокировки.
+  drogon::Task<Response> BanResponse(Json::Value ban);
+  /// @brief Возвращает историю блокировок с фильтрами по игроку и состоянию.
+  drogon::Task<Response> ListBans(Request request);
+  /// @brief Блокирует игрока по имени на срок или бессрочно по решению администратора.
+  drogon::Task<Response> CreateBan(Request request);
+  /// @brief Назначает срок, подтверждает бессрочный бан или снимает блокировку.
+  drogon::Task<Response> ReviewBan(Request request, std::string id);
 
   /**
    * @brief Создаёт ожидающую партию и выдаёт токен белых.
@@ -128,14 +160,25 @@ class GameApi {
 
   /**
    * @brief Читает партию из кеша, обращаясь к PostgreSQL при промахе или ошибке.
-   * @param[in] request HTTP-запрос; его содержимое этим обработчиком не используется.
    * @param[in] game_id UUID партии из маршрута.
    * @return Задача с JSON-ответом: 200 с состоянием партии, 404 для неверного
    * или отсутствующего UUID, 503 при ошибке чтения БД.
    * @note Чтение не требует токена. Успешный ответ содержит X-Cache:
    * HIT, MISS или BYPASS. Ошибка Redis не препятствует чтению из PostgreSQL.
    */
-  drogon::Task<Response> GetGame(Request request, std::string game_id);
+  drogon::Task<Response> GetGame(std::string game_id);
+
+  /**
+   * @brief Передаёт состояние партии с чатом по одной строке JSON каждые три секунды.
+   * @param[in] game_id UUID партии.
+   * @param[in] snapshot Первый успешный ответ GetGame.
+   * @param[in] stream Поток HTTP-ответа.
+   * @param[in] connection Слабая ссылка для проверки соединения перед чтением.
+   * @return Фоновая задача до конца партии, разрыва связи или истечения пяти минут.
+   */
+  drogon::AsyncTask SendUpdates(std::string game_id, Response snapshot,
+                                drogon::ResponseStreamPtr stream,
+                                std::weak_ptr<trantor::TcpConnection> connection);
 
   /**
    * @brief Проверяет права и сохраняет допустимый ход с оптимистической проверкой версии.
@@ -162,6 +205,17 @@ class GameApi {
    */
   drogon::Task<Response> FinishGame(Request request, std::string game_id);
 
+  /// @brief Сохраняет сообщение от имени участника незавершённой партии.
+  drogon::Task<Response> PostMessage(Request request, std::string game_id);
+
+  /// @brief Читает сообщения до указанного идентификатора или последние сообщения.
+  drogon::Task<Response> GetMessages(Request request, std::string game_id);
+  /// @brief Добавляет страницу чата в JSON. Возвращает false для неизвестной партии.
+  drogon::Task<bool> LoadMessages(const std::string& game_id, Json::Value& body,
+                                 std::int64_t before = 0);
+  /// @brief Дополняет подтверждённую запись историей чата, сохраняя успех самой записи.
+  drogon::Task<> AttachChat(Json::Value& state);
+
   /// @brief Возможные результаты попытки занять место чёрных.
   enum class JoinResult {
     kJoined,     ///< Второй игрок присоединился.
@@ -169,12 +223,14 @@ class GameApi {
     kNotWaiting  ///< Партия уже началась или закончилась.
   };
 
-  /// @brief Сохраняет партию, хеш ключа белых и первое событие. Возвращает позицию.
-  drogon::Task<GameState> InsertGame(const std::string& username, const std::string& token,
-                                     const std::string& request_id);
+  /// @brief Сохраняет партию, ключ белых и событие. При потере прав возвращает nullopt.
+  drogon::Task<std::optional<GameState>> InsertGame(
+      const std::string& username, const std::string& token, const std::string& request_id);
   /// @brief Занимает сторону чёрных в партии game.id и заполняет состояние после входа.
   drogon::Task<JoinResult> AddOpponent(GameState& game, const std::string& username,
                                        const std::string& token, const std::string& request_id);
+  /// @brief Читает доску и последние сообщения в одном снимке PostgreSQL.
+  drogon::Task<bool> LoadSnapshot(const std::string& game_id, Json::Value& body);
   /// @brief Загружает состояние из PostgreSQL. Возвращает false для неизвестного UUID.
   drogon::Task<bool> LoadGame(const std::string& game_id, GameState& game);
   /// @brief Считает первую десятку по числу побед в партиях разных пользователей.

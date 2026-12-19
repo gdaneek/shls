@@ -16,14 +16,13 @@ COPY src ./src
 COPY tests ./tests
 COPY infra/postgres/schema.sql ./infra/postgres/schema.sql
 
-# The cache mount keeps downloaded dependencies and object files between
-# builds, so a code change does not re-clone and rebuild Drogon.
+# Share only dependencies. A different worktree can contain older source
+# timestamps than the last build, which would reuse stale application objects.
 RUN --mount=type=cache,target=/build,sharing=locked \
-    cmake -S . -B /build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
-    && cmake --build /build --parallel 4 \
-    && ctest --test-dir /build --output-on-failure \
-    && mkdir -p /src/build \
-    && cp /build/game-api /build/event-worker /src/build/
+    cmake -S . -B build -DFETCHCONTENT_BASE_DIR=/build/_deps \
+          -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+    && cmake --build build --parallel 4 \
+    && ctest --test-dir build --output-on-failure
 
 FROM debian:bookworm-slim AS runtime
 

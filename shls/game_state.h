@@ -22,6 +22,7 @@ struct GameState {
   std::string status;  ///< waiting, active или finished.
   Position position;   ///< Доска, очередь хода и цепочка взятий.
   std::string winner;  ///< Сторона победителя или пустая строка.
+  std::string finish_reason;  ///< ban для партии, закрытой при блокировке.
   int version = 0;     ///< Версия строки для проверки конкурентной записи.
   std::string white_username;  ///< Имя белых, пустое для старых партий.
   std::string black_username;  ///< Имя чёрных, пустое до входа или для старых партий.
@@ -33,6 +34,8 @@ Json::Value ParseJson(const std::string& text);
 std::string Serialize(const Json::Value& value);
 /// @brief Возвращает координаты клетки или JSON null для отсутствующей клетки.
 Json::Value CellJson(int index);
+/// @brief Проверяет непустой текст UTF-8 длиной до 300 символов без нулевого байта.
+bool ValidMessageText(const std::string& text);
 /// @brief Читает пару целых координат из запроса.
 std::optional<Cell> ParseCell(const Json::Value& value);
 /// @brief Формирует состояние доски и допустимые ходы для ответа и кеша.

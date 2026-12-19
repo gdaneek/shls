@@ -56,6 +56,20 @@ class RecordingDbClient : public drogon::orm::DbClient {
   }
 };
 
+TEST(GameApi, ValidatesChatLengthAndEncoding) {
+  EXPECT_FALSE(ValidMessageText(""));
+  EXPECT_FALSE(ValidMessageText(" \n\t\u00a0"));
+  EXPECT_FALSE(ValidMessageText("\u2003\u3000\u202f\ufeff"));
+  EXPECT_FALSE(ValidMessageText(std::string("t\0x", 3)));
+  EXPECT_FALSE(ValidMessageText("\xc0\x80"));
+  EXPECT_FALSE(ValidMessageText("x\xe0"));
+  EXPECT_FALSE(ValidMessageText("\xed\xa0\x80"));
+  std::string message;
+  for (int i = 0; i < 150; ++i) message += "я😀";
+  EXPECT_TRUE(ValidMessageText(message));
+  EXPECT_FALSE(ValidMessageText(message + "a"));
+}
+
 TEST(GameApi, RejectsMissingOrEmptySchema) {
   GameApi api(nullptr, nullptr, 60);
   EXPECT_THROW(api.CreateSchema("/dev/null/schema.sql"), std::runtime_error);
@@ -93,11 +107,20 @@ TEST(GameApi, RegistersGameRoutes) {
   EXPECT_TRUE(registered("/games", drogon::Post));
   EXPECT_TRUE(registered("/leaderboard", drogon::Get));
   EXPECT_TRUE(registered("/games/{id}", drogon::Get));
+  EXPECT_TRUE(registered("/games/{id}/updates", drogon::Get));
   EXPECT_TRUE(registered("/games/{id}/join", drogon::Post));
   EXPECT_TRUE(registered("/games/{id}/moves", drogon::Post));
+  EXPECT_TRUE(registered("/games/{id}/ban", drogon::Post));
+  EXPECT_TRUE(registered("/games/{id}/messages", drogon::Post));
+  EXPECT_TRUE(registered("/games/{id}/messages", drogon::Get));
   EXPECT_TRUE(registered("/games/{id}/finish", drogon::Post));
+  EXPECT_TRUE(registered("/me", drogon::Get));
+  EXPECT_TRUE(registered("/users", drogon::Get));
   EXPECT_TRUE(registered("/users", drogon::Post));
   EXPECT_TRUE(registered("/users/{username}", drogon::Patch));
+  EXPECT_TRUE(registered("/bans", drogon::Get));
+  EXPECT_TRUE(registered("/bans", drogon::Post));
+  EXPECT_TRUE(registered("/bans/{id}", drogon::Patch));
 }
 
 TEST(EventPublisher, ReadsOutboxAndStopsWhenDatabaseFails) {

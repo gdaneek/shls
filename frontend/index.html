@@ -6,7 +6,7 @@
   <title>Mini Checkers — шашки вдвоём</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23262523'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23f3f1ed' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/style.css">
-  <script src="/app.js" defer></script>
+  <script src="/app.js?v=3" defer></script>
 </head>
 <body>
   <header>
@@ -21,7 +21,8 @@
       <span>mini<strong>checkers</strong></span>
     </a>
     <nav aria-label="Игра">
-      <button id="switch-game" type="button">Играть</button>
+      <button id="switch-game" type="button">Партии</button>
+      <a id="management" href="/admin" hidden>Управление</a>
       <button id="show-rules" type="button" aria-haspopup="dialog">Правила игры</button>
     </nav>
     <fieldset aria-label="Цвет доски">
@@ -29,6 +30,10 @@
       <input type="radio" name="theme" value="green" aria-label="Зелёная доска" title="Зелёная доска">
       <input type="radio" name="theme" value="blue" aria-label="Синяя доска" title="Синяя доска">
     </fieldset>
+    <div id="account" hidden>
+      <div><span id="account-name"></span><span id="account-role"></span></div>
+      <button id="logout" type="button">Выйти</button>
+    </div>
   </header>
 
   <main>
@@ -104,32 +109,37 @@
 
     <section class="controls panel" aria-label="Управление игрой">
       <div id="lobby">
-        <h1>Новая партия</h1>
-        <div class="create-game">
+        <h1 id="lobby-title">Вход</h1>
+        <form id="login-form" autocomplete="off">
           <label for="account-token">Ключ учётной записи</label>
           <div class="key">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M10.5 13.5a6 6 0 1 1 3 3l-2 2H8v3H3v-4.5Z"/>
               <circle cx="17" cy="7" r="1"/>
             </svg>
-            <input id="account-token" type="password" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Ключ от администратора">
+            <input id="account-token" type="password" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Вставьте ключ" required>
           </div>
-          <button id="create" type="button">
+          <button id="login" type="submit" class="primary">Войти</button>
+        </form>
+        <div id="new-game" hidden>
+          <button id="create" class="primary" type="button">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
             Создать игру
           </button>
           <p class="note">Вы начнёте за белых</p>
         </div>
+        <p class="note" id="restricted" hidden></p>
+        <p id="judge-help" class="note" hidden>Откройте активную партию, чтобы выбрать нарушителя.</p>
         <form id="connect-form">
-          <label for="connect-id">Войти по ID</label>
+          <label for="connect-id">Открыть партию по ID</label>
           <input id="connect-id" name="game" type="text" maxlength="36" placeholder="ID партии" required autocomplete="off" autocapitalize="off" spellcheck="false">
-          <button id="join" type="submit">Присоединиться</button>
+          <button id="join" type="submit" hidden disabled>Присоединиться</button>
           <button id="open" type="submit">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
               <circle cx="12" cy="12" r="3"/>
             </svg>
-            Смотреть без ключа
+            <span id="watch-label">Смотреть без ключа</span>
           </button>
         </form>
       </div>
@@ -148,15 +158,57 @@
             Обновить
           </button>
           <button id="finish" type="button">Сдаться</button>
+          <button id="moderate" type="button" aria-haspopup="dialog" hidden>Заблокировать</button>
         </div>
         <div class="player">Ваша сторона<span id="player-side"></span></div>
         <p class="note" id="sync-status" role="status"></p>
       </div>
 
       <p id="message" role="status"></p>
-      <p id="storage-warning" class="error" hidden>Хранилище вкладки недоступно. После перезагрузки ключ игрока будет потерян.</p>
+      <p id="storage-warning" class="error" hidden>Хранилище вкладки недоступно. После перезагрузки ключи будут потеряны.</p>
+
+      <section id="chat" aria-labelledby="chat-title" hidden>
+        <div class="chat-heading">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/>
+          </svg>
+          <h2 id="chat-title">Чат партии</h2>
+          <button type="button" id="chat-older" aria-label="Показать предыдущие сообщения" hidden>Показать ещё</button>
+        </div>
+        <div id="chat-log" role="log" aria-labelledby="chat-title" tabindex="0"></div>
+        <form id="chat-form" hidden>
+          <input id="chat-text" aria-label="Сообщение в чат партии" autocomplete="off"
+                 placeholder="Сообщение для всех" title="До 300 символов" required>
+          <button type="submit" id="chat-send" aria-label="Отправить сообщение" title="Отправить">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m3 4 18 8-18 8 3-8-3-8zm3 8h15"/>
+            </svg>
+          </button>
+        </form>
+        <p class="note" id="chat-readonly">Только просмотр</p>
+      </section>
     </section>
   </main>
+
+  <dialog id="report" aria-labelledby="report-title">
+    <h2 id="report-title">Блокировка игрока</h2>
+    <form id="ban-form" autocomplete="off">
+      <label for="ban-side">Участник партии</label>
+      <select id="ban-side" required>
+        <option value="" disabled selected>Выберите игрока</option>
+        <option value="white"></option>
+        <option value="black"></option>
+      </select>
+      <label for="ban-reason">Причина для чата</label>
+      <textarea id="ban-reason" required rows="3" placeholder="Причину увидят все зрители"></textarea>
+      <p class="note">Во всех активных партиях игрок получит техническое поражение. Без решения администратора бан снимется через 30 суток.</p>
+      <p class="feedback" role="status"></p>
+      <div class="actions">
+        <button type="button" id="cancel-ban">Отмена</button>
+        <button type="submit" id="confirm-ban" class="danger">Заблокировать</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="rules" aria-labelledby="rules-title">
     <form method="dialog">

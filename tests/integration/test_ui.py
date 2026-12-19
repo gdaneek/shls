@@ -151,18 +151,20 @@ class Browser:
         self.command("POST", "/window", {"handle": handle})
 
 
-def http_checks(url, full):
+def http_checks(url, full, http_only=False):
     status, headers, page = fetch(url + "/")
     assert status == 200 and b'id="board"' in page and b'/app.js' in page
     assert headers["X-Content-Type-Options"] == "nosniff"
     assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
     assert "font-src 'self'" in headers["Content-Security-Policy"]
     assert headers["Cache-Control"] == "no-store"
-    status, headers, body = fetch(url + "/api/hello")
-    assert status == 200 and json.loads(body) == {"message": "hello-world"}
-    assert headers["Cache-Control"] == "no-store"
+    # Reserve three quota slots for login, create and close in the browser.
+    if full or http_only:
+        status, headers, body = fetch(url + "/api/hello")
+        assert status == 200 and json.loads(body) == {"message": "hello-world"}
+        assert headers["Cache-Control"] == "no-store"
     if not full:
-        print("PASS HTTPS: frontend, security headers and Game API")
+        print("PASS HTTPS: frontend and security headers")
         return
     for path, mime in [("/app.js", "javascript"), ("/style.css", "text/css")]:
         status, headers, body = fetch(url + path)
@@ -186,7 +188,7 @@ def trace_requests(browser):
       window.__originalFetch ??= window.fetch;
       const p = window.__pollProbe = {
         gets: 0, posts: 0, active: 0, max: 0, fail: false, reply: null,
-        delay: 0, hiddenAt: null, hiddenGets: null
+        delay: 0, hiddenAt: null, hiddenGets: null, snapshots: 0
       };
       window.fetch = async (url, options) => {
         const method = options?.method || 'GET';
@@ -194,14 +196,32 @@ def trace_requests(browser):
         try {
           if (method === 'GET') {
             p.gets++;
+            if (p.limitStream && url.endsWith('/updates')) {
+              p.limitStream = false;
+              return new Response(null, {status: 429, headers: {'Retry-After': '2'}});
+            }
             if (p.delay) await new Promise(resolve => setTimeout(resolve, p.delay));
             if (p.fail) throw new TypeError('Injected offline error');
             if (p.reply) {
               const reply = p.reply; p.reply = null;
               return new Response(JSON.stringify(reply), {status: 200});
             }
-          } else p.posts++;
-          return await window.__originalFetch(url, options);
+          } else {
+            p.posts++;
+            if (p.limitOnce) {
+              p.limitOnce = false;
+              return new Response(null, {status: 429, headers: {'Retry-After': '1'}});
+            }
+          }
+          const response = await window.__originalFetch(url, options);
+          if (!url.endsWith('/updates') || !response.ok) return response;
+          const body = response.body.pipeThrough(new TransformStream({
+            transform(chunk, output) {
+              for (const byte of chunk) if (byte === 10) window.__pollProbe.snapshots++;
+              output.enqueue(chunk);
+            }
+          }));
+          return new Response(body, {headers: response.headers});
         } finally { p.active--; }
       };
       if (!window.__visibilityProbe) {
@@ -215,14 +235,21 @@ def trace_requests(browser):
     """)
 
 
+def login_player(b):
+    b.fill("#account-token", player_access_key())
+    b.click("#login")
+    b.wait("document.querySelector('#account-role').textContent === 'Игрок'")
+    assert b.js("return !document.querySelector('#account-token').value")
+
+
 def capture_checks(b, url, screenshot):
     white = b.new_tab(url)
-    b.fill("#account-token", player_access_key())
+    login_player(b)
     b.click("#create")
     b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'")
     game = b.js("return document.querySelector('#game-id').value")
     black = b.new_tab(url)
-    b.fill("#account-token", player_access_key())
+    login_player(b)
     b.fill("#connect-id", game)
     b.click("#join")
     b.wait("document.querySelector('#player-side').textContent === 'Чёрные'")
@@ -278,10 +305,9 @@ def capture_checks(b, url, screenshot):
 
 def browser_smoke(b, url):
     b.new_tab(url)
-    b.click("#create")
-    b.wait("document.querySelector('#message').textContent.includes('ключ учётной записи')")
+    assert b.js("return document.querySelector('#join').hidden && !document.querySelector('#login-form').hidden")
     if os.environ.get("CHECKERS_ACCESS_TOKEN"):
-        b.fill("#account-token", player_access_key())
+        login_player(b)
         b.click("#create")
         b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'")
         assert b.js("return document.querySelectorAll('.piece').length") == 24
@@ -289,6 +315,35 @@ def browser_smoke(b, url):
         b.command("POST", "/alert/accept", {})
         b.wait("document.querySelector('#game-status').textContent === 'Завершена'")
     print("PASS Firefox: game board and player controls")
+
+
+def chat_checks(b, white, black):
+    # A rejected POST keeps the draft. The open stream stays connected.
+    b.switch(black)
+    b.wait("!document.querySelector('#chat-send').disabled")
+    trace_requests(b)
+    b.fill("#chat-text", "Привет, <b>белые</b>!")
+    b.js("window.__pollProbe.limitOnce = true")
+    b.click("#chat-send")
+    b.wait("document.querySelector('#message').textContent.includes('Слишком много запросов')")
+    assert b.js("return document.body.innerText.split('Слишком много запросов').length === 2")
+    assert b.js("return document.querySelector('#chat-text').value === 'Привет, <b>белые</b>!'")
+    b.wait("!document.querySelector('#message').textContent")
+    assert b.js("return window.__pollProbe.posts === 1 && !document.querySelector('#chat-log p')")
+    b.click("#chat-send")
+    b.wait("document.querySelector('#chat-log p') && !document.querySelector('#chat-text').value")
+    assert b.js("return window.__pollProbe.posts === 2 && window.__pollProbe.gets === 0")
+
+    b.switch(white)
+    b.wait("document.querySelector('#chat-log span')?.textContent === 'Привет, <b>белые</b>!'")
+    assert b.js("""
+        return !document.querySelector('#chat-log span b')
+            && document.querySelector('#chat-log b').textContent === document.querySelector('#black-name').textContent
+            && document.querySelector('#game-version').textContent === '2'
+            && document.querySelector('.selected') === window.__selectedCell
+            && window.__pollProbe.gets === 1;
+    """)
+    print("PASS chat: 429 displayed once, draft kept, stream delivers plain text without clearing selection")
 
 
 def browser_checks(browser, url, screenshot):
@@ -327,7 +382,7 @@ def browser_checks(browser, url, screenshot):
     b.wait("document.querySelector('#rules').open")
     b.click("#rules button")
     b.wait("!document.querySelector('#rules').open")
-    b.fill("#account-token", player_access_key())
+    login_player(b)
     b.fill("#connect-id", "not-a-game")
     b.click("#join")
     b.wait("document.querySelector('#message').classList.contains('error')")
@@ -349,7 +404,7 @@ def browser_checks(browser, url, screenshot):
     b.switch(black)
     b.wait("document.querySelectorAll('.cell').length === 64")
     assert b.js("return sessionStorage.length") == 0
-    b.fill("#account-token", player_access_key())
+    login_player(b)
     b.fill("#connect-id", game)
     b.click("#join")
     b.wait("document.querySelector('#player-side').textContent === 'Чёрные'")
@@ -362,22 +417,31 @@ def browser_checks(browser, url, screenshot):
     b.click('[data-row="5"][data-col="0"]')
     assert b.js("return document.querySelectorAll('.cell.legal').length") == 1
     b.js("window.__selectedCell = document.querySelector('.selected')")
+    chat_checks(b, white, black)
+    trace_requests(b)
     b.click("#switch-game")
     b.fill("#connect-id", "draft")
-    b.wait("window.__pollProbe.gets >= 1 && window.__pollProbe.active === 0")
+    b.wait("window.__pollProbe.snapshots >= 2", seconds=8)
+    assert b.js("return window.__pollProbe.gets === 0")
     assert b.js("return document.querySelector('.selected') === window.__selectedCell && document.querySelector('#connect-id').value === 'draft'")
     b.fill("#connect-id", game)
     b.click("#switch-game")
-    print("PASS polling: unchanged state preserves selected piece, DOM and form input")
+    print("PASS stream: two updates without a new GET preserve selection, DOM and input")
 
-    # Start a manual refresh during a deliberately delayed automatic GET.
+    # A manual refresh neither opens another stream nor allows a second refresh.
     b.js("window.__pollProbe.delay = 400")
-    b.wait("window.__pollProbe.active === 1")
     b.click("#refresh")
+    b.wait("window.__pollProbe.active === 1 && document.querySelector('#refresh').disabled", seconds=2)
+    b.js("document.querySelector('#refresh').click()")
     b.wait("!document.querySelector('#refresh').disabled && window.__pollProbe.active === 0")
-    assert b.js("return window.__pollProbe.max") == 1
+    assert b.js("return window.__pollProbe.max === 1 && window.__pollProbe.gets === 1")
     b.js("window.__pollProbe.delay = 0")
     older_state = json.loads(fetch(url + f"/api/games/{game}")[2])
+    # Replay an older chat page for the same version of the board.
+    b.js("window.__pollProbe.reply = " + json.dumps(older_state | {"messages": []}))
+    b.click("#refresh")
+    b.wait("window.__pollProbe.reply === null && !document.querySelector('#refresh').disabled")
+    assert b.js("return document.querySelector('#chat-log span')?.textContent") == "Привет, <b>белые</b>!"
     for side, name in older_state["players"].items():
         assert name and b.js(f"return document.querySelector('#{side}-name').textContent") == name
     screenshot.write_bytes(base64.b64decode(b.command("GET", "/screenshot")))
@@ -385,10 +449,11 @@ def browser_checks(browser, url, screenshot):
     b.wait("document.querySelector('#game-version').textContent === '3'")
     assert b.js("return document.querySelectorAll('.cell:not(:disabled)').length") == 0
     b.js("window.__pollProbe.reply = " + json.dumps(older_state))
+    b.click("#refresh")
     b.wait("window.__pollProbe.reply === null && window.__pollProbe.active === 0")
     assert b.js("return document.querySelector('#game-version').textContent") == "3"
     assert b.js("return window.__pollProbe.max === 1 && window.__pollProbe.posts === 1")
-    print("PASS polling: requests serialized, POST not retried, older cached version ignored")
+    print("PASS stream: user requests serialized, POST not retried, older cached version ignored")
 
     b.switch(black)
     b.wait("document.querySelector('#turn-badge').textContent === 'Ваш ход'")
@@ -402,9 +467,9 @@ def browser_checks(browser, url, screenshot):
     b.command("POST", "/refresh", {})
     b.wait("document.querySelector('#game-id').value !== '' && !document.querySelector('#refresh').disabled")
     assert b.js("return document.querySelector('#player-side').textContent") == "Белые"
-    assert b.js("return document.querySelector('#account-token').value.length === 64")
+    assert b.js("return document.querySelector('#account-role').textContent === 'Игрок' && !document.querySelector('#account-token').value")
     b.wait("document.querySelector('#turn-badge').textContent === 'Ваш ход'")
-    print("PASS polling: join and both moves arrive automatically, hidden tab pauses, return refreshes; reload preserves white")
+    print("PASS stream: join and moves arrive automatically, hidden tab pauses, return refreshes; reload preserves white")
 
     b.new_tab(url)
     assert b.js("return document.querySelector('#account-token').value === ''")
@@ -412,11 +477,11 @@ def browser_checks(browser, url, screenshot):
     b.click("#open")
     b.wait("document.querySelector('#player-side').textContent === 'Зритель'")
     assert b.js("return document.querySelector('#finish').disabled && document.querySelectorAll('.cell:not(:disabled)').length === 0")
+    assert b.js("return document.querySelector('#chat-form').hidden && document.querySelector('#chat-log p') !== null")
     b.click("#switch-game")
-    b.click("#join")
-    b.wait("document.querySelector('#message').classList.contains('error')")
+    assert b.js("return document.querySelector('#join').hidden && document.querySelector('#new-game').hidden")
     assert b.js("return document.querySelector('#player-side').textContent") == "Зритель"
-    b.fill("#account-token", player_access_key())
+    login_player(b)
     b.click("#join")
     b.wait("document.querySelector('#message').textContent.includes('нельзя занять место')")
     assert b.js("return document.querySelector('#player-side').textContent") == "Зритель"
@@ -430,25 +495,32 @@ def browser_checks(browser, url, screenshot):
     b.switch(white)
     b.wait("document.querySelector('#game-status').textContent === 'Завершена'")
     assert b.js("return document.querySelectorAll('.cell:not(:disabled)').length === 0")
+    assert b.js("return document.querySelector('#chat-form').hidden && document.querySelectorAll('#chat-log p').length === 1")
     trace_requests(b)
-    time.sleep(3)
-    assert b.js("return window.__pollProbe.gets") == 0
-    print("PASS polling: resignation arrives automatically and finished game stops polling")
+    time.sleep(3.5)
+    assert b.js("return window.__pollProbe.gets === 0 && window.__pollProbe.snapshots === 0")
+    print("PASS stream: resignation arrives automatically and finished game stops updates")
 
     b.click("#switch-game")
     b.click("#create")
     b.wait("document.querySelector('#game-status').textContent === 'Ожидание игрока'")
+    assert b.js("return !document.querySelector('#chat-form').hidden && !document.querySelector('#chat-log p')")
     trace_requests(b)
-    b.js("window.__pollProbe.fail = true")
-    b.wait("document.querySelector('#sync-status').textContent.includes('Повтор через 30 с')")
+    b.js("window.__pollProbe.limitStream = window.__pollProbe.fail = true")
+    b.wait("document.querySelector('#message').textContent.includes('через 2 с')", seconds=7)
+    assert b.js("return document.body.innerText.split('Слишком много запросов').length === 2")
+    b.wait("document.querySelector('#message').textContent.includes('через 1 с')", seconds=2)
+    assert b.js("return window.__pollProbe.gets === 1")
+    b.wait("document.querySelector('#sync-status').textContent.includes('Повтор через 3 с')", seconds=3)
     count = b.js("return window.__pollProbe.gets")
-    time.sleep(2.2)
+    time.sleep(1.5)
     assert b.js("return window.__pollProbe.gets") == count
     assert b.js("return document.querySelector('#finish').disabled")
     b.js("window.__pollProbe.fail = false")
-    b.wait("!document.querySelector('#finish').disabled && document.querySelector('#sync-status').textContent.includes('каждые 20 с')")
+    b.wait("!document.querySelector('#finish').disabled && document.querySelector('#sync-status').textContent.includes('каждые 3 с')", seconds=5)
     assert b.js("return window.__pollProbe.posts") == 0
-    print("PASS polling: injected network error backs off, marks stale state and recovers with GET only")
+    assert b.js("return window.__pollProbe.gets === 3 && !document.querySelector('#message').textContent")
+    print("PASS stream: one 429 countdown, Retry-After, offline backoff and recovery with GET only")
     b.click("#finish")
     b.command("POST", "/alert/accept", {})
     b.wait("document.querySelector('#turn-status').textContent === 'Игра закрыта'")
@@ -463,29 +535,33 @@ def main():
     mode.add_argument("--docker-bridge", action="store_true", help="проверить WAF через TCP-туннель Docker")
     mode.add_argument("--full", action="store_true", help="проверить игру на отдельном тестовом входе")
     parser.add_argument("--http-only", action="store_true")
-    args = parser.parse_args()
+    run_browser(**vars(parser.parse_args()))
+
+
+def run_browser(scenario=None, *, full=True, docker_bridge=False, http_only=False):
     os.chdir(ROOT)
     with interruptible(), ExitStack() as cleanup:
         url = os.environ.get("FRONTEND_URL", "https://127.0.0.1:8000").rstrip("/")
-        if args.docker_bridge or args.full:
+        if docker_bridge or full:
             frontend = container_id("frontend")
             target = frontend
-            if args.full:
-                player_access_key()
+            if full:
+                if not scenario:
+                    player_access_key()
                 target = start_ui_origin(frontend)
                 cleanup.callback(run, "docker", "stop", "-t", "1", target)
             server = cleanup.enter_context(socketserver.ThreadingTCPServer(("127.0.0.1", 0), Bridge))
             server.daemon_threads = True
             server.forward = ["docker", "exec", "-i", target, "nc", "-w", "15", "127.0.0.1",
-                              "18443" if args.full else "8080"]
+                              "18443" if full else "8080"]
             threading.Thread(target=server.serve_forever, daemon=True).start()
             cleanup.callback(server.shutdown)
             url = f"https://127.0.0.1:{server.server_address[1]}"
-            print("INFO TLS bridge to " + ("private UI test origin" if args.full else "public WAF"))
+            print("INFO TLS bridge to " + ("private UI test origin" if full else "public WAF"))
         if not url.startswith("https://"):
             raise SystemExit("FRONTEND_URL must use https://")
-        http_checks(url, args.full)
-        if args.http_only:
+        http_checks(url, full and not scenario, http_only)
+        if http_only:
             return
         if not shutil.which("geckodriver") or not shutil.which("certutil"):
             raise SystemExit("Browser checks need Firefox, geckodriver and NSS certutil (or use --http-only)")
@@ -508,11 +584,14 @@ def main():
             cleanup.callback(browser.command, "DELETE", "", None)
             desktop = {"width": 1440, "height": 986}
             browser.command("POST", "/window/rect", desktop)
-            if not args.full:
+            if not full:
                 browser_smoke(browser, url)
                 return
             screenshot = Path(os.environ.get("UI_SCREENSHOT", str(ROOT / "build/test-artifacts/t01-ui.png")))
             screenshot.parent.mkdir(parents=True, exist_ok=True)
+            if scenario:
+                scenario(browser, url, screenshot.parent / "roles")
+                return
             browser_checks(browser, url, screenshot)
             browser.command("POST", "/window/rect", desktop)
             capture_checks(browser, url, screenshot.parent / "t01-capture.png")

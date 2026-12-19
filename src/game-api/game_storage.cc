@@ -15,6 +15,24 @@ constexpr char kSelectGame[] = R"sql(
     LEFT JOIN game_players b ON b.game_id = g.id AND b.side = 'black'
     WHERE g.id = $1::uuid)sql";
 
+constexpr int kPageSize = 30;
+
+// Fetch one extra row with the same index scan to signal an older page.
+constexpr char kMessagePage[] = R"sql((
+      SELECT json_agg(m ORDER BY m.id)
+      FROM (
+        SELECT id, username, type, text, created_at
+        FROM game_messages
+        WHERE game_id = g.id AND ($2::bigint = 0 OR id < $2)
+        ORDER BY id DESC LIMIT $3::int
+      ) m
+    ) AS messages)sql";
+
+const std::string kReadMessages = std::string("SELECT ") + kMessagePage +
+                                  " FROM games g WHERE g.id = $1::uuid";
+const std::string kSnapshot = std::string("SELECT g.*, ") + kMessagePage +
+                              " FROM (" + kSelectGame + ") g";
+
 // Comparing the names excludes both self-play and games with an unknown account.
 constexpr char kLeaderboard[] = R"sql(
     WITH totals AS (
@@ -35,7 +53,7 @@ constexpr char kLeaderboard[] = R"sql(
 constexpr char kCreateGame[] = R"sql(
     WITH created AS (
       INSERT INTO games (status, board, current_turn)
-      VALUES ('waiting', $1, 'white')
+      SELECT 'waiting', $1, 'white' WHERE can_enter_game($4)
       RETURNING *), player AS (
       INSERT INTO game_players (game_id, side, token_hash, username)
       SELECT id, 'white', $2, $4 FROM created RETURNING game_id, username), event AS (
@@ -45,10 +63,12 @@ constexpr char kCreateGame[] = R"sql(
     FROM created JOIN player ON player.game_id = created.id)sql";
 
 constexpr char kJoinGame[] = R"sql(
-    WITH joined AS (
+    WITH entrant AS MATERIALIZED (
+      SELECT can_enter_game($4) AS allowed
+    ), joined AS (
       UPDATE games SET status = 'active', version = version + 1,
                        updated_at = now()
-      WHERE id = $1::uuid AND status = 'waiting'
+      WHERE id = $1::uuid AND status = 'waiting' AND (SELECT allowed FROM entrant)
       RETURNING *), player AS (
       INSERT INTO game_players (game_id, side, token_hash, username)
       SELECT id, 'black', $2, $4 FROM joined RETURNING game_id, username), event AS (
@@ -103,6 +123,7 @@ GameState ReadGameState(const drogon::orm::Row& row) {
   game.position.board = row["board"].as<std::string>();
   game.position.turn = ParseSide(row["current_turn"].as<std::string>()).value();
   if (!row["winner"].isNull()) game.winner = row["winner"].as<std::string>();
+  if (!row["finish_reason"].isNull()) game.finish_reason = row["finish_reason"].as<std::string>();
   game.version = row["version"].as<int>();
   if (!row["white_username"].isNull()) game.white_username = row["white_username"].as<std::string>();
   if (!row["black_username"].isNull()) game.black_username = row["black_username"].as<std::string>();
@@ -113,6 +134,19 @@ GameState ReadGameState(const drogon::orm::Row& row) {
     game.position.captured.push_back(index.asInt());
   }
   return game;
+}
+
+void AddMessages(const drogon::orm::Row& row, Json::Value& body) {
+  auto messages = row["messages"].isNull()
+                      ? Json::Value(Json::arrayValue)
+                      : ParseJson(row["messages"].as<std::string>());
+  const bool has_older = messages.size() > kPageSize;
+  if (has_older) {
+    Json::Value discarded;
+    messages.removeIndex(0, &discarded);
+  }
+  body["messages"] = std::move(messages);
+  body["has_older"] = has_older;
 }
 
 }  // namespace
@@ -129,10 +163,11 @@ void GameApi::CreateSchema(const std::string& path) {
   db_->execSqlSync(schema);
 }
 
-Task<GameState> GameApi::InsertGame(const std::string& username, const std::string& token,
-                                   const std::string& request_id) {
+Task<std::optional<GameState>> GameApi::InsertGame(const std::string& username, const std::string& token,
+                                                  const std::string& request_id) {
   auto result = co_await db_->execSqlCoro(kCreateGame, InitialBoard(), HashToken(token),
                                         request_id, username);
+  if (result.empty()) co_return std::nullopt;
   co_return ReadGameState(result[0]);
 }
 
@@ -153,6 +188,22 @@ Task<bool> GameApi::LoadGame(const std::string& game_id, GameState& game) {
   auto result = co_await db_->execSqlCoro(kSelectGame, game_id);
   if (result.empty()) co_return false;
   game = ReadGameState(result[0]);
+  co_return true;
+}
+
+Task<bool> GameApi::LoadMessages(const std::string& game_id, Json::Value& body,
+                                 std::int64_t before) {
+  auto rows = co_await db_->execSqlCoro(kReadMessages, game_id, before, kPageSize + 1);
+  if (rows.empty()) co_return false;
+  AddMessages(rows[0], body);
+  co_return true;
+}
+
+Task<bool> GameApi::LoadSnapshot(const std::string& game_id, Json::Value& body) {
+  auto rows = co_await db_->execSqlCoro(kSnapshot, game_id, std::int64_t{0}, kPageSize + 1);
+  if (rows.empty()) co_return false;
+  body = ToJson(ReadGameState(rows[0]));
+  AddMessages(rows[0], body);
   co_return true;
 }
 
