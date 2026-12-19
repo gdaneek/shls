@@ -121,6 +121,14 @@ void GameApi::RegisterRoutes() {
   app.registerHandler(
       "/users",
       [this](Request request) -> Task<Response> {
+        auto response = co_await ListUsers(std::move(request));
+        response->addHeader("Cache-Control", "no-store");
+        co_return response;
+      },
+      {drogon::Get});
+  app.registerHandler(
+      "/users",
+      [this](Request request) -> Task<Response> {
         co_return co_await CreateUser(std::move(request));
       },
       {drogon::Post});

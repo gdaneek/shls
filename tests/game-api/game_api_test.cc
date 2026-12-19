@@ -114,6 +114,7 @@ TEST(GameApi, RegistersGameRoutes) {
   EXPECT_TRUE(registered("/games/{id}/messages", drogon::Get));
   EXPECT_TRUE(registered("/games/{id}/finish", drogon::Post));
   EXPECT_TRUE(registered("/me", drogon::Get));
+  EXPECT_TRUE(registered("/users", drogon::Get));
   EXPECT_TRUE(registered("/users", drogon::Post));
   EXPECT_TRUE(registered("/users/{username}", drogon::Patch));
   EXPECT_TRUE(registered("/bans", drogon::Get));

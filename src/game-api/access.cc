@@ -8,6 +8,7 @@
 #include <array>
 #include <cctype>
 #include <stdexcept>
+#include <utility>
 
 namespace mini_checkers {
 
@@ -95,6 +96,26 @@ Task<GameApi::Response> GameApi::CheckAccess(std::string token_hash, Access acce
   if (!allowed) co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
   if (username) *username = account.username;
   co_return nullptr;
+}
+
+Task<GameApi::Response> GameApi::ListUsers(Request request) {
+  if (auto denied = co_await CheckAccess(BearerHash(request), Access::kAdmin)) co_return denied;
+  try {
+    const auto rows = co_await db_->execSqlCoro(
+        "SELECT username, role, is_banned(username) AS banned "
+        "FROM app_users ORDER BY username COLLATE \"C\"");
+    Json::Value users(Json::arrayValue);
+    for (const auto& row : rows) {
+      Json::Value user;
+      user["username"] = row["username"].as<std::string>();
+      user["role"] = row["role"].isNull() ? Json::Value() : Json::Value(row["role"].as<std::string>());
+      user["banned"] = row["banned"].as<bool>();
+      users.append(std::move(user));
+    }
+    co_return JsonResponse(drogon::k200OK, users);
+  } catch (const drogon::orm::DrogonDbException& error) {
+    co_return ServiceUnavailable(error.base().what());
+  }
 }
 
 Task<GameApi::Response> GameApi::CreateUser(Request request) {

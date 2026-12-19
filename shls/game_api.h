@@ -115,6 +115,8 @@ class GameApi {
   /// @brief Проверяет ключ и роль. При успехе заполняет запрошенное имя и возвращает nullptr.
   drogon::Task<Response> CheckAccess(std::string token_hash, Access access,
                                      std::string* username = nullptr);
+  /// @brief Возвращает администратору имена пользователей, их роли и статус блокировки.
+  drogon::Task<Response> ListUsers(Request request);
   /// @brief Создаёт пользователя. Регистратор может выдать ключ только новому игроку.
   drogon::Task<Response> CreateUser(Request request);
   /// @brief Изменяет роль пользователя. Администратор сохраняет свою роль.

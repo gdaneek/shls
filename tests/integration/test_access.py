@@ -65,6 +65,30 @@ class Roles(unittest.TestCase):
         self.assertEqual(self.call("GET", "/me", key)[2], {"username": name, "role": None, "banned": False})
         self.assertEqual(self.call("POST", "/games", key)[0], 403)
 
+    def test_only_admin_can_list_accounts(self):
+        self.assertEqual(self.call("GET", "/users", "")[0], 401)
+        player, player_key = self.new_user("player")
+        moderator, moderator_key = self.new_user("moderator")
+        registrar, registrar_key = self.new_user("registrar")
+        for key in (player_key, moderator_key, registrar_key):
+            self.assertEqual(self.call("GET", "/users", key)[0], 403)
+        sql(f"UPDATE app_users SET role=NULL WHERE username='{registrar}'")
+        self.assertEqual(self.call("GET", "/users", registrar_key)[0], 403)
+        self.addCleanup(sql, f"DELETE FROM user_bans WHERE username='{player}'")
+        sql(f"INSERT INTO user_bans(username, issued_by, reason) VALUES ('{player}', '{moderator}', 'test')")
+
+        status, headers, users = self.call("GET", "/users", self.admin)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["cache-control"], "no-store")
+        for user in users:
+            self.assertEqual(set(user), {"username", "role", "banned"})
+        names = [user["username"] for user in users]
+        self.assertEqual(names, sorted(set(names)))
+        self.assertIn({"username": player, "role": "player", "banned": True}, users)
+        self.assertIn({"username": moderator, "role": "moderator", "banned": False}, users)
+        self.assertIn({"username": registrar, "role": None, "banned": False}, users)
+        self.assertIn(self.call("GET", "/me", self.admin)[2], users)
+
     def test_only_players_can_play(self):
         for role in ("admin", "moderator", "registrar"):
             with self.subTest(role=role):
