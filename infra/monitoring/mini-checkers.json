@@ -6,7 +6,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Число целей, от которых Prometheus получает метрики. В обычном стенде их 11.",
+      "description": "Число целей, от которых Prometheus получил метрики при последнем опросе. В штатной конфигурации ожидается 15.",
       "fieldConfig": {
         "defaults": {
           "color": {
