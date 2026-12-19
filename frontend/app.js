@@ -14,17 +14,8 @@ const errors = {
   "a valid bearer access token is required": "Проверьте ключ учётной записи.",
   "insufficient access role": "У этой учётной записи нет прав на действие.",
   "account is banned": "Учётная запись заблокирована. Доступен только просмотр.",
-  "expected a valid username and role": "Проверьте имя пользователя и роль.",
-  "username already exists": "Это имя уже занято.",
-  "user not found": "Пользователь с таким именем не найден.",
-  "an administrator cannot demote their own account": "Нельзя снять с себя роль администратора.",
-  "the player has an open game or ban": "Сначала завершите открытые партии или снимите блокировку.",
   "game or player unavailable for a ban": "Проверьте статус партии и игрока. Возможно, бан уже действует.",
   "expected a side and a public reason": "Выберите игрока и укажите причину до 300 символов.",
-  "invalid ban decision": "Проверьте решение и срок блокировки.",
-  "expected a future deadline": "Укажите будущую дату окончания блокировки.",
-  "ban not found": "Дело не найдено.",
-  "ban already reviewed or inactive": "Решение уже принято или срок истёк. Откройте список заново.",
   "game not found": "Игра не найдена. Проверьте ID.",
   "the game is not waiting for a second player": "В этой игре уже нельзя занять место. Можно открыть её для просмотра.",
   "invalid player token": "Ключ игрока недействителен. В этой вкладке нельзя управлять этим игроком.",
@@ -41,7 +32,6 @@ const errors = {
   "the game was changed by another request, read it again and retry": "Состояние игры изменилось. Доска обновлена — выберите ход заново.",
 };
 let account = null;
-let staff = null;
 let game = null;
 let player = null;
 let selected = null;
@@ -70,7 +60,7 @@ function stopPollTimer() {
 }
 
 function canPoll() {
-  return game && game.status !== "finished" && !busy && !pollRequest && !document.hidden && !$("bans").open;
+  return game && game.status !== "finished" && !busy && !pollRequest && !document.hidden;
 }
 
 function schedulePoll() {
@@ -149,7 +139,7 @@ async function request(path, method = "GET", body, key = account?.key) {
   if (retryAt > Date.now()) throw new Error(rateLimitMessage());
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (method !== "GET" || path === "/me" || path.startsWith("/bans")) {
+  if (method !== "GET" || path === "/me") {
     if (!key) throw new Error("Введите ключ учётной записи.");
     headers.Authorization = `Bearer ${key}`;
   }
@@ -293,8 +283,7 @@ function legalTarget(row, col) {
 function showLobby(visible) {
   $("lobby").hidden = !visible;
   $("match").hidden = visible;
-  $("switch-game").textContent = !game ? "Партии" : visible ? "Вернуться к партии" :
-    account?.role === "admin" ? "Пользователи" : account?.role === "registrar" ? "Регистрация" : "Другая партия";
+  $("switch-game").textContent = !game ? "Партии" : visible ? "Вернуться к партии" : "Другая партия";
   renderChat();
 }
 
@@ -352,7 +341,14 @@ function renderControls() {
   $("watch-label").textContent = account ? "Смотреть" : "Смотреть без ключа";
   $("restricted").hidden = !account || Boolean(account.role && !account.banned);
   $("restricted").textContent = account?.banned ? errors["account is banned"] : "У этой записи пока нет роли.";
-  staff?.render(account?.banned ? null : account?.role, busy, game, stale);
+  $("management").hidden = !managesAccounts();
+  $("judge-help").hidden = account?.role !== "moderator";
+  if (!$("judge-help").hidden) $("lobby-title").textContent = "Модерация";
+  const canBan = ["moderator", "admin"].includes(account?.role) && !account.banned &&
+    game?.status === "active" && (game.players.white || game.players.black);
+  $("moderate").hidden = !canBan;
+  $("moderate").disabled = $("confirm-ban").disabled = !canBan || busy || stale;
+  if (!canBan) $("report").close();
   for (const id of ["login", "account-token", "logout", "create", "connect-id", "open", "switch-game"]) {
     $(id).disabled = busy;
   }
@@ -512,16 +508,13 @@ function enterAsPlayer({ game_id, side, player_token, game: state }) {
   message("");
 }
 
+function managesAccounts() {
+  return !account?.banned && ["admin", "registrar"].includes(account?.role);
+}
+
 async function signIn(key) {
   if (!/^[a-f0-9]{64}$/.test(key)) throw new Error("Проверьте ключ учётной записи.");
   const profile = await request("/me", "GET", undefined, key);
-  // Keep the public board within the request quota. Only staff need these forms.
-  if (!staff && !profile.banned && ["registrar", "moderator", "admin"].includes(profile.role)) {
-    const { setupStaff } = await import("./staff.js").catch(() => {
-      throw new Error("Не удалось загрузить панель. Подождите минуту и обновите страницу.");
-    });
-    staff = setupStaff({ request, run, message, roleName, refresh });
-  }
   const previous = storageRead("mini-checkers:account");
   if (previous && previous !== key) clearCredentials();
   account = { ...profile, key };
@@ -539,7 +532,8 @@ function clearCredentials() {
 }
 
 function signOut() {
-  staff?.reset();
+  $("report").close();
+  $("ban-form").reset();
   clearCredentials();
   account = player = game = selected = null;
   stale = pollFailed = false;
@@ -555,7 +549,14 @@ function signOut() {
 
 $("login-form").addEventListener("submit", event => {
   event.preventDefault();
-  run(() => signIn($("account-token").value.trim()));
+  run(async () => {
+    await signIn($("account-token").value.trim());
+    if (managesAccounts()) {
+      const { username, role } = account;
+      storageWrite("mini-checkers:profile", JSON.stringify({ username, role }));
+      location.replace("/admin");
+    }
+  });
 });
 $("logout").addEventListener("click", () => {
   if (account?.role === "player" && game &&
@@ -565,7 +566,6 @@ $("logout").addEventListener("click", () => {
 });
 $("reload-leaders").addEventListener("click", loadLeaderboard);
 $("show-rules").addEventListener("click", () => $("rules").showModal());
-$("bans").addEventListener("close", schedulePoll);
 $("switch-game").addEventListener("click", () => {
   if (game) showLobby($("lobby").hidden);
   message("");
@@ -593,6 +593,36 @@ $("connect-form").addEventListener("submit", (event) => {
     message("");
   });
 });
+
+$("moderate").onclick = () => {
+  $("ban-form").reset();
+  for (const side of ["white", "black"]) {
+    const option = $("ban-side").querySelector(`[value="${side}"]`);
+    const name = game.players[side];
+    option.disabled = !name;
+    option.textContent = `${side === "white" ? "Белые" : "Чёрные"} · ${name || "без аккаунта"}`;
+  }
+  $("report").showModal();
+  message("");
+  $("ban-form").onsubmit = event => {
+    event.preventDefault();
+    const side = $("ban-side").value;
+    const reason = $("ban-reason").value.trim();
+    if (!reason || [...reason].length > 300) return message("Укажите причину до 300 символов.", "error");
+    if (!window.confirm(`Заблокировать игрока ${game.players[side]} и завершить все его партии?`)) return;
+    run(async () => {
+      await request(`/games/${game.game_id}/ban`, "POST", { side, reason });
+      $("report").close();
+      try {
+        await refresh();
+        message("");
+      } catch {
+        message("Блокировка применена. Обновите доску позже.");
+      }
+    });
+  };
+};
+$("cancel-ban").onclick = () => $("report").close();
 
 $("refresh").addEventListener("click", () => run(async () => {
   await refresh();
@@ -667,7 +697,9 @@ $("copy-id").addEventListener("click", async () => {
 
 function restoreSession() {
   const savedKey = storageRead("mini-checkers:account");
-  const savedId = storageRead("mini-checkers:game");
+  const target = location.hash.slice(1);
+  const savedId = uuid.test(target) ? target : storageRead("mini-checkers:game");
+  if (uuid.test(target)) history.replaceState(null, "", "/");
   if (!savedKey && !savedId) return;
   run(async () => {
     if (savedKey) await signIn(savedKey);
@@ -684,3 +716,6 @@ function restoreSession() {
 render();
 loadLeaderboard();
 restoreSession();
+window.addEventListener("pageshow", event => {
+  if (event.persisted && storageRead("mini-checkers:account") !== (account?.key ?? null)) location.reload();
+});

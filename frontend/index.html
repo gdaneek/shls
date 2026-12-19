@@ -22,7 +22,7 @@
     </a>
     <nav aria-label="Игра">
       <button id="switch-game" type="button">Партии</button>
-      <button id="show-bans" type="button" aria-haspopup="dialog" hidden>Блокировки</button>
+      <a id="management" href="/admin" hidden>Управление</a>
       <button id="show-rules" type="button" aria-haspopup="dialog">Правила игры</button>
     </nav>
     <fieldset aria-label="Цвет доски">
@@ -130,28 +130,6 @@
         </div>
         <p class="note" id="restricted" hidden></p>
         <p id="judge-help" class="note" hidden>Откройте активную партию, чтобы выбрать нарушителя.</p>
-        <section id="users" hidden>
-          <div class="tabs" id="user-tabs" hidden>
-            <button type="button" id="create-user" aria-pressed="true">Создать</button>
-            <button type="button" id="change-role" aria-pressed="false">Сменить роль</button>
-          </div>
-          <form id="user-form" autocomplete="off">
-            <label for="username">Имя пользователя</label>
-            <input id="username" type="text" required maxlength="32" pattern="[a-z][a-z0-9_\-]{0,31}"
-                   placeholder="Например, alex" spellcheck="false" autocapitalize="off"
-                   title="От 1 до 32 латинских строчных букв, цифр, - и _. Начните с буквы.">
-            <div id="role-field" hidden>
-              <label for="user-role">Роль</label>
-              <select id="user-role">
-                <option value="player">Игрок</option>
-                <option value="registrar">Регистратор</option>
-                <option value="moderator">Модератор</option>
-                <option value="admin">Администратор</option>
-              </select>
-            </div>
-            <button id="save-user" class="primary" type="submit">Создать и выдать ключ</button>
-          </form>
-        </section>
         <form id="connect-form">
           <label for="connect-id">Открыть партию по ID</label>
           <input id="connect-id" name="game" type="text" maxlength="36" placeholder="ID партии" required autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -212,59 +190,6 @@
     </section>
   </main>
 
-  <dialog id="bans" aria-labelledby="bans-title">
-    <div class="dialog-title">
-      <h2 id="bans-title">Блокировки</h2>
-      <button id="close-bans" type="button" aria-label="Закрыть">×</button>
-    </div>
-    <div class="cases">
-      <section aria-label="Список блокировок">
-        <button id="direct-ban" type="button">+ Заблокировать игрока</button>
-        <select id="case-filter" aria-label="Статус дела">
-          <option value="pending">На рассмотрении</option>
-          <option value="active">Действующие</option>
-          <option value="all">Вся история</option>
-        </select>
-        <input id="case-search" type="search" placeholder="Поиск по имени" aria-label="Поиск по имени" autocomplete="off">
-        <div id="case-list"></div>
-      </section>
-      <section id="case-panel" aria-label="Решение администратора">
-        <p id="empty-cases" hidden></p>
-        <div id="case-details" hidden>
-          <h3 id="case-name"></h3>
-          <p id="case-info"></p>
-          <p id="case-reason"></p>
-          <button id="view-game" type="button">Открыть партию ↗</button>
-          <p id="case-history"></p>
-        </div>
-        <form id="review-form" autocomplete="off" hidden>
-          <div id="direct-fields" hidden>
-            <h3>Новая блокировка</h3>
-            <label for="ban-user">Имя игрока</label>
-            <input id="ban-user" type="text" maxlength="32" pattern="[a-z][a-z0-9_\-]{0,31}"
-                   placeholder="Имя учётной записи" required disabled autocapitalize="off" spellcheck="false">
-          </div>
-          <label for="decision">Решение</label>
-          <select id="decision">
-            <option value="lift">Снять блокировку</option>
-            <option value="temporary">Назначить срок</option>
-            <option value="permanent">Заблокировать бессрочно</option>
-          </select>
-          <div id="deadline-field" hidden>
-            <label for="deadline">До какого момента по местному времени</label>
-            <input id="deadline" type="datetime-local" required disabled>
-          </div>
-          <label id="comment-label" for="comment">Комментарий для администраторов</label>
-          <textarea id="comment" rows="2"></textarea>
-          <div class="actions">
-            <button id="save-review" class="primary" type="submit">Сохранить решение</button>
-          </div>
-        </form>
-        <p class="feedback" role="status"></p>
-      </section>
-    </div>
-  </dialog>
-
   <dialog id="report" aria-labelledby="report-title">
     <h2 id="report-title">Блокировка игрока</h2>
     <form id="ban-form" autocomplete="off">
@@ -283,17 +208,6 @@
         <button type="submit" id="confirm-ban" class="danger">Заблокировать</button>
       </div>
     </form>
-  </dialog>
-
-  <dialog id="issued-key" aria-labelledby="key-title">
-    <h2 id="key-title">Ключ учётной записи</h2>
-    <p id="key-owner"></p>
-    <textarea id="new-key" rows="2" readonly spellcheck="false" aria-label="Новый ключ"></textarea>
-    <p class="note">Скопируйте ключ и передайте его владельцу лично. После закрытия окна получить ключ повторно нельзя.</p>
-    <div class="actions">
-      <button type="button" id="close-key">Закрыть</button>
-      <button type="button" id="copy-key" class="primary" autofocus>Скопировать</button>
-    </div>
   </dialog>
 
   <dialog id="rules" aria-labelledby="rules-title">
