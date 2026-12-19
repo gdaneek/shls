@@ -1,16 +1,41 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: frontend-config
+data:
+  api-upstream.conf: |
+    server {
+        listen 8080;
+        allow 127.0.0.1;
+        allow 10.10.1.8;
+        deny all;
+        set $api http://10.10.1.2:8000;
+        add_header X-Frontend-Pod $hostname always;
+        include /etc/nginx/mini-checkers/site.conf;
+    }
+    server {
+        listen 8082;
+        allow 10.10.1.11;
+        allow 10.10.1.12;
+        deny all;
+        access_log off;
+        location = /stub_status { stub_status; }
+        location / { return 404; }
+    }
+---
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: frontend
 spec:
+  serviceName: frontend
   replicas: 2
+  podManagementPolicy: Parallel
   selector:
-    matchLabels:
-      app: frontend
+    matchLabels: {app: frontend}
   template:
     metadata:
-      labels:
-        app: frontend
+      labels: {app: frontend}
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -18,52 +43,33 @@ spec:
         runAsUser: 101
         runAsGroup: 101
         fsGroup: 101
-        seccompProfile:
-          type: RuntimeDefault
+        seccompProfile: {type: RuntimeDefault}
       containers:
-        - name: frontend
+        - name: nginx
           image: mini-checkers-frontend:latest
           imagePullPolicy: Never
-          ports:
-            - name: http
-              containerPort: 8080
           readinessProbe:
-            httpGet:
-              path: /
-              port: http
-            periodSeconds: 5
-            timeoutSeconds: 3
-          livenessProbe:
-            httpGet:
-              path: /
-              port: http
-            periodSeconds: 10
+            exec:
+              command: [curl, -fsS, -o, /dev/null, http://127.0.0.1:8080/]
+            periodSeconds: 3
           resources:
-            requests:
-              cpu: 25m
-              memory: 16Mi
-            limits:
-              cpu: 250m
-              memory: 64Mi
+            requests: {cpu: 25m, memory: 16Mi}
+            limits: {cpu: 250m, memory: 64Mi}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
+            capabilities: {drop: ["ALL"]}
           volumeMounts:
-            - name: upstream
+            - name: config
               mountPath: /etc/nginx/mini-checkers/api-upstream.conf
               subPath: api-upstream.conf
               readOnly: true
-            - name: tmp
-              mountPath: /tmp
+            - {name: tmp, mountPath: /tmp}
       volumes:
-        - name: upstream
-          configMap:
-            name: frontend-upstream
+        - name: config
+          configMap: {name: frontend-config}
         - name: tmp
-          emptyDir:
-            sizeLimit: 16Mi
+          emptyDir: {sizeLimit: 16Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -71,111 +77,31 @@ metadata:
   name: frontend
 spec:
   clusterIP: None
-  selector:
-    app: frontend
+  selector: {app: frontend}
   ports:
-    - name: http
-      port: 8080
-      targetPort: http
+    - {name: http, port: 8080}
 ---
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
+# Each NodePort points at one pod. HAProxy decides which one gets the request.
+apiVersion: v1
+kind: Service
 metadata:
-  name: frontend-from-haproxy
+  name: frontend-0
 spec:
-  podSelector:
-    matchLabels:
-      app: frontend
-  policyTypes: [Ingress]
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app: haproxy
-      ports:
-        - protocol: TCP
-          port: 8080
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: haproxy
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: haproxy
-  template:
-    metadata:
-      labels:
-        app: haproxy
-    spec:
-      automountServiceAccountToken: false
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 99
-        runAsGroup: 99
-        seccompProfile:
-          type: RuntimeDefault
-      containers:
-        - name: haproxy
-          image: haproxy:3.2-alpine
-          imagePullPolicy: Never
-          ports:
-            - name: https
-              containerPort: 8080
-            - name: metrics
-              containerPort: 8405
-          readinessProbe:
-            httpGet:
-              path: /health/ready
-              port: https
-              scheme: HTTPS
-            periodSeconds: 3
-          livenessProbe:
-            tcpSocket:
-              port: https
-            periodSeconds: 10
-          resources:
-            requests:
-              cpu: 25m
-              memory: 16Mi
-            limits:
-              cpu: 250m
-              memory: 64Mi
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
-          volumeMounts:
-            - name: config
-              mountPath: /usr/local/etc/haproxy/haproxy.cfg
-              subPath: haproxy.cfg
-              readOnly: true
-            - name: tls
-              mountPath: /etc/mini-checkers/tls
-              readOnly: true
-      volumes:
-        - name: config
-          configMap:
-            name: haproxy-config
-        - name: tls
-          secret:
-            secretName: haproxy-tls
-            defaultMode: 0440
+  type: NodePort
+  externalTrafficPolicy: Local
+  selector: {statefulset.kubernetes.io/pod-name: frontend-0}
+  ports:
+    - {name: http, port: 8080, nodePort: 30080}
+    - {name: status, port: 8082, nodePort: 30090}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: haproxy
+  name: frontend-1
 spec:
   type: NodePort
   externalTrafficPolicy: Local
-  selector:
-    app: haproxy
+  selector: {statefulset.kubernetes.io/pod-name: frontend-1}
   ports:
-    - name: https
-      port: 8080
-      targetPort: https
-      nodePort: 30080
+    - {name: http, port: 8080, nodePort: 30081}
+    - {name: status, port: 8082, nodePort: 30091}

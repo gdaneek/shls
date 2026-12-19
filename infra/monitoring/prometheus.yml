@@ -1,9 +1,6 @@
 global:
   scrape_interval: 15s
 
-# Optional Kubernetes discovery jobs.
-scrape_config_files: [/etc/prometheus/balancing/*.yml]
-
 scrape_configs:
   - job_name: prometheus
     static_configs:
@@ -24,6 +21,15 @@ scrape_configs:
   - job_name: haproxy
     static_configs:
       - targets: ['haproxy:8405']
+  - job_name: k3s
+    scheme: https
+    authorization:
+      credentials_file: /metrics-reader/reader.token
+    tls_config:
+      ca_file: /metrics-reader/ca.crt
+      server_name: kubernetes.default.svc
+    static_configs:
+      - targets: ['k3s:6443']
   - job_name: frontend
     static_configs:
       - targets: ['frontend-a-exporter:9113', 'frontend-b-exporter:9113']

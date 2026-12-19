@@ -52,6 +52,15 @@ if [[ "$(value GRAYLOG_ROOT_PASSWORD_SHA2)" != "${digest%% *}" ]]; then
   exit 1
 fi
 
-install -d -m 0700 build/monitoring
-install -d -m 0755 build/monitoring/balancing
 infra/tls/pki.sh init
+
+# K3s uses containerd. Preload both images without sharing the Docker socket.
+images=build/k3s/images
+mkdir -p "$images"
+pause=rancher/mirrored-pause:3.6
+if [[ ! -s "$images/pause.tar" ]]; then
+  docker image inspect "$pause" >/dev/null 2>&1 || docker pull "$pause"
+  docker image save -o "$images/pause.tar" "$pause"
+fi
+docker compose build frontend
+docker image save -o "$images/frontend.tar" mini-checkers-frontend:latest

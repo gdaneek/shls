@@ -11,8 +11,8 @@ x-security-source: &source
 services:
   frontend: *source
   haproxy: *source
-  frontend-a: *source
-  frontend-b: *source
+  k3s: *source
+  pod-logs: *source
   frontend-a-exporter: *source
   frontend-b-exporter: *source
   game-api: *source
