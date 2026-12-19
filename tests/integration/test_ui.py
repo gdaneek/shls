@@ -166,7 +166,7 @@ def http_checks(url, full, http_only=False):
     if not full:
         print("PASS HTTPS: frontend and security headers")
         return
-    for path, mime in [("/app.js", "javascript"), ("/style.css", "text/css")]:
+    for path, mime in [("/app.js", "javascript"), ("/replay.js", "javascript"), ("/style.css", "text/css")]:
         status, headers, body = fetch(url + path)
         assert status == 200 and mime in headers["Content-Type"] and body
         assert "max-age=60" in headers.get_all("Cache-Control")
@@ -470,6 +470,15 @@ def browser_checks(browser, url, screenshot):
     assert b.js("return document.querySelector('#account-role').textContent === 'Игрок' && !document.querySelector('#account-token').value")
     b.wait("document.querySelector('#turn-badge').textContent === 'Ваш ход'")
     print("PASS stream: join and moves arrive automatically, hidden tab pauses, return refreshes; reload preserves white")
+
+    live = b.js(position)
+    b.click("#replay-first")
+    assert b.js(position) == preview
+    assert b.js("return document.querySelector('#finish').disabled && !document.querySelector('.cell:enabled')")
+    b.click("#return-live")
+    assert b.js(position) == live
+    assert b.js("return !document.querySelector('#finish').disabled && !!document.querySelector('.cell:enabled')")
+    print("PASS replay: a player cannot move or resign while viewing an earlier position")
 
     assert b.js("return location.hash") == "#" + game
     b.click(".brand")
