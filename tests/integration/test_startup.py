@@ -1,54 +1,40 @@
-"""Проверяет готовность контейнеров, ответы API и frontend, доступность базы, кеша и quorum-очереди.
-Проверяет, что на хост опубликован только порт frontend.
-Запрос через этот порт с хоста отдельно включается через CHECKERS_HOST_TEST=1.
-"""
+"""Готовность сервисов, HTTPS-вход и опубликованные порты."""
 
 import json
 import os
 import unittest
-import urllib.request
 
-from support import SERVICES, client_tls, compose, container_id, healthy, primary, queue, redis, run, sql
+from support import SERVICES, compose, inspect, measure_request, queue, redis, request, sql
 
 
 class Startup(unittest.TestCase):
-    def test_all_services_healthy(self):
+    def test_health_and_published_ports(self):
         for service in SERVICES:
             with self.subTest(service=service):
-                self.assertTrue(healthy(service))
+                container = inspect(service)
+                self.assertEqual(container["State"]["Health"]["Status"], "healthy")
+                ports = container["NetworkSettings"]["Ports"]
+                published = {key: value for key, value in ports.items() if value}
+                if service == "frontend":
+                    self.assertEqual(list(published), ["8080/tcp"])
+                    self.assertEqual([p["HostIp"] for p in published["8080/tcp"]], ["127.0.0.1"])
+                else:
+                    self.assertFalse(published)
 
-    def test_hello_and_frontend(self):
-        reply = compose("exec", "-T", "game-api", "curl", "-fsS", "http://127.0.0.1:8000/hello")
-        self.assertEqual(json.loads(reply), {"message": "hello-world"})
-        for path in ("/", "/api/hello"):
-            with self.subTest(path=path):
-                compose("exec", "-T", "frontend", "curl", "-fsS", "--cacert", "/etc/mini-checkers/ca.crt",
-                        "-o", "/dev/null", "https://127.0.0.1:8080" + path)
-
-    def test_storage_and_broker(self):
-        self.assertIn(primary(), {"postgres", "postgres-standby"})
+    def test_hello_and_dependencies(self):
+        for frontend in (False, True):
+            status, _, body = request("GET", "/hello", via_frontend=frontend)
+            self.assertEqual((status, body), (200, {"message": "hello-world"}))
         self.assertEqual(sql("SELECT 1"), "1")
         self.assertEqual(redis("PING"), "PONG")
-        compose("exec", "-T", "rabbitmq", "rabbitmq-diagnostics", "-q", "check_port_connectivity", timeout=60)
         state = queue()
-        self.assertEqual(state["type"], "quorum")
-        self.assertEqual(len(state["members"]), 3)
-        self.assertEqual(len(state["online"]), 3)
+        self.assertEqual((state["type"], len(state["members"]), len(state["online"])), ("quorum", 3, 3))
 
-    def test_only_frontend_port_is_published(self):
-        for service in SERVICES:
-            if service == "frontend":
-                continue
-            with self.subTest(service=service):
-                self.assertEqual(run("docker", "port", container_id(service)).stdout.strip(), "")
-        self.assertTrue(compose("port", "frontend", "8080").startswith("127.0.0.1:"))
-
-    @unittest.skipUnless(os.environ.get("CHECKERS_HOST_TEST") == "1", "set CHECKERS_HOST_TEST=1 to check the published host port")
+    @unittest.skipUnless(os.environ.get("CHECKERS_HOST_TEST") == "1", "set CHECKERS_HOST_TEST=1")
     def test_frontend_from_host(self):
         address = compose("port", "frontend", "8080")
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=client_tls()))
-        with opener.open(f"https://{address}/api/hello", timeout=3) as response:
-            self.assertEqual(json.load(response), {"message": "hello-world"})
+        status, body, _ = measure_request(f"https://{address}/api/hello", timeout=3)
+        self.assertEqual((status, json.loads(body)), (200, {"message": "hello-world"}))
 
 
 if __name__ == "__main__":

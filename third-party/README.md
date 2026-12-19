@@ -31,12 +31,13 @@ cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure --no-tests=error
 ```
 
-GoogleTest is enabled by default; use `-DBUILD_TESTING=OFF` to skip it.
-`tests/game-api/` checks game rules, schema loading, route registration, and
-the publisher's behavior when the database fails through public interfaces.
-`tests/CMakeLists.txt` registers these checks with CTest. They run without a
-Compose stack; Python checks against running services are documented in
-`tests/integration/README.md`.
+GoogleTest is enabled by default. Use `-DBUILD_TESTING=OFF` to skip it.
+`tests/game-api/` checks game rules, public snapshots, schema loading,
+route registration and publisher behavior during a database failure.
+`tests/event-worker/` covers broker rotation, redelivery metadata and log
+write failures. CTest runs these checks without a Compose stack.
+See [integration checks](../tests/integration/README.md) for tests that
+exercise running services.
 
 The first configuration needs network access. For offline builds, prepopulate
 sources and pass standard FetchContent overrides, for example
