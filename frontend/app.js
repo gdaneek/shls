@@ -33,6 +33,7 @@ const errors = {
 };
 let account = null;
 let game = null;
+let replay = null;
 let player = null;
 let selected = null;
 let busy = false;
@@ -270,6 +271,9 @@ function setGame(value) {
   const finished = sameGame && game.board && game.status !== "finished" && value.winner;
   const recovering = stale;
   if (!sameGame || !game.board) {
+    replay = new MoveHistory();
+    if (value.recent_moves?.length === 0) replay.initial = value.board;
+    $("move-list").replaceChildren();
     $("connect-id").value = value.game_id;
     $("chat-text").value = "";
   } else if ((game.messages.at(-1)?.id ?? 0) > (value.messages.at(-1)?.id ?? 0)) {
@@ -286,6 +290,7 @@ function setGame(value) {
   }
   game = value;
   stale = false;
+  replay.sync(value);
   // Messages can change without a move. Leave the board and selection alone.
   renderChat();
   if (changed) selected = canMove() && game.capture_from ? [...game.capture_from] : null;
@@ -322,7 +327,7 @@ async function loadLeaderboard() {
 }
 
 function canMove() {
-  return game && player && game.status === "active" && game.current_turn === player.side && !stale;
+  return game && player && game.status === "active" && game.current_turn === player.side && !stale && !replay?.reviewing;
 }
 
 function legalTarget(row, col) {
@@ -335,6 +340,7 @@ function showLobby(visible) {
   $("lobby").hidden = !visible;
   $("match").hidden = visible;
   $("switch-game").textContent = !game ? "Партии" : visible ? "Вернуться к партии" : "Другая партия";
+  renderReplay();
   renderChat();
 }
 
@@ -398,7 +404,7 @@ function renderControls() {
   const canBan = ["moderator", "admin"].includes(account?.role) && !account.banned &&
     game?.status === "active" && (game.players.white || game.players.black);
   $("moderate").hidden = !canBan;
-  $("moderate").disabled = $("confirm-ban").disabled = !canBan || busy || stale;
+  $("moderate").disabled = $("confirm-ban").disabled = !canBan || busy || stale || replay?.reviewing;
   if (!canBan) $("report").close();
   for (const id of ["login", "account-token", "logout", "create", "connect-id", "open", "switch-game"]) {
     $(id).disabled = busy;
@@ -407,7 +413,7 @@ function renderControls() {
   $("refresh").disabled = busy || !game;
   $("copy-id").disabled = busy || !game;
   $("finish").hidden = !player;
-  $("finish").disabled = busy || !game || !player || stale || game.status === "finished";
+  $("finish").disabled = busy || !game || !player || stale || game.status === "finished" || replay?.reviewing;
   $("finish").textContent = game?.status === "waiting" ? "Закрыть игру" : "Сдаться";
   $("game-id").value = game?.game_id || "";
   $("player-side").textContent = player ? sideName[player.side] : (game ? "Зритель" : "—");
@@ -416,6 +422,7 @@ function renderControls() {
 }
 
 function moveHint(myTurn) {
+  if (replay?.reviewing) return "";
   if (stale) return "Состояние не подтверждено сервером. Нажмите «Обновить».";
   if (myTurn && game.capture_from) return "Бейте дальше той же шашкой.";
   if (selected) return "Нажмите на подсвеченную клетку.";
@@ -428,7 +435,11 @@ function moveHint(myTurn) {
 function renderTurn(myTurn) {
   let heading = stale ? "Партия недоступна" : "Загружаем партию";
   let badge = "";
-  if (game?.status === "waiting") {
+  if (replay?.reviewing) {
+    heading = "Просмотр ходов";
+    const turn = replay.current;
+    badge = turn ? `${sideName[turn.side]} · ${turn.notation}` : "Начальная позиция";
+  } else if (game?.status === "waiting") {
     heading = "Ждём соперника";
     badge = player ? "Партия создана" : "Просмотр";
   } else if (game?.status === "active" && game.capture_from) {
@@ -458,7 +469,7 @@ function coordinate(axis, value) {
 function createCell(row, col, piece, myTurn) {
   const selectable = myTurn && game.legal_moves.some((move) => move.from[0] === row && move.from[1] === col);
   const target = myTurn && legalTarget(row, col);
-  const captured = game?.captured_cells?.some((cell) => cell[0] === row && cell[1] === col);
+  const captured = !replay?.reviewing && game?.captured_cells?.some((cell) => cell[0] === row && cell[1] === col);
   const active = selected?.[0] === row && selected?.[1] === col;
   const cell = document.createElement("button");
   cell.type = "button";
@@ -466,6 +477,10 @@ function createCell(row, col, piece, myTurn) {
   if (active) cell.classList.add("selected");
   if (target) cell.classList.add("legal");
   if (captured) cell.classList.add("captured");
+  if (replay?.reviewing && replay.current) {
+    const { from, to } = replay.current;
+    if ([from, to].some(([r, c]) => r === row && c === col)) cell.classList.add("played");
+  }
   cell.dataset.row = row;
   cell.dataset.col = col;
   cell.disabled = busy || (!selectable && !target);
@@ -493,7 +508,7 @@ function createCell(row, col, piece, myTurn) {
 
 function renderBoard(myTurn) {
   board.setAttribute("aria-label", game ? "Доска 8 на 8" : "Начальная расстановка шашек");
-  const position = game ? game.board : preview;
+  const position = replay?.reviewing ? replay.current?.board ?? replay.initial : game ? game.board : preview;
   const counts = { w: 0, b: 0 };
   const cells = [];
   for (let row = 0; row < 8; row++) {
@@ -510,13 +525,16 @@ function renderBoard(myTurn) {
     const name = $(side + "-name");
     name.textContent = game?.players?.[side] || sideName[side];
     name.title = name.textContent;
-    $(side + "-side").classList.toggle("to-move", game?.status === "active" && game.current_turn === side);
+    const active = replay?.reviewing ? (replay.current?.side ?? "black") !== side :
+      game?.status === "active" && game.current_turn === side;
+    $(side + "-side").classList.toggle("to-move", active);
   }
 }
 
 function render() {
   const myTurn = canMove();
   renderControls();
+  renderReplay();
   renderChat();
   if (game) renderTurn(myTurn);
   renderBoard(myTurn);
@@ -577,7 +595,8 @@ function signOut() {
   $("report").close();
   $("ban-form").reset();
   clearCredentials();
-  account = player = game = selected = null;
+  account = player = game = replay = selected = null;
+  $("move-list").replaceChildren();
   history.replaceState(null, "", "/");
   stale = false;
   watchGame();
@@ -754,6 +773,7 @@ function restoreSession() {
   });
 }
 
+setupReplay();
 render();
 loadLeaderboard();
 restoreSession();
