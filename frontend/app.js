@@ -9,7 +9,8 @@ const preview = [
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const sideName = { white: "Белые", black: "Чёрные" };
 const roleName = { player: "Игрок", registrar: "Регистратор", moderator: "Модератор", admin: "Администратор" };
-const statusName = { waiting: "Ожидание игрока", active: "Идёт игра", finished: "Завершена" };
+const statusName = { waiting: "Ожидание игрока", active: "Идёт игра", finished: "Партия завершена" };
+const gameLink = location.origin + "/#";
 const errors = {
   "a valid bearer access token is required": "Проверьте ключ учётной записи.",
   "insufficient access role": "У этой учётной записи нет прав на действие.",
@@ -33,6 +34,7 @@ const errors = {
 };
 let account = null;
 let game = null;
+let replay = null;
 let player = null;
 let selected = null;
 let busy = false;
@@ -270,7 +272,11 @@ function setGame(value) {
   const finished = sameGame && game.board && game.status !== "finished" && value.winner;
   const recovering = stale;
   if (!sameGame || !game.board) {
+    replay = new MoveHistory();
+    if (value.recent_moves?.length === 0) replay.initial = value.board;
+    $("move-list").replaceChildren();
     $("connect-id").value = value.game_id;
+    $("id-details").open = value.status === "waiting";
     $("chat-text").value = "";
   } else if ((game.messages.at(-1)?.id ?? 0) > (value.messages.at(-1)?.id ?? 0)) {
     // Chat advances independently of the board version.
@@ -286,10 +292,12 @@ function setGame(value) {
   }
   game = value;
   stale = false;
+  replay.sync(value);
   // Messages can change without a move. Leave the board and selection alone.
   renderChat();
   if (changed) selected = canMove() && game.capture_from ? [...game.capture_from] : null;
-  storageWrite("mini-checkers:game", game.game_id);
+  // The public game ID belongs to this page. A visit to / opens the lobby.
+  if (location.hash !== "#" + game.game_id) history.replaceState(null, "", "/#" + game.game_id);
   if (finished && game.players.white && game.players.black && game.players.white !== game.players.black) {
     loadLeaderboard();
   }
@@ -321,7 +329,7 @@ async function loadLeaderboard() {
 }
 
 function canMove() {
-  return game && player && game.status === "active" && game.current_turn === player.side && !stale;
+  return game && player && game.status === "active" && game.current_turn === player.side && !stale && !replay?.reviewing;
 }
 
 function legalTarget(row, col) {
@@ -332,8 +340,8 @@ function legalTarget(row, col) {
 
 function showLobby(visible) {
   $("lobby").hidden = !visible;
-  $("match").hidden = visible;
-  $("switch-game").textContent = !game ? "Партии" : visible ? "Вернуться к партии" : "Другая партия";
+  $("switch-game").textContent = visible && game ? "К партии" : "Партии";
+  renderReplay();
   renderChat();
 }
 
@@ -397,16 +405,16 @@ function renderControls() {
   const canBan = ["moderator", "admin"].includes(account?.role) && !account.banned &&
     game?.status === "active" && (game.players.white || game.players.black);
   $("moderate").hidden = !canBan;
-  $("moderate").disabled = $("confirm-ban").disabled = !canBan || busy || stale;
+  $("moderate").disabled = $("confirm-ban").disabled = !canBan || busy || stale || replay?.reviewing;
   if (!canBan) $("report").close();
   for (const id of ["login", "account-token", "logout", "create", "connect-id", "open", "switch-game"]) {
     $(id).disabled = busy;
   }
   $("invite").hidden = !game;
   $("refresh").disabled = busy || !game;
-  $("copy-id").disabled = busy || !game;
+  $("copy-id").disabled = $("copy-link").disabled = busy || !game;
   $("finish").hidden = !player;
-  $("finish").disabled = busy || !game || !player || stale || game.status === "finished";
+  $("finish").disabled = busy || !game || !player || stale || game.status === "finished" || replay?.reviewing;
   $("finish").textContent = game?.status === "waiting" ? "Закрыть игру" : "Сдаться";
   $("game-id").value = game?.game_id || "";
   $("player-side").textContent = player ? sideName[player.side] : (game ? "Зритель" : "—");
@@ -438,7 +446,7 @@ function renderTurn(myTurn) {
     badge = myTurn ? "Ваш ход" : (player ? "Ход соперника" : "Просмотр");
   } else if (game?.status === "finished") {
     heading = game.winner ? `Победили ${sideName[game.winner].toLowerCase()}` : "Игра закрыта";
-    badge = game.finish_reason === "ban" ? "Блокировка игрока" : "Завершена";
+    if (game.finish_reason === "ban") badge = "Блокировка игрока";
   }
   $("turn-status").textContent = heading;
   $("turn-badge").textContent = stale ? "Обновите доску" : badge;
@@ -457,7 +465,7 @@ function coordinate(axis, value) {
 function createCell(row, col, piece, myTurn) {
   const selectable = myTurn && game.legal_moves.some((move) => move.from[0] === row && move.from[1] === col);
   const target = myTurn && legalTarget(row, col);
-  const captured = game?.captured_cells?.some((cell) => cell[0] === row && cell[1] === col);
+  const captured = !replay?.reviewing && game?.captured_cells?.some((cell) => cell[0] === row && cell[1] === col);
   const active = selected?.[0] === row && selected?.[1] === col;
   const cell = document.createElement("button");
   cell.type = "button";
@@ -465,6 +473,10 @@ function createCell(row, col, piece, myTurn) {
   if (active) cell.classList.add("selected");
   if (target) cell.classList.add("legal");
   if (captured) cell.classList.add("captured");
+  if (replay?.reviewing && replay.current) {
+    const { from, to } = replay.current;
+    if ([from, to].some(([r, c]) => r === row && c === col)) cell.classList.add("played");
+  }
   cell.dataset.row = row;
   cell.dataset.col = col;
   cell.disabled = busy || (!selectable && !target);
@@ -481,7 +493,7 @@ function createCell(row, col, piece, myTurn) {
     if (captured) description += ", побита";
     const disc = document.createElement("span");
     disc.className = `piece ${white ? "white" : "black"}${king ? " king" : ""}`;
-    if (king) disc.textContent = "Д";
+    if (king) disc.append($("crown").content.cloneNode(true));
     disc.setAttribute("aria-hidden", "true");
     cell.append(disc);
   }
@@ -492,7 +504,7 @@ function createCell(row, col, piece, myTurn) {
 
 function renderBoard(myTurn) {
   board.setAttribute("aria-label", game ? "Доска 8 на 8" : "Начальная расстановка шашек");
-  const position = game ? game.board : preview;
+  const position = replay?.reviewing ? replay.current?.board ?? replay.initial : game ? game.board : preview;
   const counts = { w: 0, b: 0 };
   const cells = [];
   for (let row = 0; row < 8; row++) {
@@ -509,15 +521,17 @@ function renderBoard(myTurn) {
     const name = $(side + "-name");
     name.textContent = game?.players?.[side] || sideName[side];
     name.title = name.textContent;
-    $(side + "-side").classList.toggle("to-move", game?.status === "active" && game.current_turn === side);
+    const active = !replay?.reviewing && game?.status === "active" && game.current_turn === side;
+    $(side + "-side").classList.toggle("to-move", active);
   }
 }
 
 function render() {
   const myTurn = canMove();
   renderControls();
+  renderReplay();
   renderChat();
-  if (game) renderTurn(myTurn);
+  if (game && !replay?.reviewing) renderTurn(myTurn);
   renderBoard(myTurn);
   syncStatus();
 }
@@ -543,7 +557,6 @@ async function refresh() {
 function enterAsPlayer({ game_id, side, player_token, game: state }) {
   player = { side, player_token };
   storageWrite(`mini-checkers:player:${game_id}`, JSON.stringify(player));
-  storageWrite("mini-checkers:game", game_id);
   game = { game_id };
   showLobby(false);
   setGame(state);
@@ -577,7 +590,9 @@ function signOut() {
   $("report").close();
   $("ban-form").reset();
   clearCredentials();
-  account = player = game = selected = null;
+  account = player = game = replay = selected = null;
+  $("move-list").replaceChildren();
+  history.replaceState(null, "", "/");
   stale = false;
   watchGame();
   $("connect-form").reset();
@@ -607,11 +622,18 @@ $("logout").addEventListener("click", () => {
   $("account-token").focus();
 });
 $("reload-leaders").addEventListener("click", loadLeaderboard);
+$("show-leaders").onclick = () => {
+  $("leaders-dialog").append($("leaders"));
+  $("leaders-dialog").showModal();
+};
+$("close-leaders").onclick = () => $("leaders-dialog").close();
+$("leaders-dialog").onclose = () => document.querySelector("aside").append($("leaders"));
+$("show-settings").onclick = () => $("settings").showModal();
 $("show-rules").addEventListener("click", () => $("rules").showModal());
 $("switch-game").addEventListener("click", () => {
   if (game) showLobby($("lobby").hidden);
   message("");
-  ($("lobby").hidden ? $("copy-id") : account ? $("connect-id") : $("account-token")).focus();
+  ($("lobby").hidden ? $("copy-link") : account ? $("connect-id") : $("account-token")).focus();
 });
 
 $("create").addEventListener("click", () => run(async () => {
@@ -620,8 +642,9 @@ $("create").addEventListener("click", () => run(async () => {
 
 $("connect-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const id = $("connect-id").value.trim().toLowerCase();
-  if (!uuid.test(id)) { message("Введите полный ID игры в формате UUID.", "error"); return; }
+  const input = $("connect-id").value.trim();
+  const id = (input.startsWith(gameLink) ? input.slice(gameLink.length) : input).toLowerCase();
+  if (!uuid.test(id)) { message("Введите ID партии или ссылку с этого сайта.", "error"); return; }
   const joining = event.submitter?.id === "join";
   run(async () => {
     const credential = storedPlayer(id);
@@ -731,6 +754,16 @@ $("finish").addEventListener("click", () => {
   });
 });
 
+$("copy-link").onclick = async () => {
+  if (!game) return;
+  try {
+    await navigator.clipboard.writeText(gameLink + game.game_id);
+    message("Ссылка скопирована.");
+  } catch {
+    message("Скопируйте ссылку из адресной строки браузера.");
+  }
+};
+
 $("copy-id").addEventListener("click", async () => {
   if (!game) return;
   try { await navigator.clipboard.writeText(game.game_id); message("ID скопирован."); }
@@ -739,13 +772,11 @@ $("copy-id").addEventListener("click", async () => {
 
 function restoreSession() {
   const savedKey = storageRead("mini-checkers:account");
-  const target = location.hash.slice(1);
-  const savedId = uuid.test(target) ? target : storageRead("mini-checkers:game");
-  if (uuid.test(target)) history.replaceState(null, "", "/");
-  if (!savedKey && !savedId) return;
+  const savedId = location.hash.slice(1).toLowerCase();
+  if (!savedKey && !uuid.test(savedId)) return;
   run(async () => {
     if (savedKey) await signIn(savedKey);
-    if (!savedId || !uuid.test(savedId)) return;
+    if (!uuid.test(savedId)) return;
     player = storedPlayer(savedId);
     // A placeholder lets refresh retry after a transient startup failure.
     game = { game_id: savedId };
@@ -755,9 +786,11 @@ function restoreSession() {
   });
 }
 
+setupReplay();
 render();
 loadLeaderboard();
 restoreSession();
+window.addEventListener("hashchange", () => location.reload());
 window.addEventListener("pageshow", event => {
   if (event.persisted && storageRead("mini-checkers:account") !== (account?.key ?? null)) location.reload();
 });

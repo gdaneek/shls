@@ -1,5 +1,8 @@
 #include "shls/game_api.h"
 
+#include <drogon/orm/Exception.h>
+
+#include <charconv>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
@@ -15,11 +18,12 @@ constexpr char kSelectGame[] = R"sql(
     LEFT JOIN game_players b ON b.game_id = g.id AND b.side = 'black'
     WHERE g.id = $1::uuid)sql";
 
-constexpr int kPageSize = 30;
+constexpr int kMessagePageSize = 30;
+constexpr int kMovePageSize = 100;
 
 // Fetch one extra row with the same index scan to signal an older page.
 constexpr char kMessagePage[] = R"sql((
-      SELECT json_agg(m ORDER BY m.id)
+      SELECT coalesce(json_agg(m ORDER BY m.id), '[]')
       FROM (
         SELECT id, username, type, text, created_at
         FROM game_messages
@@ -28,9 +32,35 @@ constexpr char kMessagePage[] = R"sql((
       ) m
     ) AS messages)sql";
 
+// Each jump in a capture sequence occupies its own numbered row.
+constexpr char kMoveRows[] = R"sql((
+      SELECT coalesce(json_agg(m ORDER BY m.move_no), '[]')
+      FROM (
+        SELECT move_no, player_side AS side,
+               ARRAY[from_cell / 8, from_cell % 8] AS "from",
+               ARRAY[to_cell / 8, to_cell % 8] AS "to",
+               CASE WHEN captured_cell IS NOT NULL
+                    THEN ARRAY[captured_cell / 8, captured_cell % 8] END AS capture,
+               promoted
+        FROM moves
+        WHERE game_id = g.id)sql";
+
 const std::string kReadMessages = std::string("SELECT ") + kMessagePage +
                                   " FROM games g WHERE g.id = $1::uuid";
-const std::string kSnapshot = std::string("SELECT g.*, ") + kMessagePage +
+const std::string kReadMoves = std::string("SELECT ") + kMoveRows + R"sql(
+          AND ($2::bigint = 0 OR move_no < $2)
+        ORDER BY move_no DESC LIMIT $3::int
+      ) m
+    ) AS moves FROM games g WHERE g.id = $1::uuid)sql";
+
+// A concurrent move must not appear in the response to an earlier one.
+const std::string kHistory = std::string(kMessagePage) + ", " + kMoveRows + R"sql(
+          AND ($4::int = -1 OR move_no <= $4)
+        ORDER BY move_no DESC LIMIT 12
+      ) m
+    ) AS recent_moves)sql";
+const std::string kReadHistory = "SELECT " + kHistory + " FROM games g WHERE g.id = $1::uuid";
+const std::string kSnapshot = "SELECT g.*, " + kHistory +
                               " FROM (" + kSelectGame + ") g";
 
 // Comparing the names excludes both self-play and games with an unknown account.
@@ -136,17 +166,20 @@ GameState ReadGameState(const drogon::orm::Row& row) {
   return game;
 }
 
-void AddMessages(const drogon::orm::Row& row, Json::Value& body) {
-  auto messages = row["messages"].isNull()
-                      ? Json::Value(Json::arrayValue)
-                      : ParseJson(row["messages"].as<std::string>());
-  const bool has_older = messages.size() > kPageSize;
+void AddPage(const drogon::orm::Row& row, Json::Value& body, const char* field, int page_size) {
+  auto page = ParseJson(row[field].as<std::string>());
+  const bool has_older = page.size() > static_cast<Json::ArrayIndex>(page_size);
   if (has_older) {
     Json::Value discarded;
-    messages.removeIndex(0, &discarded);
+    page.removeIndex(0, &discarded);
   }
-  body["messages"] = std::move(messages);
+  body[field] = std::move(page);
   body["has_older"] = has_older;
+}
+
+void AddHistory(const drogon::orm::Row& row, Json::Value& body) {
+  AddPage(row, body, "messages", kMessagePageSize);
+  body["recent_moves"] = ParseJson(row["recent_moves"].as<std::string>());
 }
 
 }  // namespace
@@ -191,19 +224,57 @@ Task<bool> GameApi::LoadGame(const std::string& game_id, GameState& game) {
   co_return true;
 }
 
-Task<bool> GameApi::LoadMessages(const std::string& game_id, Json::Value& body,
-                                 std::int64_t before) {
-  auto rows = co_await db_->execSqlCoro(kReadMessages, game_id, before, kPageSize + 1);
-  if (rows.empty()) co_return false;
-  AddMessages(rows[0], body);
-  co_return true;
+Task<GameApi::Response> GameApi::GetHistory(Request request, std::string raw_game_id,
+                                            History history) {
+  const auto game_id = NormalizeGameId(std::move(raw_game_id));
+  if (!game_id) co_return GameNotFound();
+  const bool moves = history == History::kMoves;
+  std::int64_t before = 0;
+  if (request->parameters().contains("before")) {
+    const auto& value = request->getParameter("before");
+    const auto end = value.data() + value.size();
+    const auto parsed = std::from_chars(value.data(), end, before);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || before <= 0) {
+      co_return ErrorResponse(drogon::k400BadRequest,
+                              moves ? "invalid move cursor" : "invalid message cursor");
+    }
+  }
+  try {
+    const int size = moves ? kMovePageSize : kMessagePageSize;
+    auto rows = co_await db_->execSqlCoro(moves ? kReadMoves : kReadMessages,
+                                          *game_id, before, size + 1);
+    if (rows.empty()) co_return GameNotFound();
+    Json::Value body;
+    AddPage(rows[0], body, moves ? "moves" : "messages", size);
+    co_return JsonResponse(drogon::k200OK, body);
+  } catch (const drogon::orm::DrogonDbException& error) {
+    co_return ServiceUnavailable(error.base().what());
+  }
+}
+
+Task<> GameApi::AttachHistory(Json::Value& state, int last_move) {
+  // A failed history lookup must not hide a committed move or a new side token.
+  try {
+    auto rows = co_await db_->execSqlCoro(kReadHistory, state["game_id"].asString(),
+                                          std::int64_t{0}, kMessagePageSize + 1, last_move);
+    if (!rows.empty()) {
+      AddHistory(rows[0], state);
+      co_return;
+    }
+  } catch (const drogon::orm::DrogonDbException& error) {
+    LOG_WARN << "history unavailable after game update: " << error.base().what();
+  }
+  state["messages"] = Json::Value(Json::arrayValue);
+  state["has_older"] = false;
+  state["recent_moves"] = Json::Value(Json::arrayValue);
 }
 
 Task<bool> GameApi::LoadSnapshot(const std::string& game_id, Json::Value& body) {
-  auto rows = co_await db_->execSqlCoro(kSnapshot, game_id, std::int64_t{0}, kPageSize + 1);
+  auto rows = co_await db_->execSqlCoro(kSnapshot, game_id, std::int64_t{0},
+                                        kMessagePageSize + 1, -1);
   if (rows.empty()) co_return false;
   body = ToJson(ReadGameState(rows[0]));
-  AddMessages(rows[0], body);
+  AddHistory(rows[0], body);
   co_return true;
 }
 

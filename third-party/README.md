@@ -31,12 +31,30 @@ cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure --no-tests=error
 ```
 
-GoogleTest is enabled by default; use `-DBUILD_TESTING=OFF` to skip it.
-`tests/game-api/` checks game rules, schema loading, route registration, and
-the publisher's behavior when the database fails through public interfaces.
-`tests/CMakeLists.txt` registers these checks with CTest. They run without a
-Compose stack; Python checks against running services are documented in
-`tests/integration/README.md`.
+GoogleTest is enabled by default. Use `-DBUILD_TESTING=OFF` to skip it.
+`tests/game-api/` checks game rules, public snapshots, schema loading,
+route registration and publisher behavior during a database failure.
+`tests/event-worker/` covers broker rotation, redelivery metadata and log
+write failures. CTest runs these checks without a Compose stack.
+See [integration checks](../tests/integration/README.md) for tests that
+exercise running services.
+
+### Game API with PostgreSQL
+
+Set `-DENABLE_API_TESTS=ON` to build the extra C++ HTTP tests. Run them on
+an isolated Linux runner with port 8000 free. The
+[HTTP test step in CI](../.github/workflows/ci.yml) starts a temporary
+PostgreSQL cluster with `pg_virtualenv`, creates `mini_checkers_test`, and
+starts the built Game API. Redis and RabbitMQ remain unavailable so the
+tests can check database reads and events awaiting publication.
+
+Use `ctest --test-dir build -LE integration` for the standalone tests and
+`ctest --test-dir build -L integration` inside the temporary environment
+for the HTTP tests. Create a fresh database for each run. The tests create
+accounts, games and bans. Stop the API with SIGTERM and wait for it to
+exit before collecting coverage.
+
+### Offline builds
 
 The first configuration needs network access. For offline builds, prepopulate
 sources and pass standard FetchContent overrides, for example

@@ -208,13 +208,12 @@ class GameApi {
   /// @brief Сохраняет сообщение от имени участника незавершённой партии.
   drogon::Task<Response> PostMessage(Request request, std::string game_id);
 
-  /// @brief Читает сообщения до указанного идентификатора или последние сообщения.
-  drogon::Task<Response> GetMessages(Request request, std::string game_id);
-  /// @brief Добавляет страницу чата в JSON. Возвращает false для неизвестной партии.
-  drogon::Task<bool> LoadMessages(const std::string& game_id, Json::Value& body,
-                                 std::int64_t before = 0);
-  /// @brief Дополняет подтверждённую запись историей чата, сохраняя успех самой записи.
-  drogon::Task<> AttachChat(Json::Value& state);
+  /// @brief Публичная история партии с постраничным чтением от конца.
+  enum class History { kMessages, kMoves };
+  /// @brief Читает последние сообщения или ходы строго до переданного before.
+  drogon::Task<Response> GetHistory(Request request, std::string game_id, History history);
+  /// @brief Дополняет ответ чатом и ходами до указанного шага включительно.
+  drogon::Task<> AttachHistory(Json::Value& state, int last_move = -1);
 
   /// @brief Возможные результаты попытки занять место чёрных.
   enum class JoinResult {
@@ -229,7 +228,7 @@ class GameApi {
   /// @brief Занимает сторону чёрных в партии game.id и заполняет состояние после входа.
   drogon::Task<JoinResult> AddOpponent(GameState& game, const std::string& username,
                                        const std::string& token, const std::string& request_id);
-  /// @brief Читает доску и последние сообщения в одном снимке PostgreSQL.
+  /// @brief Читает доску, последние ходы и сообщения в одном снимке PostgreSQL.
   drogon::Task<bool> LoadSnapshot(const std::string& game_id, Json::Value& body);
   /// @brief Загружает состояние из PostgreSQL. Возвращает false для неизвестного UUID.
   drogon::Task<bool> LoadGame(const std::string& game_id, GameState& game);

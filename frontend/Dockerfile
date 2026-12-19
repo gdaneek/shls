@@ -7,7 +7,7 @@ COPY nginx.conf /etc/nginx/nginx.conf
 COPY api-upstream.conf site.conf /etc/nginx/mini-checkers/
 COPY waf/ /etc/nginx/mini-checkers/waf/
 COPY access/ /etc/nginx/mini-checkers/access/
-COPY index.html style.css app.js admin.html admin.css admin.js /usr/share/nginx/html/
+COPY index.html style.css replay.js app.js admin.html admin.css admin.js /usr/share/nginx/html/
 COPY fonts/ /usr/share/nginx/html/fonts/
 # Keep the board and the subsequent admin sign-in within the shared WAF quota.
 RUN cd /usr/share/nginx/html && for font in fonts/*.woff2; do \

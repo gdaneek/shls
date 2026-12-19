@@ -109,6 +109,7 @@ TEST(GameApi, RegistersGameRoutes) {
   EXPECT_TRUE(registered("/games/{id}", drogon::Get));
   EXPECT_TRUE(registered("/games/{id}/updates", drogon::Get));
   EXPECT_TRUE(registered("/games/{id}/join", drogon::Post));
+  EXPECT_TRUE(registered("/games/{id}/moves", drogon::Get));
   EXPECT_TRUE(registered("/games/{id}/moves", drogon::Post));
   EXPECT_TRUE(registered("/games/{id}/ban", drogon::Post));
   EXPECT_TRUE(registered("/games/{id}/messages", drogon::Post));

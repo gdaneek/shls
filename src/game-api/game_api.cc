@@ -202,7 +202,13 @@ void GameApi::RegisterRoutes() {
   app.registerHandler(
       "/games/{id}/messages",
       [this](Request request, std::string id) -> Task<Response> {
-        co_return co_await GetMessages(std::move(request), std::move(id));
+        co_return co_await GetHistory(std::move(request), std::move(id), History::kMessages);
+      },
+      {drogon::Get});
+  app.registerHandler(
+      "/games/{id}/moves",
+      [this](Request request, std::string id) -> Task<Response> {
+        co_return co_await GetHistory(std::move(request), std::move(id), History::kMoves);
       },
       {drogon::Get});
   app.registerHandler(
@@ -270,6 +276,7 @@ Task<GameApi::Response> GameApi::CreateGame(Request request) {
   LOG_INFO << "game created game_id=" << game.id
            << " request_id=" << request_id;
   auto body = PlayerJoined(game, Side::kWhite, token);
+  body["game"]["recent_moves"] = Json::Value(Json::arrayValue);
   body["game"]["messages"] = Json::Value(Json::arrayValue);
   body["game"]["has_older"] = false;
   co_return JsonResponse(drogon::k201Created, body);
@@ -301,7 +308,7 @@ Task<GameApi::Response> GameApi::JoinGame(Request request,
   LOG_INFO << "player joined game_id=" << *game_id
            << " request_id=" << request_id;
   auto body = PlayerJoined(game, Side::kBlack, token);
-  co_await AttachChat(body["game"]);
+  co_await AttachHistory(body["game"], 0);
   co_return JsonResponse(drogon::k200OK, body);
 }
 
@@ -320,7 +327,8 @@ Task<GameApi::Response> GameApi::GetGame(std::string raw_game_id) {
       const auto value = cached.isNil() ? std::string{} : cached.asString();
       const bool pending = value.starts_with("loading:");
       const auto state = cached.isNil() || pending ? Json::Value() : ParseJson(value);
-      if (state["messages"].isArray() && state["players"].isObject() &&
+      if (state["messages"].isArray() && state["recent_moves"].isArray() &&
+          state["players"].isObject() &&
           state.get("rules_version", 0).asInt() == kRulesVersion) {
         auto response = drogon::HttpResponse::newHttpResponse();
         response->setContentTypeCode(drogon::CT_APPLICATION_JSON);
@@ -450,7 +458,7 @@ Task<GameApi::Response> GameApi::MakeMove(Request request,
   LOG_INFO << "move made game_id=" << *game_id << " move_no=" << move_no
            << " request_id=" << request_id;
   auto body = ToJson(game);
-  co_await AttachChat(body);
+  co_await AttachHistory(body, move_no);
   co_return JsonResponse(drogon::k200OK, body);
 }
 
@@ -498,7 +506,7 @@ Task<GameApi::Response> GameApi::FinishGame(Request request,
   LOG_INFO << "game finished game_id=" << *game_id
            << " request_id=" << request_id;
   auto body = ToJson(game);
-  co_await AttachChat(body);
+  co_await AttachHistory(body);
   co_return JsonResponse(drogon::k200OK, body);
 }
 
