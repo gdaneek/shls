@@ -6,7 +6,7 @@ x-security-service: &security-service
   logging:
     driver: syslog
     options:
-      syslog-address: "unixgram://${SECURITY_SYSLOG_DIR:-${PWD}/.local/security/syslog}/input.sock"
+      syslog-address: "udp://10.10.5.2:1514"
       syslog-format: rfc5424micro
       tag: "{{.Name}}"
 
@@ -64,14 +64,29 @@ services:
       timeout: 5s
       retries: 12
     networks:
-      security: {gw_priority: 1}
+      security: {ipv4_address: 10.10.5.2, gw_priority: 1}
       security-data: {}
+
+  graylog-setup:
+    image: python:3.13-alpine
+    user: "${LOCAL_UID:?run infra/init.sh first}"
+    network_mode: service:graylog
+    depends_on:
+      graylog: {condition: service_healthy}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: ["python3", "-B", "/app/infra/security/configure.py"]
+    volumes:
+      - ./infra/security/configure.py:/app/infra/security/configure.py:ro
+      - ./.local/tls/ca.crt:/app/.local/tls/ca.crt:ro
+      - ./.local/security/graylog.password:/app/.local/security/graylog.password:ro
 
   notifications:
     restart: unless-stopped
     hostname: notifications
     image: nginx:1.28-alpine
-    entrypoint: ["/bin/sh", "-ec", "rm -f /run/mini-checkers-syslog/input.sock && exec nginx -g 'daemon off;'"]
+    entrypoint: ["nginx", "-g", "daemon off;"]
     user: "101:101"
     read_only: true
     cap_drop: [ALL]
@@ -79,19 +94,19 @@ services:
     tmpfs: [/tmp]
     volumes:
       - ./infra/security/notifications.conf:/etc/nginx/nginx.conf:ro
-      - type: bind
-        source: ${SECURITY_SYSLOG_DIR:-${PWD}/.local/security/syslog}
-        target: /run/mini-checkers-syslog
-        bind: {create_host_path: false}
     healthcheck:
-      test: ["CMD-SHELL", "test -S /run/mini-checkers-syslog/input.sock"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/live"]
       interval: 3s
       timeout: 2s
       retries: 5
-    networks: [security]
+    networks:
+      security: {ipv4_address: 10.10.5.3}
 
 networks:
-  security: {}
+  security:
+    ipam:
+      config:
+        - subnet: 10.10.5.0/24
   security-data:
     internal: true
     driver_opts:

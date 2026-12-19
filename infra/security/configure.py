@@ -35,7 +35,13 @@ class Graylog:
             context=ssl.create_default_context(cafile=os.getenv("GRAYLOG_CA", ca)),
         )
         self.path = url.path.rstrip("/") + "/api"
-        password = os.getenv("GRAYLOG_ADMIN_PASSWORD") or getpass.getpass("Graylog admin password: ")
+        password = os.getenv("GRAYLOG_ADMIN_PASSWORD")
+        if not password and not os.getenv("GRAYLOG_URL"):
+            saved = ca.parents[1] / "security/graylog.password"
+            if saved.is_file():
+                password = saved.read_text().strip()
+        if not password:
+            password = getpass.getpass("Graylog admin password: ")
         token = base64.b64encode(f"admin:{password}".encode()).decode()
         self.headers = {"Authorization": f"Basic {token}", "X-Requested-By": "mini-checkers",
                         "Content-Type": "application/json", "Accept": "application/json"}

@@ -310,14 +310,26 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(rate(nginx_http_requests_total[1m]))",
+          "expr": "sum(rate(nginx_http_requests_total{job=\"nginx\"}[1m]))",
           "instant": false,
-          "legendFormat": "Запросы",
+          "legendFormat": "Входной Nginx",
           "range": true,
           "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (server) (rate(haproxy_server_http_responses_total{proxy=\"replicas\"}[1m]))",
+          "instant": false,
+          "legendFormat": "{{server}}",
+          "range": true,
+          "refId": "B"
         }
       ],
-      "title": "Запросы к Nginx",
+      "title": "Запросы к Nginx и ответы реплик за секунду",
       "type": "timeseries"
     },
     {

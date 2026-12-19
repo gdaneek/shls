@@ -2,22 +2,15 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-cluster=(docker compose -f infra/balancing/compose.yaml)
+cluster=(docker compose -f infra/balancing/compose.yaml -f infra/balancing/security.yaml)
 ingress=(docker compose -f docker-compose.yml -f infra/balancing/ingress.yaml)
-if [[ ${CHECKERS_SECURITY_MONITORING:-0} == 1 ]]; then
-  cluster+=(-f infra/balancing/security.yaml)
-  ingress+=(-f infra/monitoring/compose.yaml -f infra/security/compose.yaml -f infra/security/logging.yaml)
-fi
 leaf=.local/tls/runtime/server.pem
 if [[ ! -s "$leaf" ]]; then
   echo "Missing $leaf. Initialize the local TLS certificate before starting K3s." >&2
   exit 1
 fi
 mkdir -p build/t6
-docker compose build frontend
-if ! docker image inspect haproxy:3.2-alpine >/dev/null 2>&1; then
-  docker pull haproxy:3.2-alpine
-fi
+docker compose up --build -d --wait --wait-timeout 300
 "${cluster[@]}" up -d --wait --wait-timeout 180
 
 node=("${cluster[@]}" exec -T node)
@@ -33,4 +26,6 @@ json.dump({"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "haproxy-t
 "${node[@]}" kubectl rollout restart deployment/frontend deployment/haproxy
 "${node[@]}" kubectl rollout status deployment/frontend --timeout=120s
 "${node[@]}" kubectl rollout status deployment/haproxy --timeout=120s
+infra/balancing/monitoring.sh
+docker compose kill -s HUP prometheus
 "${ingress[@]}" up -d --no-deps --force-recreate --wait frontend
