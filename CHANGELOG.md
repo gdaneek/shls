@@ -2,11 +2,26 @@
 
 ## Unreleased
 
+## 3.2.0
+
 ### Changed
 
-- The default Compose stack routes HTTPS requests through the WAF and HAProxy to two Nginx pods in Kubernetes (K3s). Both use the same Game API.
-- Prometheus, Grafana and Graylog start with the game. Grafana loads the seven-day dashboard with per-replica traffic, and Graylog configures log collection and two alerts.
-- Run `infra/init.sh` before upgrading. Keep the existing `.env`, `.local/` and data volumes. For databases created without monitoring, run `infra/postgres/configure-monitoring.sh` after startup.
+- The game now uses one HTTPS entry point on port 8000. The WAF forwards requests to HAProxy, which alternates between two Nginx pods on a single K3s node. Both pods use the same Game API.
+- Prometheus, Grafana and Graylog start with the game. The dashboard shows traffic per pod. Graylog collects pod logs and configures alerts for gateway failures and rate limiting.
+- `infra/init.sh` prepares local credentials, certificates and container images. Docker Compose runs the K3s node in privileged mode. Both Nginx pods run as an unprivileged user.
+
+### Fixed
+
+- Startup now waits for both pods to be ready and reachable through HAProxy before reporting success.
+
+### Removed
+
+- The separate load-balancing stack and port 18080. The load test now uses the same URL as the browser.
+
+### Upgrading from 3.1.0
+
+- If the optional K3s stack is running, stop it before switching versions to free its network address. Keep `.env`, `.local/` and your data volumes.
+- Follow the [startup guide](docs/guide/development/setup.md) to prepare images and apply the updated firewall rules. For databases created without monitoring, run `infra/postgres/configure-monitoring.sh` after startup.
 
 ## 3.1.0
 
