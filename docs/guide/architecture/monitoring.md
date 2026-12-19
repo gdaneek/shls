@@ -55,8 +55,9 @@ Grafana автоматически загружает источник Prometheu
 
 | Запрос PromQL | Что показывает |
 |---|---|
-| `sum(up)` | Число доступных целей. В штатной конфигурации ожидается 14. |
-| `count by (job) (up == 1)` | Доступные цели по группам. По три для Nginx и RabbitMQ, две для PostgreSQL, по одной для Linux, HAProxy, Game API, Prometheus, Grafana и Redis. |
+| `sum(up)` | Число доступных целей. В штатной конфигурации ожидается 15. |
+| `count by (job) (up == 1)` | Доступные цели по группам. По три для Nginx и RabbitMQ, две для PostgreSQL, по одной для Linux, HAProxy, K3s, Game API, Prometheus, Grafana и Redis. |
+| `up{job="k3s"}` | Доступность метрик Kubernetes. Prometheus получает их по HTTPS с правом чтения `/metrics`. |
 | `haproxy_server_status{proxy="replicas", state="UP"}` | По одной единице для каждой работающей реплики. |
 | `node_memory_MemAvailable_bytes` | Доступная память Linux-хоста. Node Exporter читает хостовые файловые системы и `/proc/1/net` только для чтения. Его HTTP-порт доступен внутри сети мониторинга. |
 | `pg_replication_is_replica` | Текущий primary возвращает 0, standby — 1. |
@@ -94,26 +95,14 @@ python3 -B tests/integration/test_balancing.py
 ```
 
 Проверка отправляет 12 запросов через входной Nginx на порту 8000.
-В `reads_by_pod` видны `frontend-a` и `frontend-b` по заголовку `X-Frontend-Pod`.
-Проверка делит с браузером лимит в 20 запросов за минуту на один IP.
+В `reads_by_pod` видны имена подов из заголовка `X-Frontend-Pod`.
+При равномерной нагрузке без других клиентов ожидаются 6 ответов от
+`frontend-0` и 6 от `frontend-1`. Браузер и тест делят лимит в 20 запросов
+за минуту на один IP.
 
-## Дополнительный сценарий с подами K3s
-
-На выделенной Linux-машине с Docker выполните `infra/balancing/start.sh`.
-Скрипт запускает основной стенд и отдельный привилегированный узел K3s,
-загружает в него образы, настраивает два пода frontend и HAProxy, сбор
-метрик и журналов. Порт 8000 остаётся у основного маршрута. Подам соответствует
-`python3 -B tests/integration/test_balancing.py --port 18080`.
-На хосте с VPN сетевые правила K3s могут нарушить связь между контейнерами.
-
-Prometheus обнаруживает поды через Kubernetes API. Запрос
-`up{job=~"k3s|k3s-haproxy|k3s-nginx-exporter"}` показывает узел, балансировщик
-и обе реплики. Для возврата к обычному запуску отключите дополнительные
-цели, остановите проект K3s и пересоздайте входной Nginx.
+Проверить состояние подов и порты сервисов можно внутри узла K3s.
 
 ```bash
-mv build/monitoring/balancing/scrapes.yml build/monitoring/scrapes.disabled
-docker compose kill -s HUP prometheus
-docker compose -f infra/balancing/compose.yaml -f infra/balancing/security.yaml down
-docker compose up -d --no-deps --force-recreate --wait frontend
+docker compose exec -T k3s kubectl get pods -o wide
+docker compose exec -T k3s kubectl get services
 ```

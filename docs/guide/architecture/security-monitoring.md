@@ -71,9 +71,10 @@ Graylog возможна потеря датаграмм. Nginx в сервис�
 принимает уведомления по HTTP и отправляет копию журнала доставки в Graylog.
 Диагностика доступна через `docker compose logs notifications`.
 
-Для [сценария K3s](monitoring.md) Fluent Bit читает файлы подов frontend,
-экспортёров и HAProxy из тома узла. В поле `message` сохраняется путь
-к файлу с именами пода и контейнера.
+Fluent Bit в контейнере `pod-logs` читает журналы двух подов Nginx
+из тома `/var/log/pods`. Docker передаёт их в Graylog через syslog.
+Для поиска используйте `application_name:"mini-checkers-pod-logs-1"`.
+Путь `pod_log` в сообщении содержит имя пода.
 
 Если на машине включены таймер бэкапов или проектный firewall, их сообщения
 пишутся в systemd journal. Чтобы передавать новые записи при демонстрации,

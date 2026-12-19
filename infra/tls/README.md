@@ -18,8 +18,6 @@ infra/tls/pki.sh rotate
 docker compose up -d --no-deps --force-recreate --wait haproxy frontend grafana graylog
 ```
 
-Если дополнительно запущен K3s, обновите его TLS Secret через `infra/balancing/start.sh`.
-
 Входной Nginx, HAProxy, Grafana и Graylog используют один сертификат.
 Ответ `ready` подтверждает TLS-соединение от входного Nginx до HAProxy
 и доступность как минимум одной реплики. Сверьте номера сертификатов

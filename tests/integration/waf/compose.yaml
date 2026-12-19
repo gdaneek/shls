@@ -15,7 +15,7 @@ services:
       - ${WAF_TEST_TLS:?}/runtime/server.key:/etc/mini-checkers/tls/server.key:ro
     networks:
       default:
-        aliases: [haproxy, k3s-node]
+        aliases: [haproxy]
 
   frontend:
     <<: *nginx
@@ -24,7 +24,6 @@ services:
       - ${WAF_TEST_TLS:?}/runtime/server.key:/etc/mini-checkers/tls/server.key:ro
       - ${WAF_TEST_TLS:?}/ca.crt:/etc/mini-checkers/ca.crt:ro
       - ./clients.conf:/etc/nginx/mini-checkers/access/clients.conf:ro
-      - ../../../frontend/balancing.conf:/etc/nginx/mini-checkers/extra/balancing.conf:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/health/live"]
       interval: 1s

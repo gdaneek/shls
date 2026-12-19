@@ -5,7 +5,7 @@ include:
   - project_directory: .
     path:
       - infra/game.yaml
-      - infra/balancing/frontend.yaml
+      - infra/balancing/compose.yaml
       - infra/monitoring/compose.yaml
       - infra/security/compose.yaml
       - infra/security/logging.yaml

@@ -16,6 +16,8 @@ services:
   prometheus:
     <<: *exporter
     image: prom/prometheus:v3.17.0
+    depends_on:
+      k3s: {condition: service_healthy}
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -23,12 +25,8 @@ services:
       - --web.listen-address=10.10.4.2:9090
     volumes:
       - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - type: bind
-        source: ./build/monitoring/balancing
-        target: /etc/prometheus/balancing
-        read_only: true
-        bind: {create_host_path: false}
       - ./.local/tls/ca.crt:/etc/prometheus/ca.crt:ro
+      - metrics-reader:/metrics-reader:ro
       - prometheus-data:/prometheus
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://10.10.4.2:9090/-/ready"]

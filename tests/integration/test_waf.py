@@ -30,7 +30,7 @@ class Waf(unittest.TestCase):
         except RuntimeError as error:
             raise RuntimeError(f"{error}\n{cls.compose('logs', '--tail', '15')}") from error
 
-    def request(self, ip, path, *, port=8080, method="GET", media_type=None, forwarded=None, data=None):
+    def request(self, ip, path, *, method="GET", media_type=None, forwarded=None, data=None):
         args = ["--cacert", "/etc/mini-checkers/ca.crt", "--interface", ip, "-sS", "--max-time", "5",
                 "-D", "-", "-o", "/dev/null", "-X", method]
         if media_type is not None:
@@ -39,7 +39,7 @@ class Waf(unittest.TestCase):
             args += ["-H", "X-Forwarded-For: " + forwarded]
         if data is not None:
             args += ["--data-binary", data]
-        raw = self.compose("exec", "-T", "frontend", "curl", *args, f"https://127.0.0.1:{port}{path}")
+        raw = self.compose("exec", "-T", "frontend", "curl", *args, f"https://127.0.0.1:8080{path}")
         status_line, headers = raw.split("\n", 1)
         return int(status_line.split()[1]), Parser().parsestr(headers)
 
@@ -57,11 +57,8 @@ class Waf(unittest.TestCase):
         self.assertEqual(headers["X-Test-Origin-Transport"], "https")
 
     def test_methods(self):
-        for port in (8080, 8443):
-            with self.subTest(port=port):
-                self.assert_blocked(self.request("127.0.0.2", "/hello", port=port, method="OPTIONS"), 405)
+        self.assert_blocked(self.request("127.0.0.2", "/hello", method="OPTIONS"), 405)
         self.assert_proxied(self.request("127.0.0.2", "/hello"))
-        self.assert_proxied(self.request("127.0.0.2", "/hello", port=8443))
         self.assert_proxied(self.request("127.0.0.2", "/api/games", method="POST"))
 
     def test_json_routes(self):
@@ -72,10 +69,9 @@ class Waf(unittest.TestCase):
                 ("POST", f"/api/games/{game}/ban"), ("POST", "/api/bans"), ("PATCH", "/api/bans/1"))):
             ip = f"127.0.0.{10 + index}"
             with self.subTest(method=method, path=path):
-                for port in (8080, 8443):
-                    for media_type in ("text/plain", ""):
-                        self.assert_blocked(self.request(ip, path, port=port, method=method, data="{}",
-                                                         media_type=media_type), 415)
+                for media_type in ("text/plain", ""):
+                    self.assert_blocked(self.request(ip, path, method=method, data="{}",
+                                                     media_type=media_type), 415)
                 self.assert_proxied(self.request(ip, path, method=method, data="{}",
                                                  media_type="application/json; charset=utf-8"))
 
@@ -86,9 +82,8 @@ class Waf(unittest.TestCase):
         first_batch_expires = time.monotonic() + 60.5
         time.sleep(8)
         for _ in range(15):
-            self.assert_proxied(self.request(ip, "/api/hello", port=8443))
-        for port in (8080, 8443):
-            self.assert_blocked(self.request(ip, "/", port=port, forwarded="127.0.0.21"), 429)
+            self.assert_proxied(self.request(ip, "/api/hello"))
+        self.assert_blocked(self.request(ip, "/", forwarded="127.0.0.21"), 429)
         self.assert_proxied(self.request("127.0.0.21", "/hello"))
 
         # Only the first five slots expire. The other fifteen are still occupied.

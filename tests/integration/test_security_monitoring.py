@@ -53,7 +53,7 @@ class SecurityMonitoring(unittest.TestCase):
         services = set(SERVICES) | {"prometheus", "grafana", "node-exporter", "nginx-exporter",
                                     "postgres-exporter", "postgres-standby-exporter", "redis-exporter",
                                     "graylog", "mongodb", "opensearch", "notifications",
-                                    "haproxy", "frontend-a", "frontend-b", "frontend-a-exporter", "frontend-b-exporter"}
+                                    "haproxy", "k3s", "pod-logs", "frontend-a-exporter", "frontend-b-exporter"}
         running = dict(line.split() for line in compose("ps", "--format", "{{.Service}} {{.Name}}").splitlines())
         self.assertFalse(services - running.keys(), f"missing running services: {services - running.keys()}")
         hello_status()

@@ -1,35 +1,94 @@
-name: mini-checkers-balancing
+x-web-exporter: &web-exporter
+  image: nginx/nginx-prometheus-exporter:1.5.1
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
 
 services:
-  node:
+  frontend:
+    depends_on:
+      haproxy: {condition: service_healthy}
+
+  k3s:
     image: rancher/k3s:v1.35.2-k3s1
-    # Kubelet and containerd run inside this single local development node.
     privileged: true
-    command: ["server", "--node-name=k3s-node", "--supervisor-metrics", "--disable=traefik,servicelb,metrics-server,local-storage"]
-    tmpfs:
-      - /run
-      - /var/run
+    restart: unless-stopped
+    command:
+      - server
+      - --node-name=checkers
+      - --disable=traefik,servicelb,metrics-server,local-storage,coredns
+      - --disable-network-policy
+      - --flannel-backend=host-gw
+      - --kube-proxy-arg=proxy-mode=nftables
+    tmpfs: [/run, /var/run]
     volumes:
-      - cluster:/var/lib/rancher/k3s
-      - node-identity:/etc/rancher/node
-      - ../../build/t6:/var/lib/rancher/k3s/agent/images
-      - ./:/opt/mini-checkers/t6:ro
-    healthcheck:
-      test: ["CMD", "kubectl", "get", "--raw=/readyz"]
-      interval: 5s
-      timeout: 4s
-      retries: 18
-      start_period: 60s
+      - ./build/k3s/images:/var/lib/rancher/k3s/agent/images:ro
+      - ./infra/balancing/workloads.yaml:/var/lib/rancher/k3s/server/manifests/frontend.yaml:ro
+      - ./infra/balancing/monitoring/access.yaml:/var/lib/rancher/k3s/server/manifests/metrics-reader.yaml:ro
+      - ./infra/balancing/monitoring.sh:/opt/monitoring.sh:ro
+      - metrics-reader:/metrics-reader
+      - pod-logs:/var/log/pods
+    post_start:
+      - command: ["timeout", "120", "sh", "/opt/monitoring.sh"]
     networks:
-      public:
-        ipv4_address: 10.10.1.4
-        aliases: [k3s-node]
+      public: {ipv4_address: 10.10.1.4}
+    healthcheck:
+      test: ["CMD-SHELL", "kubectl get --raw=/readyz >/dev/null && kubectl get statefulset frontend --no-headers | grep -q '2/2'"]
+      interval: 5s
+      timeout: 5s
+      retries: 18
+      start_period: 45s
+
+  haproxy:
+    image: haproxy:3.2-alpine
+    restart: unless-stopped
+    user: "99:99"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 0.25
+    mem_limit: 64m
+    volumes:
+      - ./infra/balancing/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./.local/tls/runtime/server.pem:/etc/mini-checkers/tls/server.pem:ro
+    networks:
+      public: {ipv4_address: 10.10.1.8}
+    depends_on:
+      k3s: {condition: service_healthy, restart: true}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8405/health/ready"]
+      interval: 2s
+      timeout: 2s
+      retries: 2
+      start_period: 45s
+
+  frontend-a-exporter:
+    <<: *web-exporter
+    command: [--nginx.scrape-uri=http://k3s:30090/stub_status]
+    networks:
+      public: {ipv4_address: 10.10.1.11}
+
+  frontend-b-exporter:
+    <<: *web-exporter
+    command: [--nginx.scrape-uri=http://k3s:30091/stub_status]
+    networks:
+      public: {ipv4_address: 10.10.1.12}
+
+  pod-logs:
+    image: fluent/fluent-bit:4.2.3
+    command: ["-c", "/fluent-bit/etc/checkers.conf"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    network_mode: none
+    volumes:
+      - ./infra/balancing/pod-logs.conf:/fluent-bit/etc/checkers.conf:ro
+      - pod-logs:/var/log/pods:ro
+      - log-offsets:/var/lib/fluent-bit
 
 volumes:
-  cluster:
-  node-identity:
-
-networks:
-  public:
-    external: true
-    name: mini-checkers_public
+  metrics-reader:
+  pod-logs:
+  log-offsets:
