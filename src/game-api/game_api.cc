@@ -4,9 +4,11 @@
 #include <drogon/orm/Exception.h>
 #include <drogon/utils/Utilities.h>
 #include <json/json.h>
+#include <trantor/net/EventLoop.h>
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <exception>
 #include <sstream>
 #include <utility>
@@ -164,8 +166,25 @@ void GameApi::RegisterRoutes() {
       {drogon::Post});
   app.registerHandler(
       "/games/{id}",
+      [this](Request, std::string id) -> Task<Response> {
+        co_return co_await GetGame(std::move(id));
+      },
+      {drogon::Get});
+  app.registerHandler(
+      "/games/{id}/updates",
       [this](Request request, std::string id) -> Task<Response> {
-        co_return co_await GetGame(std::move(request), std::move(id));
+        auto first = co_await GetGame(id);
+        if (first->statusCode() != drogon::k200OK) co_return first;
+
+        auto response = drogon::HttpResponse::newAsyncStreamResponse(
+            [this, id, first, connection = request->getConnectionPtr()](
+                drogon::ResponseStreamPtr stream) {
+              SendUpdates(id, first, std::move(stream), connection);
+            });
+        response->setContentTypeString("application/x-ndjson");
+        response->addHeader("Cache-Control", "no-store");
+        response->addHeader("X-Accel-Buffering", "no");
+        co_return response;
       },
       {drogon::Get});
   app.registerHandler(
@@ -286,8 +305,7 @@ Task<GameApi::Response> GameApi::JoinGame(Request request,
   co_return JsonResponse(drogon::k200OK, body);
 }
 
-Task<GameApi::Response> GameApi::GetGame(Request request,
-                                         std::string raw_game_id) {
+Task<GameApi::Response> GameApi::GetGame(std::string raw_game_id) {
   const auto game_id = NormalizeGameId(std::move(raw_game_id));
   if (!game_id) co_return GameNotFound();
   const std::string key = CacheKey(*game_id);
@@ -347,6 +365,29 @@ Task<GameApi::Response> GameApi::GetGame(Request request,
   auto response = JsonResponse(drogon::k200OK, body);
   response->addHeader("X-Cache", cache_status);
   co_return response;
+}
+
+drogon::AsyncTask GameApi::SendUpdates(std::string game_id, Response snapshot,
+                                       drogon::ResponseStreamPtr stream,
+                                       std::weak_ptr<trantor::TcpConnection> connection) {
+  auto* loop = trantor::EventLoop::getEventLoopOfCurrentThread();
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(5);
+  try {
+    while (snapshot->statusCode() == drogon::k200OK) {
+      const auto& game = snapshot->getJsonObject();
+      if (!game || !stream->send(Serialize(*game) + "\n") ||
+          (*game)["status"] == "finished" || std::chrono::steady_clock::now() >= deadline) {
+        co_return;
+      }
+      co_await drogon::sleepCoro(loop, std::chrono::seconds(3));
+      if (connection.expired()) co_return;
+      snapshot = co_await GetGame(game_id);
+      // Redis and PostgreSQL may resume the coroutine on their own thread.
+      co_await drogon::switchThreadCoro(loop);
+    }
+  } catch (const std::exception& error) {
+    LOG_ERROR << "game updates stopped game_id=" << game_id << ": " << error.what();
+  }
 }
 
 Task<GameApi::Response> GameApi::MakeMove(Request request,

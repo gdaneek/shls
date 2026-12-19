@@ -85,13 +85,13 @@ class Waf(unittest.TestCase):
             self.assertEqual(self.request(ip, path)[0], 200)
         first_batch_expires = time.monotonic() + 60.5
         time.sleep(8)
-        for _ in range(5):
+        for _ in range(15):
             self.assert_proxied(self.request(ip, "/api/hello", port=8443), transport="https")
         for port in (8080, 8443):
             self.assert_blocked(self.request(ip, "/", port=port, forwarded="127.0.0.21"), 429)
         self.assert_proxied(self.request("127.0.0.21", "/hello"))
 
-        # Expire only the first five requests. The second batch still owns five slots.
+        # Only the first five slots expire. The other fifteen are still occupied.
         time.sleep(max(0, first_batch_expires - time.monotonic()))
         for _ in range(5):
             self.assert_proxied(self.request(ip, "/hello"))
@@ -99,9 +99,9 @@ class Waf(unittest.TestCase):
 
     def test_simultaneous_requests(self):
         with ThreadPoolExecutor(max_workers=4) as clients:
-            requests = [clients.submit(self.request, "127.0.0.30", "/hello") for _ in range(12)]
+            requests = [clients.submit(self.request, "127.0.0.30", "/hello") for _ in range(22)]
         statuses = [request.result()[0] for request in requests]
-        self.assertCountEqual(statuses, [200] * 10 + [429] * 2)
+        self.assertCountEqual(statuses, [200] * 20 + [429] * 2)
 
 
 if __name__ == "__main__":

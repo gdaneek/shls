@@ -37,72 +37,101 @@ let player = null;
 let selected = null;
 let busy = false;
 let stale = false;
-const pollInterval = 20000;
+const updateInterval = 3000;
 let retryAt = 0;
-let pollDelay = pollInterval;
-let pollTimer = null;
-let pollRequest = null;
-let pollFailed = false;
+let retryTimer;
+let updates = null;
 
 function syncStatus() {
-  if (!game) return;
-  let text = `Автообновление каждые ${pollInterval / 1000} с.`;
-  if (game.status === "finished") text = "";
-  else if (document.hidden) text = "Автообновление приостановлено в скрытой вкладке.";
-  else if (retryAt > Date.now()) text = rateLimitMessage();
-  else if (pollFailed) text = `Не удалось обновить игру. Повтор через ${pollDelay / 1000} с.`;
+  let text = "";
+  if (game && game.status !== "finished") {
+    if (document.hidden) text = "Автообновление приостановлено в скрытой вкладке.";
+    else if (updates?.delay) text = `Не удалось обновить игру. Повтор через ${updates.delay / 1000} с.`;
+    else if (retryAt <= Date.now()) text = `Автообновление каждые ${updateInterval / 1000} с.`;
+  }
   if ($("sync-status").textContent !== text) $("sync-status").textContent = text;
 }
 
-function stopPollTimer() {
-  clearTimeout(pollTimer);
-  pollTimer = null;
-}
-
-function canPoll() {
-  return game && game.status !== "finished" && !busy && !pollRequest && !document.hidden;
-}
-
-function schedulePoll() {
-  stopPollTimer();
+function watchGame(delay = updateInterval) {
+  const id = !document.hidden && game?.status !== "finished" && game?.game_id;
+  if (updates && updates.id === id) return;
+  if (updates) {
+    clearTimeout(updates.timer);
+    updates.controller?.abort();
+    updates = null;
+  }
+  if (id) {
+    updates = { id, delay: 0 };
+    scheduleStream(updates, delay);
+  }
   syncStatus();
-  if (!canPoll()) return;
-  const remaining = retryAt - Date.now();
-  pollTimer = setTimeout(pollNow, remaining > 0 ? remaining : pollDelay);
 }
 
-function pollNow() {
-  stopPollTimer();
-  if (!canPoll()) return;
-  if (retryAt > Date.now()) { schedulePoll(); return; }
-  const id = game.game_id;
-  pollRequest = (async () => {
-    try {
-      const value = await request(`/games/${id}`);
-      if (game?.game_id !== id) return;
-      const recovering = pollFailed;
-      const changed = setGame(value);
-      pollDelay = pollInterval;
-      pollFailed = false;
-      if (!busy && (changed || recovering)) {
+function scheduleStream(watch, delay) {
+  watch.timer = setTimeout(() => {
+    if (retryAt > Date.now()) scheduleStream(watch, 0);
+    else readUpdates(watch);
+  }, Math.max(delay, retryAt - Date.now()));
+}
+
+async function* gameSnapshots(id, signal) {
+  const response = await fetch(`/api/games/${id}/updates`, { cache: "no-store", signal });
+  checkQuota(response);
+  if (!response.ok) throw new Error();
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    // A chunk can contain part of a line or several complete snapshots.
+    const lines = (pending + value).split("\n");
+    pending = lines.pop();
+    for (const line of lines) {
+      const state = JSON.parse(line);
+      if (state.game_id !== id) throw new Error();
+      yield state;
+    }
+  }
+}
+
+async function readUpdates(watch) {
+  const controller = watch.controller = new AbortController();
+  const idleTimeout = () => setTimeout(() => controller.abort(), 3 * updateInterval);
+  let timeout = idleTimeout();
+  try {
+    for await (const state of gameSnapshots(watch.id, controller.signal)) {
+      if (watch !== updates) return;
+      clearTimeout(timeout);
+      timeout = idleTimeout();
+      if (busy) continue;
+      watch.delay = 0;
+      if (setGame(state)) {
         render();
-        message(recovering ? "Связь с сервером восстановлена." : "");
+        if (retryAt <= Date.now()) message("");
       }
-    } catch (error) {
+      syncStatus();
+      if (game.status === "finished") return watchGame();
+    }
+    if (watch === updates) scheduleStream(watch, updateInterval);
+  } catch (error) {
+    if (updates !== watch) return;
+    if (error.status === 429) {
+      watch.delay = 0;
+      showRequestError(error);
+    } else {
       stale = true;
       selected = null;
-      pollFailed = true;
-      pollDelay = Math.min(pollDelay * 2, 30000);
-      if (!busy) { render(); message(error.message, "error"); }
+      watch.delay = Math.min(watch.delay * 2 || updateInterval, 30000);
     }
-  })().finally(() => { pollRequest = null; schedulePoll(); });
+    render();
+    scheduleStream(watch, watch.delay);
+  } finally {
+    clearTimeout(timeout);
+    controller.abort();
+  }
 }
 
-document.addEventListener("visibilitychange", () => {
-  stopPollTimer();
-  syncStatus();
-  if (!document.hidden) pollNow();
-});
+document.addEventListener("visibilitychange", () => watchGame(0));
 
 // Credentials stay in this tab, never in URLs, HTML, logs or localStorage.
 function storageRead(key) {
@@ -125,18 +154,43 @@ function storedPlayer(id) {
 }
 
 function message(text, tone = "") {
+  clearTimeout(retryTimer);
   const status = document.querySelector("dialog[open] .feedback") || $("message");
   status.textContent = text;
   status.classList.toggle("error", tone === "error");
   if (tone === "error" && !$("lobby").hidden) status.scrollIntoView({ block: "nearest" });
+  return status;
 }
 
-function rateLimitMessage() {
-  return `Слишком много запросов. Повторите через ${Math.ceil((retryAt - Date.now()) / 1000)} с.`;
+function showRequestError(error) {
+  const status = message(error.message, "error");
+  if (error.status !== 429) return;
+  function countdown() {
+    const seconds = Math.ceil((retryAt - Date.now()) / 1000);
+    if (seconds > 0) {
+      status.textContent = `Слишком много запросов. Повторите через ${seconds} с.`;
+      retryTimer = setTimeout(countdown, 1000);
+    } else {
+      status.textContent = "";
+      syncStatus();
+    }
+  }
+  countdown();
+}
+
+function quotaError() {
+  return Object.assign(new Error("Слишком много запросов."), { status: 429 });
+}
+
+function checkQuota(response) {
+  if (response.status !== 429) return;
+  const seconds = Number(response.headers.get("Retry-After"));
+  retryAt = Date.now() + (seconds > 0 ? seconds : 60) * 1000;
+  throw quotaError();
 }
 
 async function request(path, method = "GET", body, key = account?.key) {
-  if (retryAt > Date.now()) throw new Error(rateLimitMessage());
+  if (retryAt > Date.now()) throw quotaError();
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET" || path === "/me") {
@@ -153,11 +207,7 @@ async function request(path, method = "GET", body, key = account?.key) {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store", signal: controller.signal,
     });
-    if (response.status === 429) {
-      const seconds = Number(response.headers.get("Retry-After"));
-      retryAt = Date.now() + (seconds > 0 ? seconds : 60) * 1000;
-      throw new Error(rateLimitMessage());
-    }
+    checkQuota(response);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (account && ["a valid bearer access token is required", "insufficient access role"].includes(data.error)) {
@@ -475,22 +525,14 @@ function render() {
 async function run(action) {
   if (busy) return;
   busy = true;
-  stopPollTimer();
   message("Подождите…");
   render();
-  try {
-    // Serialize user operations with an already-running GET. Never overlap
-    // polling with a move, a join, a game switch, or a manual refresh.
-    if (pollRequest) await pollRequest;
-    await action();
-    pollDelay = pollInterval;
-    pollFailed = false;
-  }
+  try { await action(); }
   catch (error) {
     if (game && !game.board) stale = true;
-    message(error.message, "error");
+    showRequestError(error);
   }
-  finally { busy = false; render(); schedulePoll(); }
+  finally { busy = false; render(); watchGame(); }
 }
 
 async function refresh() {
@@ -536,8 +578,8 @@ function signOut() {
   $("ban-form").reset();
   clearCredentials();
   account = player = game = selected = null;
-  stale = pollFailed = false;
-  stopPollTimer();
+  stale = false;
+  watchGame();
   $("connect-form").reset();
   $("login-form").reset();
   $("chat-text").value = "";
