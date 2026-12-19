@@ -91,6 +91,7 @@ TEST(GameApi, RegistersGameRoutes) {
     });
   };
   EXPECT_TRUE(registered("/games", drogon::Post));
+  EXPECT_TRUE(registered("/leaderboard", drogon::Get));
   EXPECT_TRUE(registered("/games/{id}", drogon::Get));
   EXPECT_TRUE(registered("/games/{id}/join", drogon::Post));
   EXPECT_TRUE(registered("/games/{id}/moves", drogon::Post));

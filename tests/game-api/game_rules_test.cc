@@ -63,13 +63,15 @@ TEST(GameRules, MandatoryCaptureAndChain) {
   position.board[CellIndex({4, 1})] = 'b';
   position.board[CellIndex({2, 3})] = 'b';
   position.board[CellIndex({0, 7})] = 'b';
-  EXPECT_TRUE(ValidateMove(position, {7, 6}, {6, 5}));
-  const auto first = ApplyMove(position, {5, 0}, {3, 2});
+  MoveResult first;
+  EXPECT_EQ(TryApplyMove(position, {7, 6}, {6, 5}, first), "capture is mandatory");
+  ASSERT_FALSE(TryApplyMove(position, {5, 0}, {3, 2}, first));
+  EXPECT_EQ(first.captured_cell, CellIndex({4, 1}));
   EXPECT_EQ(first.position.turn, Side::kWhite);
   EXPECT_EQ(first.position.capture_from, CellIndex({3, 2}));
   EXPECT_EQ(first.position.board[CellIndex({4, 1})], 'b');
   EXPECT_EQ(first.position.captured.size(), 1);
-  EXPECT_TRUE(ValidateMove(first.position, {7, 6}, {6, 5}));
+  EXPECT_EQ(ValidateMove(first.position, {7, 6}, {6, 5}), "continue capturing with the same piece");
   EXPECT_TRUE(ValidateMove(first.position, {3, 2}, {5, 0}));
   const auto second = ApplyMove(first.position, {3, 2}, {1, 4});
   EXPECT_EQ(second.position.turn, Side::kBlack);
@@ -88,12 +90,24 @@ TEST(GameRules, MenCaptureBackwards) {
 }
 
 TEST(GameRules, PlayerChoosesBetweenCaptureBranches) {
-  const auto position = PositionWith({{{5, 2}, 'w'}, {{4, 1}, 'b'},
+  const Cell from{5, 2};
+  const Cell left{3, 0};
+  const Cell right{3, 4};
+  const auto position = PositionWith({{from, 'w'}, {{4, 1}, 'b'},
                                       {{4, 3}, 'b'}, {{2, 5}, 'b'}});
-  EXPECT_FALSE(ValidateMove(position, {5, 2}, {3, 0}));
-  EXPECT_FALSE(ValidateMove(position, {5, 2}, {3, 4}));
-  EXPECT_EQ(ApplyMove(position, {5, 2}, {3, 0}).position.turn, Side::kBlack);
-  EXPECT_EQ(ApplyMove(position, {5, 2}, {3, 4}).position.turn, Side::kWhite);
+  const auto moves = LegalMoves(position);
+  ASSERT_EQ(moves.size(), 2u);
+  EXPECT_EQ(moves[0].from, from);
+  EXPECT_EQ(moves[0].to, left);
+  EXPECT_EQ(moves[0].captured_cell, CellIndex({4, 1}));
+  EXPECT_EQ(moves[1].from, from);
+  EXPECT_EQ(moves[1].to, right);
+  EXPECT_EQ(moves[1].captured_cell, CellIndex({4, 3}));
+
+  EXPECT_FALSE(ValidateMove(position, from, left));
+  EXPECT_FALSE(ValidateMove(position, from, right));
+  EXPECT_EQ(ApplyMove(position, from, left).position.turn, Side::kBlack);
+  EXPECT_EQ(ApplyMove(position, from, right).position.turn, Side::kWhite);
 }
 
 TEST(GameRules, FlyingKingAndCapture) {

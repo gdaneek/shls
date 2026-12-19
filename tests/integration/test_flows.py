@@ -17,6 +17,7 @@ class Flows(unittest.TestCase):
         self.assertEqual(redis("EXISTS", f"game:{game}"), "0")
         status, headers, state = request("GET", f"/games/{game}")
         self.assertEqual((status, headers["x-cache"], state["status"]), (200, "MISS", "waiting"))
+        self.assertEqual(created["game"], state)
         self.assertEqual(redis("EXISTS", f"game:{game}"), "1")
         self.assertGreater(int(redis("TTL", f"game:{game}")), 0)
         self.assertLessEqual(int(redis("TTL", f"game:{game}")), 60)
@@ -30,6 +31,7 @@ class Flows(unittest.TestCase):
         wait_for(lambda: outbox_empty(game))
         status, headers, state = request("GET", f"/games/{game}")
         self.assertEqual((status, headers["x-cache"], state["status"]), (200, "MISS", "active"))
+        self.assertEqual(joined["game"], state)
 
         move = {"from": [5, 0], "to": [4, 1]}
         self.assertEqual(request("POST", f"/games/{game}/moves", body=move)[0], 401)
@@ -37,12 +39,13 @@ class Flows(unittest.TestCase):
         self.assertEqual(request("POST", f"/games/{game}/moves", black, {"from": [2, 1], "to": [3, 0]})[0], 409)
         self.assertEqual(request("POST", f"/games/{game}/moves", white, {"from": [5, 0], "to": [3, 2]})[0], 422)
         self.assertEqual(request("POST", f"/games/{game}/moves", white, {"from": "a1"})[0], 400)
-        status, _, state = request("POST", f"/games/{game}/moves", white, move)
-        self.assertEqual((status, state["current_turn"], state["board"][4]), (200, "black", ".w......"))
+        status, _, moved = request("POST", f"/games/{game}/moves", white, move)
+        self.assertEqual((status, moved["current_turn"], moved["board"][4]), (200, "black", ".w......"))
         self.assertEqual(redis("EXISTS", f"game:{game}"), "0")
         wait_for(lambda: outbox_empty(game))
         status, headers, state = request("GET", f"/games/{game}")
         self.assertEqual((status, headers["x-cache"], state["version"]), (200, "MISS", 3))
+        self.assertEqual(state, moved)
         self.assertEqual(sql(f"SELECT move_no, player_side, from_cell, to_cell FROM moves WHERE game_id = '{game}'"), "1|white|40|33")
         self.assertEqual(sql(f"SELECT count(*) FROM game_players WHERE token_hash IN ('{white}', '{black}')"), "0")
 

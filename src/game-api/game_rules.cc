@@ -28,39 +28,55 @@ bool Captured(const Position& position, int index) {
          position.captured.end();
 }
 
+bool IsEmpty(const Position& position, Cell cell) {
+  return OnBoard(cell) && position.board[CellIndex(cell)] == kEmptyCell;
+}
+
+void AppendQuietMoves(const Position& position, Cell from, Cell direction,
+                      bool king, std::vector<Move>& moves) {
+  if (!king && direction.row != (position.turn == Side::kWhite ? -1 : 1)) return;
+
+  for (Cell to = Step(from, direction); IsEmpty(position, to);
+       to = Step(to, direction)) {
+    moves.push_back({from, to, -1});
+    if (!king) break;
+  }
+}
+
+void AppendCaptures(const Position& position, Cell from, Cell direction,
+                    bool king, std::vector<Move>& moves) {
+  Cell victim = Step(from, direction);
+  while (king && IsEmpty(position, victim)) victim = Step(victim, direction);
+  if (!OnBoard(victim)) return;
+
+  const int victim_index = CellIndex(victim);
+  if (!Owns(Opponent(position.turn), position.board[victim_index]) ||
+      Captured(position, victim_index)) {
+    return;
+  }
+
+  for (Cell to = Step(victim, direction); IsEmpty(position, to);
+       to = Step(to, direction)) {
+    moves.push_back({from, to, victim_index});
+    if (!king) break;
+  }
+}
+
 std::vector<Move> GenerateMoves(const Position& position, bool captures) {
   std::vector<Move> moves;
-  if (position.board.size() != 64) return moves;
-  for (int index = 0; index < 64; ++index) {
+  constexpr int kCellCount = kBoardSize * kBoardSize;
+  if (position.board.size() != kCellCount) return moves;
+  for (int index = 0; index < kCellCount; ++index) {
     if (position.capture_from >= 0 && index != position.capture_from) continue;
     const char piece = position.board[index];
     if (!Owns(position.turn, piece) || Captured(position, index)) continue;
-    const Cell from{index / 8, index % 8};
-    const bool king = piece == 'W' || piece == 'B';
+    const Cell from{index / kBoardSize, index % kBoardSize};
+    const bool king = piece == kWhiteKing || piece == kBlackKing;
     for (Cell direction : kDirections) {
-      Cell next = Step(from, direction);
-      if (!captures) {
-        if (!king && direction.row != (position.turn == Side::kWhite ? -1 : 1)) continue;
-        while (OnBoard(next) && position.board[CellIndex(next)] == '.') {
-          moves.push_back({from, next, -1});
-          if (!king) break;
-          next = Step(next, direction);
-        }
-        continue;
-      }
-      if (king) {
-        while (OnBoard(next) && position.board[CellIndex(next)] == '.') {
-          next = Step(next, direction);
-        }
-      }
-      if (!OnBoard(next)) continue;
-      const int victim = CellIndex(next);
-      if (!Owns(Opponent(position.turn), position.board[victim]) || Captured(position, victim)) continue;
-      next = Step(next, direction);
-      while (OnBoard(next) && position.board[CellIndex(next)] == '.') {
-        moves.push_back({from, next, victim});
-        if (!king) break;
-        next = Step(next, direction);
+      if (captures) {
+        AppendCaptures(position, from, direction, king, moves);
+      } else {
+        AppendQuietMoves(position, from, direction, king, moves);
       }
     }
   }
@@ -103,8 +119,10 @@ std::vector<Move> LegalMoves(const Position& position) {
   return GenerateMoves(position, false);
 }
 
-std::optional<std::string_view> ValidateMove(const Position& position,
-                                           Cell from, Cell to) {
+namespace {
+
+std::optional<std::string_view> FindMove(const Position& position, Cell from, Cell to,
+                                        Move& result) {
   if (!OnBoard(from) || !OnBoard(to)) return "coordinates must be in the range 0-7";
   if (position.board.size() != 64) return "invalid board";
   if (!Owns(position.turn, position.board[CellIndex(from)]) ||
@@ -115,10 +133,21 @@ std::optional<std::string_view> ValidateMove(const Position& position,
   if (position.board[CellIndex(to)] != '.') return "the target cell is not empty";
   const auto moves = LegalMoves(position);
   for (const auto& move : moves) {
-    if (move.from == from && move.to == to) return std::nullopt;
+    if (move.from == from && move.to == to) {
+      result = move;
+      return std::nullopt;
+    }
   }
   if (!moves.empty() && moves.front().captured_cell >= 0) return "capture is mandatory";
   return "illegal move";
+}
+
+}  // namespace
+
+std::optional<std::string_view> ValidateMove(const Position& position,
+                                            Cell from, Cell to) {
+  Move move;
+  return FindMove(position, from, to, move);
 }
 
 void ClearCapturedPieces(Position& position) {
@@ -127,31 +156,40 @@ void ClearCapturedPieces(Position& position) {
   position.capture_from = -1;
 }
 
-MoveResult ApplyMove(Position position, Cell from, Cell to) {
-  const auto moves = LegalMoves(position);
-  const auto move = std::find_if(moves.begin(), moves.end(), [&](const auto& value) {
-    return value.from == from && value.to == to;
-  });
-  if (move == moves.end()) throw std::invalid_argument("illegal move");
+std::optional<std::string_view> TryApplyMove(Position position, Cell from, Cell to,
+                                            MoveResult& result) {
+  Move move;
+  if (auto error = FindMove(position, from, to, move)) return error;
+
   const Side mover = position.turn;
   const char piece = position.board[CellIndex(from)];
   const bool promoted = (piece == 'w' && to.row == 0) || (piece == 'b' && to.row == 7);
   position.board[CellIndex(to)] = promoted ? (mover == Side::kWhite ? 'W' : 'B') : piece;
   position.board[CellIndex(from)] = '.';
-  const int victim = move->captured_cell;
+  const int victim = move.captured_cell;
   if (victim >= 0) {
     position.captured.push_back(victim);
     position.capture_from = CellIndex(to);
     // Promotion is already applied: a man reaching the last rank continues
     // this same capture sequence with a flying king's rights.
     if (!LegalMoves(position).empty()) {
-      return {std::move(position), victim, promoted, std::nullopt};
+      result = {std::move(position), victim, promoted, std::nullopt};
+      return std::nullopt;
     }
   }
   ClearCapturedPieces(position);
   position.turn = Opponent(mover);
   const auto winner = LegalMoves(position).empty() ? std::optional<Side>(mover) : std::nullopt;
-  return {std::move(position), victim, promoted, winner};
+  result = {std::move(position), victim, promoted, winner};
+  return std::nullopt;
+}
+
+MoveResult ApplyMove(Position position, Cell from, Cell to) {
+  MoveResult result;
+  if (TryApplyMove(std::move(position), from, to, result)) {
+    throw std::invalid_argument("illegal move");
+  }
+  return result;
 }
 
 }  // namespace mini_checkers

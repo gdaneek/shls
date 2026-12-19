@@ -2,6 +2,10 @@
 
 const $ = (id) => document.getElementById(id);
 const board = $("board");
+const preview = [
+  ".b.b.b.b", "b.b.b.b.", ".b.b.b.b", "........",
+  "........", "w.w.w.w.", ".w.w.w.w", "w.w.w.w.",
+];
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const sideName = { white: "Белые", black: "Чёрные" };
 const statusName = { waiting: "Ожидание игрока", active: "Идёт игра", finished: "Завершена" };
@@ -35,12 +39,12 @@ let pollRequest = null;
 let pollFailed = false;
 
 function syncStatus() {
-  let text = "Автообновление включится после открытия игры.";
-  if (game?.status === "finished") text = "Игра завершена. Автообновление остановлено.";
-  else if (game && document.hidden) text = "Автообновление приостановлено в скрытой вкладке.";
-  else if (game && retryAt > Date.now()) text = rateLimitMessage();
-  else if (game && pollFailed) text = `Не удалось обновить игру. Повтор через ${pollDelay / 1000} с.`;
-  else if (game) text = `Автообновление каждые ${pollInterval / 1000} с.`;
+  if (!game) return;
+  let text = `Автообновление каждые ${pollInterval / 1000} с.`;
+  if (game.status === "finished") text = "";
+  else if (document.hidden) text = "Автообновление приостановлено в скрытой вкладке.";
+  else if (retryAt > Date.now()) text = rateLimitMessage();
+  else if (pollFailed) text = `Не удалось обновить игру. Повтор через ${pollDelay / 1000} с.`;
   if ($("sync-status").textContent !== text) $("sync-status").textContent = text;
 }
 
@@ -49,17 +53,21 @@ function stopPollTimer() {
   pollTimer = null;
 }
 
+function canPoll() {
+  return game && game.status !== "finished" && !busy && !pollRequest && !document.hidden;
+}
+
 function schedulePoll() {
   stopPollTimer();
   syncStatus();
-  if (game && game.status !== "finished" && !busy && !pollRequest && !document.hidden) {
-    pollTimer = setTimeout(pollNow, retryAt > Date.now() ? retryAt - Date.now() : pollDelay);
-  }
+  if (!canPoll()) return;
+  const remaining = retryAt - Date.now();
+  pollTimer = setTimeout(pollNow, remaining > 0 ? remaining : pollDelay);
 }
 
 function pollNow() {
   stopPollTimer();
-  if (!game || game.status === "finished" || busy || pollRequest || document.hidden) return;
+  if (!canPoll()) return;
   if (retryAt > Date.now()) { schedulePoll(); return; }
   const id = game.game_id;
   pollRequest = (async () => {
@@ -72,7 +80,7 @@ function pollNow() {
       pollFailed = false;
       if (!busy && (changed || recovering)) {
         render();
-        message(recovering ? "Связь с сервером восстановлена." : "Состояние игры обновлено.", "success");
+        message(recovering ? "Связь с сервером восстановлена." : "");
       }
     } catch (error) {
       stale = true;
@@ -110,8 +118,10 @@ function storedPlayer(id) {
 }
 
 function message(text, tone = "") {
-  $("message").textContent = text;
-  $("message").className = `message ${tone}`;
+  const status = $("message");
+  status.textContent = text;
+  status.classList.toggle("error", tone === "error");
+  if (tone === "error" && !$("lobby").hidden) status.scrollIntoView({ block: "nearest" });
 }
 
 function rateLimitMessage() {
@@ -163,28 +173,70 @@ function isCell(value) {
     value.every((coordinate) => Number.isInteger(coordinate) && coordinate >= 0 && coordinate < 8);
 }
 
-function setGame(value) {
-  if (!uuid.test(value.game_id) || !Array.isArray(value.board) || value.board.length !== 8 ||
-      !value.board.every((row) => typeof row === "string" && /^[.wbWB]{8}$/.test(row)) ||
+function isBoard(value) {
+  return Array.isArray(value) && value.length === 8 &&
+    value.every((row) => typeof row === "string" && /^[.wbWB]{8}$/.test(row));
+}
+
+function isMove(move) {
+  return isCell(move.from) && isCell(move.to) && (move.capture === null || isCell(move.capture));
+}
+
+function validateGame(value) {
+  if (!uuid.test(value.game_id) || !isBoard(value.board) ||
+      !value.players || !["white", "black"].every((side) =>
+        value.players[side] === null || typeof value.players[side] === "string") ||
       !Object.hasOwn(statusName, value.status) || !Object.hasOwn(sideName, value.current_turn) ||
       !Number.isInteger(value.version) || value.version < 1 ||
       (value.winner !== null && !Object.hasOwn(sideName, value.winner)) ||
       (value.capture_from !== null && !isCell(value.capture_from)) ||
       !Array.isArray(value.captured_cells) || !value.captured_cells.every(isCell) ||
-      !Array.isArray(value.legal_moves) || !value.legal_moves.every((move) =>
-        isCell(move.from) && isCell(move.to) && (move.capture === null || isCell(move.capture)))) {
+      !Array.isArray(value.legal_moves) || !value.legal_moves.every(isMove)) {
     throw new Error("Сервер вернул некорректное состояние игры.");
   }
+}
+
+function setGame(value) {
+  validateGame(value);
+  const sameGame = game?.game_id === value.game_id;
   // Redis may briefly return an older version. Never roll back a known state.
-  if (game?.game_id === value.game_id && game.version > value.version) return false;
-  const changed = game?.game_id !== value.game_id || game.version !== value.version;
+  if (sameGame && game.version > value.version) return false;
+  const changed = !sameGame || game.version !== value.version;
+  const finished = sameGame && game.board && game.status !== "finished" && value.winner;
   const recovering = stale;
-  if (game?.game_id !== value.game_id || !game.board) $("connect-id").value = value.game_id;
+  if (!sameGame || !game.board) $("connect-id").value = value.game_id;
   game = value;
   stale = false;
   if (changed) selected = canMove() && game.capture_from ? [...game.capture_from] : null;
   storageWrite("mini-checkers:game", game.game_id);
+  if (finished && game.players.white && game.players.black && game.players.white !== game.players.black) {
+    loadLeaderboard();
+  }
   return changed || recovering;
+}
+
+async function loadLeaderboard() {
+  const refresh = $("reload-leaders");
+  if (refresh.disabled) return;
+  refresh.disabled = true;
+  try {
+    const leaders = await request("/leaderboard");
+    const rows = leaders.map(({ username, games, wins, losses, win_rate }, index) => {
+      const row = document.createElement("tr");
+      for (const value of [index + 1, username, games, wins, losses, win_rate.toLocaleString("ru-RU")]) {
+        row.insertCell().textContent = value;
+      }
+      row.cells[1].title = username;
+      return row;
+    });
+    $("leader-rows").replaceChildren(...rows);
+    $("leaderboard").hidden = !rows.length;
+    $("leader-note").textContent = rows.length ? "" : "Пока нет завершённых партий между разными игроками.";
+  } catch {
+    $("leader-note").textContent = "Не удалось обновить таблицу. Попробуйте позже.";
+  } finally {
+    refresh.disabled = false;
+  }
 }
 
 function canMove() {
@@ -197,72 +249,129 @@ function legalTarget(row, col) {
     move.to[0] === row && move.to[1] === col);
 }
 
-function render() {
-  for (const id of ["create", "connect-id", "join", "open"]) $(id).disabled = busy;
+function showLobby(visible) {
+  $("lobby").hidden = !visible;
+  $("match").hidden = visible;
+  $("switch-game").textContent = visible ? "Вернуться к партии" : "Другая партия";
+}
+
+function renderControls() {
+  for (const id of ["create", "connect-id", "join", "open", "switch-game"]) $(id).disabled = busy;
+  $("invite").hidden = !game;
   $("refresh").disabled = busy || !game;
   $("copy-id").disabled = busy || !game;
   $("finish").disabled = busy || !game || !player || stale || game.status === "finished";
   $("finish").textContent = game?.status === "waiting" ? "Закрыть игру" : "Сдаться";
   $("game-id").value = game?.game_id || "";
   $("player-side").textContent = player ? sideName[player.side] : (game ? "Зритель" : "—");
-  $("game-status").textContent = game ? (statusName[game.status] || "Недоступно") : "Нет игры";
-  $("game-version").textContent = game?.version ?? "—";
+  $("game-status").textContent = game ? (statusName[game.status] || "Недоступно") : "Начальная позиция";
+  $("game-version").textContent = game?.version ?? "";
+}
 
-  let heading = "Доска ждёт игроков";
-  let badge = "Не начата";
-  if (game?.status === "waiting") { heading = "Ждём второго игрока"; badge = "Ожидание"; }
-  if (game?.status === "active") {
+function moveHint(myTurn) {
+  if (stale) return "Состояние не подтверждено сервером. Нажмите «Обновить».";
+  if (myTurn && game.capture_from) return "Бейте дальше той же шашкой.";
+  if (selected) return "Нажмите на подсвеченную клетку.";
+  if (myTurn && game.legal_moves[0]?.capture) return "Взятие обязательно. Выберите одну из бьющих шашек.";
+  if (myTurn) return "Выберите шашку, которой хотите пойти.";
+  if (game.status === "waiting" && player) return "Передайте ID сопернику и оставьте эту вкладку открытой.";
+  return "";
+}
+
+function renderTurn(myTurn) {
+  let heading = stale ? "Партия недоступна" : "Загружаем партию";
+  let badge = "";
+  if (game?.status === "waiting") {
+    heading = "Ждём соперника";
+    badge = player ? "Партия создана" : "Просмотр";
+  } else if (game?.status === "active" && game.capture_from) {
+    heading = `Бьют ${sideName[game.current_turn].toLowerCase()}`;
+    badge = myTurn ? "Продолжите бой" : "Идёт бой";
+  } else if (game?.status === "active") {
     heading = `Ходят ${sideName[game.current_turn].toLowerCase()}`;
-    badge = canMove() ? "Ваш ход" : (player ? "Ход соперника" : "Просмотр");
-    if (game.capture_from) {
-      heading = "Продолжение взятия";
-      badge = canMove() ? "Продолжите бой" : "Идёт бой";
-    }
-  }
-  if (game?.status === "finished") {
+    badge = myTurn ? "Ваш ход" : (player ? "Ход соперника" : "Просмотр");
+  } else if (game?.status === "finished") {
     heading = game.winner ? `Победили ${sideName[game.winner].toLowerCase()}` : "Игра закрыта";
     badge = "Завершена";
   }
   $("turn-status").textContent = heading;
   $("turn-badge").textContent = stale ? "Обновите доску" : badge;
-  $("turn-badge").className = `badge${canMove() ? " your-turn" : ""}`;
-  $("move-hint").textContent = stale ? "Состояние не подтверждено сервером. Нажмите «Обновить»." :
-    canMove() && game.capture_from ? "Продолжите бой выбранной шашкой. Другую шашку выбирать нельзя." :
-    selected ? "Нажмите на подсвеченную клетку, чтобы сделать ход." :
-    canMove() && game.legal_moves[0]?.capture ? "Взятие обязательно. Выберите одну из бьющих шашек." :
-    canMove() ? "Выберите свою шашку, затем подсвеченную клетку." :
-    game?.status === "active" ? "Ожидаем ход соперника. Доска обновляется автоматически." : "Белые ходят первыми.";
+  $("turn-badge").classList.toggle("your-turn", Boolean(myTurn));
+  $("move-hint").textContent = moveHint(myTurn);
+}
 
+function coordinate(axis, value) {
+  const label = document.createElement("span");
+  label.className = axis;
+  label.textContent = value;
+  label.setAttribute("aria-hidden", "true");
+  return label;
+}
+
+function createCell(row, col, piece, myTurn) {
+  const selectable = myTurn && game.legal_moves.some((move) => move.from[0] === row && move.from[1] === col);
+  const target = myTurn && legalTarget(row, col);
+  const captured = game?.captured_cells?.some((cell) => cell[0] === row && cell[1] === col);
+  const active = selected?.[0] === row && selected?.[1] === col;
+  const cell = document.createElement("button");
+  cell.type = "button";
+  cell.className = (row + col) % 2 ? "cell dark" : "cell";
+  if (active) cell.classList.add("selected");
+  if (target) cell.classList.add("legal");
+  if (captured) cell.classList.add("captured");
+  cell.dataset.row = row;
+  cell.dataset.col = col;
+  cell.disabled = busy || (!selectable && !target);
+  const file = "abcdefgh"[col];
+  const rank = 8 - row;
+  if (col === 0) cell.append(coordinate("rank", rank));
+  if (row === 7) cell.append(coordinate("file", file));
+
+  let description = "пусто";
+  if (piece !== ".") {
+    const white = piece.toLowerCase() === "w";
+    const king = piece === "W" || piece === "B";
+    description = `${white ? "белая" : "чёрная"} ${king ? "дамка" : "шашка"}`;
+    if (captured) description += ", побита";
+    const disc = document.createElement("span");
+    disc.className = `piece ${white ? "white" : "black"}${king ? " king" : ""}`;
+    if (king) disc.textContent = "Д";
+    disc.setAttribute("aria-hidden", "true");
+    cell.append(disc);
+  }
+  cell.setAttribute("aria-label", `${file}${rank}: ${description}`);
+  cell.setAttribute("aria-pressed", String(active));
+  return cell;
+}
+
+function renderBoard(myTurn) {
+  board.setAttribute("aria-label", game ? "Доска 8 на 8" : "Начальная расстановка шашек");
+  const position = game ? game.board : preview;
+  const counts = { w: 0, b: 0 };
   const cells = [];
   for (let row = 0; row < 8; row++) {
     for (let col = 0; col < 8; col++) {
-      const piece = game?.board?.[row]?.[col] || ".";
-      const selectable = canMove() && game.legal_moves.some((move) => move.from[0] === row && move.from[1] === col);
-      const target = canMove() && legalTarget(row, col);
-      const captured = game?.captured_cells?.some((cell) => cell[0] === row && cell[1] === col);
-      const king = piece === "W" || piece === "B";
-      const active = selected?.[0] === row && selected?.[1] === col;
-      const cell = document.createElement("button");
-      cell.type = "button";
-      cell.className = `cell${(row + col) % 2 ? " dark" : ""}${active ? " selected" : ""}${target ? " legal" : ""}${captured ? " captured" : ""}`;
-      cell.dataset.row = row;
-      cell.dataset.col = col;
-      cell.disabled = busy || !canMove() || (!selectable && !target);
-      const color = piece.toLowerCase() === "w" ? "белая" : "чёрная";
-      const description = piece === "." ? "пусто" : `${color} ${king ? "дамка" : "шашка"}${captured ? ", побита" : ""}`;
-      cell.setAttribute("aria-label", `Строка ${row}, столбец ${col}: ${description}`);
-      cell.setAttribute("aria-pressed", String(active));
-      if (piece !== ".") {
-        const disc = document.createElement("span");
-        disc.className = `piece ${piece.toLowerCase() === "w" ? "white" : "black"}${king ? " king" : ""}`;
-        if (king) disc.textContent = "Д";
-        disc.setAttribute("aria-hidden", "true");
-        cell.append(disc);
-      }
-      cells.push(cell);
+      const piece = position?.[row][col] ?? ".";
+      if (piece !== ".") counts[piece.toLowerCase()]++;
+      cells.push(createCell(row, col, piece, myTurn));
     }
   }
   board.replaceChildren(...cells);
+  $("white-count").textContent = position ? counts.w : "—";
+  $("black-count").textContent = position ? counts.b : "—";
+  for (const side of ["black", "white"]) {
+    const name = $(side + "-name");
+    name.textContent = game?.players?.[side] || sideName[side];
+    name.title = name.textContent;
+    $(side + "-side").classList.toggle("to-move", game?.status === "active" && game.current_turn === side);
+  }
+}
+
+function render() {
+  const myTurn = canMove();
+  renderControls();
+  if (game) renderTurn(myTurn);
+  renderBoard(myTurn);
   syncStatus();
 }
 
@@ -292,19 +401,27 @@ async function refresh() {
   catch (error) { stale = true; throw error; }
 }
 
-function rememberPlayer(id, value) {
-  player = value;
-  storageWrite(`mini-checkers:player:${id}`, JSON.stringify(value));
-  storageWrite("mini-checkers:game", id);
+function enterAsPlayer({ game_id, side, player_token, game: state }) {
+  player = { side, player_token };
+  storageWrite(`mini-checkers:player:${game_id}`, JSON.stringify(player));
+  storageWrite("mini-checkers:game", game_id);
+  game = { game_id };
+  showLobby(false);
+  setGame(state);
+  message("");
 }
 
+$("reload-leaders").addEventListener("click", loadLeaderboard);
+$("show-rules").addEventListener("click", () => $("rules").showModal());
+$("switch-game").addEventListener("click", () => {
+  if (!game) return $("account-token").focus();
+  showLobby($("lobby").hidden);
+  message("");
+  ($("lobby").hidden ? $("copy-id") : $("account-token")).focus();
+});
+
 $("create").addEventListener("click", () => run(async () => {
-  const value = await request("/games", "POST");
-  rememberPlayer(value.game_id, value);
-  // Keep the issued credential before the follow-up GET; never retry POST.
-  game = { game_id: value.game_id };
-  await refresh();
-  message("Игра создана. Передайте ID второму игроку.", "success");
+  enterAsPlayer(await request("/games", "POST"));
 }));
 
 $("connect-form").addEventListener("submit", (event) => {
@@ -313,27 +430,28 @@ $("connect-form").addEventListener("submit", (event) => {
   if (!uuid.test(id)) { message("Введите полный ID игры в формате UUID.", "error"); return; }
   const joining = event.submitter?.id === "join";
   run(async () => {
-    let credential = storedPlayer(id);
+    const credential = storedPlayer(id);
     if (joining && !credential) {
-      credential = await request(`/games/${id}/join`, "POST");
-      rememberPlayer(id, credential);
-      game = { game_id: id };
+      return enterAsPlayer(await request(`/games/${id}/join`, "POST"));
     }
     const value = await request(`/games/${id}`);
     player = credential;
     setGame(value);
-    message(joining ? "Вы в игре. Доска обновляется автоматически." : "Игра открыта.", "success");
+    showLobby(false);
+    message("");
   });
 });
 
 $("refresh").addEventListener("click", () => run(async () => {
   await refresh();
-  message("Доска обновлена.", "success");
+  message("Доска обновлена.");
 }));
 
 board.addEventListener("click", (event) => {
   const cell = event.target.closest("button.cell");
   if (!cell || cell.disabled || !canMove()) return;
+  showLobby(false);
+  message("");
   const row = Number(cell.dataset.row), col = Number(cell.dataset.col);
   const own = game.board[row][col].toLowerCase() === (player.side === "white" ? "w" : "b");
   if (own) {
@@ -350,8 +468,7 @@ board.addEventListener("click", (event) => {
         else { stale = true; selected = null; }
         throw error;
       }
-      message(game.status === "finished" ? "Партия завершена." : game.capture_from ?
-        "Взятие принято. Нужно продолжить бой той же шашкой." : "Ход принят. Теперь ход соперника.", "success");
+      message("");
     });
   }
 });
@@ -362,13 +479,13 @@ $("finish").addEventListener("click", () => {
   run(async () => {
     try { setGame(await request(`/games/${game.game_id}/finish`, "POST")); }
     catch (error) { stale = true; throw error; }
-    message(closing ? "Игра закрыта." : "Вы сдались. Игра завершена.");
+    message(closing ? "" : "Вы сдались.");
   });
 });
 
 $("copy-id").addEventListener("click", async () => {
   if (!game) return;
-  try { await navigator.clipboard.writeText(game.game_id); message("ID скопирован.", "success"); }
+  try { await navigator.clipboard.writeText(game.game_id); message("ID скопирован."); }
   catch { $("game-id").select(); message("Скопируйте выделенный ID вручную (Ctrl+C)."); }
 });
 
@@ -377,13 +494,15 @@ $("account-token").addEventListener("change", () => {
   storageWrite("mini-checkers:account", $("account-token").value.trim());
 });
 render();
+loadLeaderboard();
 const savedId = storageRead("mini-checkers:game");
 if (savedId && uuid.test(savedId)) {
   run(async () => {
     player = storedPlayer(savedId);
     // A placeholder lets refresh retry after a transient startup failure.
     game = { game_id: savedId };
+    showLobby(false);
     await refresh();
-    message("Игра восстановлена в этой вкладке.", "success");
+    message("");
   });
 }

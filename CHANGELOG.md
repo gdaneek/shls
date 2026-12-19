@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.0.0
+
+### Added
+
+- Prometheus and Grafana for infrastructure metrics and Game API counters covering game creation, moves, and reads from Redis or PostgreSQL.
+- Centralized logs in Graylog, with alerts for gateway failures (HTTP 502/504) and warnings when the WAF rate limit is reached (HTTP 429).
+
+### Fixed
+
+- PostgreSQL recovery archives are copied directly from the stopped database container to keep their contents out of service logs.
+
+## 1.2.1
+
+### Changed
+
+- The browser keeps the delay after an HTTP 429 response in page memory. Reloading the page clears the client timer. The server continues to enforce the rate limit.
+
+## 1.2.0
+
+### Added
+
+- User accounts with administrator, player, and spectator roles. Players can enter their account key in the browser.
+- HTTPS and IP access controls on both entry points, with tools to issue, rotate, and revoke local certificates.
+- WAF rules that limit each client IP to 10 requests per minute, restrict HTTP methods, and check request content types.
+
+## 1.1.0
+
+### Added
+
+- An optional K3s setup with HAProxy distributing requests between two frontend pods.
+- A load test that reports how many requests each pod served and checks the responses.
+
 ## 1.0.0
 
 ### Added

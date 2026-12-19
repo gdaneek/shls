@@ -144,6 +144,18 @@ std::optional<std::string_view> ValidateMove(const Position& position,
                                            Cell from, Cell to);
 
 /**
+ * @brief Проверяет ход и сразу применяет найденный вариант.
+ * @param[in] position Позиция перед ходом.
+ * @param[in] from Исходная клетка.
+ * @param[in] to Клетка назначения.
+ * @param[out] result Результат хода при успехе. При ошибке сохраняет прежнее значение.
+ * @return Ошибка ValidateMove либо std::nullopt при успехе.
+ * @pre Индексы уже побитых фигур в position.captured корректны.
+ */
+std::optional<std::string_view> TryApplyMove(Position position, Cell from, Cell to,
+                                            MoveResult& result);
+
+/**
  * @brief Применяет участок хода, превращает шашку в дамку и определяет завершение партии.
  * @param[in] position Исходная позиция, передаваемая по значению.
  * @param[in] from Исходная клетка ходящей фигуры.
