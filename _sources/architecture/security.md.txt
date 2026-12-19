@@ -2,8 +2,9 @@
 
 ## Сети и правила
 
-IP-план задан в `docker-compose.yml` и `infra/monitoring/compose.yaml`, правила — в
-`infra/firewall/mini-checkers.nft` (таблица `bridge mini_checkers`).
+Адреса заданы в `docker-compose.yml`, `infra/balancing/compose.yaml` и
+`infra/monitoring/compose.yaml`. Правила для этих четырёх мостов находятся
+в `infra/firewall/mini-checkers.nft` (таблица `bridge mini_checkers`).
 
 | Сеть / мост | Подсеть | Узлы: последний октет |
 |---|---|---|
@@ -12,26 +13,39 @@ IP-план задан в `docker-compose.yml` и `infra/monitoring/compose.yaml
 | `messaging` / `mc-msg` | `10.10.3.0/24` | API `.2`, RabbitMQ `.3` / `.5` / `.6`, worker `.4`, Prometheus `.7` |
 | `monitoring` / `mc-monitor` | `10.10.4.0/24` | Prometheus `.2`, Grafana `.3`, Node Exporter `.4`, экспортёры PostgreSQL `.10` и `.11`, Redis Exporter `.12` |
 
-`data`, `messaging` и `monitoring` — внутренние Docker-сети. Вход в игру
-по умолчанию опубликован на `127.0.0.1:8000`. При включении
-[мониторинга](monitoring.md) Grafana доступна на `127.0.0.1:3000` по HTTPS.
+`data`, `messaging` и `monitoring` — внутренние Docker-сети. По умолчанию
+игра доступна на `https://localhost:8000`, с балансировкой добавляется
+`https://localhost:18080`. [Grafana](monitoring.md) использует
+`https://localhost:3000`, [Graylog](security-monitoring.md) —
+`https://localhost:9000`. Все эти порты привязаны к `127.0.0.1` хоста.
 
 | Новое соединение | TCP-порт назначения | Решение |
 |---|---|---|
 | frontend → API | 8000 | ALLOW |
 | frontend → K3s | 30080 | ALLOW для HTTPS к HAProxy |
+| Узел K3s → API | 8000 | ALLOW для запросов от подов frontend |
 | API → оба PostgreSQL | 5432 | ALLOW |
 | PostgreSQL ↔ PostgreSQL | 5432 | ALLOW: репликация/rejoin |
 | maintenance → оба PostgreSQL | 5432 | ALLOW: обслуживание |
 | API → Redis | 6379 | ALLOW |
 | API / worker → все RabbitMQ | 5672 | ALLOW |
 | RabbitMQ ↔ RabbitMQ | 4369, 25672, 35672–35682 | ALLOW: cluster и CLI |
+| Grafana → Prometheus | 9090 | ALLOW |
+| Prometheus → API, K3s, RabbitMQ | 8000, 6443, 15692 соответственно | ALLOW |
+| Prometheus → Grafana, Node Exporter | 3000, 9100 соответственно | ALLOW |
+| Prometheus → экспортёры Nginx, PostgreSQL, Redis | 9113, 9187, 9121 соответственно | ALLOW |
+| Экспортёры → свои сервисы | Nginx 8082, PostgreSQL 5432, Redis 6379 | ALLOW |
 | Остальные связи внутри проектных мостов | любые | DROP |
 
 ARP и ответы установленных соединений разрешены. Чужие мосты пропускаются
 без фильтрации этой таблицей. Остальной трафик проектных мостов учитывается
 DROP-счётчиком и логируется с ограничением частоты. Worker → PostgreSQL/Redis
 не имеет прямого маршрута: это сегментация, а не доказательство срабатывания DROP.
+
+В `infra/security/compose.yaml` для Graylog выделены отдельные сети.
+В `security` он связан с получателем уведомлений, во внутренней
+`security-data` — с MongoDB и OpenSearch. Таблица `bridge mini_checkers`
+на эти две сети не распространяется.
 
 ## Границы доверия и потеря связи
 
@@ -50,6 +64,12 @@ readiness и запросы, которым нужна БД, возвращаю�
 правила Docker и других приложений. После перезагрузки хоста политику нужно
 применить заново.
 
+На запущенном стенде с включённым firewall выполните
+`python3 -B tests/integration/test_network.py -v`. Тест проверяет
+доступность разрешённых портов, таймауты запрещённых соединений и отсутствие
+маршрутов между сегментами. Если доступен `sudo -n nft`, он дополнительно
+проверяет рост DROP-счётчика.
+
 ## Прикладные ограничения доступа
 
 На входе Nginx проверяет IP TCP-соединения по `frontend/access/clients.conf`.
@@ -67,7 +87,8 @@ readiness и запросы, которым нужна БД, возвращаю�
 администратор (`admin`) создаёт любые аккаунты и меняет роли. Права
 проверяются повторно при регистрации под блокировкой строки оператора.
 Модератор (`moderator`) может заблокировать игрока в активной партии
-до разбирательства. Только администратор видит историю дел, назначает
+до разбирательства. Без решения администратора блокировка истекает
+через 30 дней. Только администратор видит историю дел, назначает
 срок или снимает бан. Служебные роли не играют и не пишут в чат.
 Удалять аккаунты и редактировать чужие сообщения через API нельзя.
 Старые записи `viewer` при обновлении сохраняются без роли. Просмотр

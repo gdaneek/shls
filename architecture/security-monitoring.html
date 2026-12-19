@@ -99,7 +99,7 @@
 OpenSearch — индексы. Их порты доступны только внутри подсистемы мониторинга.</p>
 <section id="linux">
 <h2>Первый запуск на Linux<a class="headerlink" href="#linux" title="Ссылка на этот заголовок"></a></h2>
-<p>Заполните корневой <code class="docutils literal notranslate"><span class="pre">.env</span></code> для <a class="reference internal" href="monitoring.html"><span class="std std-doc">стенда T9</span></a>. Добавьте
+<p>Заполните корневой <code class="docutils literal notranslate"><span class="pre">.env</span></code> для <a class="reference internal" href="monitoring.html"><span class="std std-doc">стенда мониторинга</span></a>. Добавьте
 <code class="docutils literal notranslate"><span class="pre">GRAYLOG_PASSWORD_SECRET</span></code> из вывода <code class="docutils literal notranslate"><span class="pre">openssl</span> <span class="pre">rand</span> <span class="pre">-hex</span> <span class="pre">48</span></code> и сохраните это
 значение для следующих запусков. Выберите пароль пользователя <code class="docutils literal notranslate"><span class="pre">admin</span></code>.
 Следующая команда читает его без вывода на экран. Запишите полученный
@@ -162,7 +162,9 @@ infra/postgres/configure-monitoring.sh
 </tbody>
 </table>
 <p>Graylog проверяет последнюю минуту раз в минуту. Получатель работает
-внутри стенда. Время и результат обработки POST видны в его журнале.</p>
+внутри стенда. Время и результат обработки POST видны в его журнале.
+Для проверки в новой оболочке снова задайте <code class="docutils literal notranslate"><span class="pre">COMPOSE_FILE</span></code> и экспортируйте
+<code class="docutils literal notranslate"><span class="pre">GRAYLOG_ADMIN_PASSWORD</span></code> с паролем администратора, как при первом запуске.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>docker<span class="w"> </span>compose<span class="w"> </span>logs<span class="w"> </span>--since<span class="w"> </span>10m<span class="w"> </span>notifications
 <span class="nv">CHECKERS_SECURITY_MONITORING</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/test_security_monitoring.py<span class="w"> </span>-v
 </pre></div>

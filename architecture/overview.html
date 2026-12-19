@@ -98,12 +98,14 @@
 игровые события асинхронно.</p>
 <section id="c1">
 <h2>C1: контекст<a class="headerlink" href="#c1" title="Ссылка на этот заголовок"></a></h2>
-<div class="graphviz"><object data="../_images/graphviz-5bcff759b8a2675df1a140ff656b6d03eda3d342.svg" type="image/svg+xml" class="graphviz">
+<div class="graphviz"><object data="../_images/graphviz-50d7db18a8949849a096cf83f4a0d06f1c164db4.svg" type="image/svg+xml" class="graphviz">
 <p class="warning">Игроки, зритель и служебные роли в Mini Checkers</p></object></div>
 <p>Игрок получает ключ учётной записи от администратора или регистратора.
-При входе в партию API выдаёт отдельный токен стороны. Зритель читает
-партию и чат по ID. Модератор блокирует нарушителя, администратор
-разбирает дело. Браузер и клиенты API подключаются по HTTPS.</p>
+При создании партии или присоединении к ней API выдаёт отдельный токен
+стороны. По ссылке или ID зритель без входа может открыть доску, прочитать
+чат и просмотреть <a class="reference internal" href="storage.html#id3"><span class="std std-ref">историю ходов</span></a>. Модератор
+блокирует нарушителя, администратор разбирает дело. Браузер и клиенты
+API подключаются по HTTPS.</p>
 </section>
 <section id="c2">
 <h2>C2: контейнеры<a class="headerlink" href="#c2" title="Ссылка на этот заголовок"></a></h2>
@@ -160,45 +162,54 @@ primary; после переключения роли узлов могут по
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">frontend/</span></code></p></td>
-<td><p>Интерфейс и Nginx с WAF. Видимая вкладка получает доску и чат каждые 3 секунды по одному HTTP-соединению.</p></td>
+<td><p>Интерфейс игры, страница управления и Nginx с WAF. Видимая вкладка открытой партии получает доску, последние ходы и чат каждые 3 секунды по одному соединению.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/main.cc</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">frontend/replay.js</span></code></p></td>
+<td><p>Восстановление позиций по истории ходов и переход к текущей позиции.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/main.cc</span></code></p></td>
 <td><p>Клиенты БД/кеша, применение схемы, health, запуск HTTP и publisher.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/game_api.cc</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/game_api.cc</span></code></p></td>
 <td><p>Маршруты, игровые запросы, кеш Redis и метрики.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/access.cc</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/access.cc</span></code></p></td>
 <td><p>Проверка ключей, создание пользователей и смена ролей.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/game_storage.cc</span></code></p></td>
-<td><p>Чтение партий из PostgreSQL и запись изменений вместе с событиями в outbox.</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/bans.cc</span></code></p></td>
+<td><p>Блокировка игроков, история дел и решения администратора.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/game_json.cc</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/chat.cc</span></code></p></td>
+<td><p>Проверка участника и запись сообщения в чат.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/game_storage.cc</span></code></p></td>
+<td><p>Чтение партий, истории ходов и чата, расчёт таблицы лидеров и запись изменений партии вместе с событиями в outbox.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/game_json.cc</span></code></p></td>
 <td><p>Преобразование координат и состояния партии в JSON для API и кеша.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/game_rules.cc</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/game_rules.cc</span></code></p></td>
 <td><p>Правила без зависимости от HTTP и хранилищ.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/event_publisher.cc</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/event_publisher.cc</span></code></p></td>
 <td><p>Чтение outbox и публикация с confirm.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/common/rabbitmq.cc</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/common/rabbitmq.cc</span></code></p></td>
 <td><p>Настройки RabbitMQ, выбор узла, соединение и объявление очереди.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/main.cc</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/main.cc</span></code></p></td>
 <td><p>Запуск, сигналы остановки и проверка работоспособности.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/consumer.cc</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/consumer.cc</span></code></p></td>
 <td><p>Подписка, подтверждение обработки (ACK), переподключение и обновление heartbeat.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/logger.cc</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/logger.cc</span></code></p></td>
 <td><p>Запись событий и диагностических сообщений в JSON.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shls/</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shls/</span></code></p></td>
 <td><p>Публичные заголовки C++.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">infra/</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">infra/</span></code></p></td>
 <td><p>Схема, firewall, репликация и backup.</p></td>
 </tr>
 </tbody>

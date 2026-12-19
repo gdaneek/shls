@@ -182,8 +182,9 @@ loopback хоста. Команда <code class="docutils literal notranslate"><
 </table>
 <p><code class="docutils literal notranslate"><span class="pre">pg_up</span></code> и <code class="docutils literal notranslate"><span class="pre">redis_up</span></code> показывают, смог ли экспортёр прочитать статистику
 своего сервиса. По <code class="docutils literal notranslate"><span class="pre">up</span></code> видно, успешно ли Prometheus опросил саму цель.</p>
-<p>Создайте партию через интерфейс. После следующего сбора счётчик созданных
-партий вырастет на единицу. История хранится в томе Prometheus семь дней.
+<p>Войдите с <a class="reference internal" href="../development/api.html#id2"><span class="std std-ref">ключом игрока</span></a> и создайте
+партию. После следующего сбора счётчик созданных партий вырастет на единицу.
+История хранится в томе Prometheus семь дней.
 Для автоматической проверки базовых целей через Grafana выполните после первого сбора
 <code class="docutils literal notranslate"><span class="pre">CHECKERS_MONITORING=1</span> <span class="pre">python3</span> <span class="pre">-B</span> <span class="pre">tests/integration/test_monitoring.py</span> <span class="pre">-v</span></code>.
 Если порт или пароль администратора менялись, передайте тесту действующие
@@ -191,8 +192,8 @@ loopback хоста. Команда <code class="docutils literal notranslate"><
 </section>
 <section id="id2">
 <h2>Стенд с балансировкой<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
-<p>На стенде T6 доступны также статистика HAProxy, метрики K3s и счётчики каждого
-frontend-пода. Запустите стенд и подключите его к Prometheus из корня проекта.</p>
+<p>На стенде с балансировкой доступны статистика HAProxy, метрики K3s и счётчики
+каждого frontend-пода. Подключите их к запущенному Prometheus из корня проекта.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">export</span><span class="w"> </span><span class="nv">COMPOSE_FILE</span><span class="o">=</span>docker-compose.yml:infra/monitoring/compose.yaml:infra/balancing/ingress.yaml
 infra/balancing/start.sh
 infra/balancing/monitoring.sh

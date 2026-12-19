@@ -54,7 +54,7 @@
 <title>observer&#45;&gt;system</title>
 <path fill="none" stroke="#587083" d="M97.04,-218.65C159.38,-212.93 287.12,-201.2 365.29,-194.03"/>
 <polygon fill="#587083" stroke="#587083" points="365.95,-196.43 372.7,-193.35 365.5,-191.55 365.95,-196.43"/>
-<text text-anchor="middle" x="246" y="-216" font-family="DejaVu Sans" font-size="10.00">просмотр партии и чата</text>
+<text text-anchor="middle" x="246" y="-216" font-family="DejaVu Sans" font-size="10.00">доска, история ходов и чат</text>
 </g>
 <!-- registrar -->
 <g id="node4" class="node">

@@ -96,8 +96,9 @@
 <h1>Сегментация и firewall<a class="headerlink" href="#firewall" title="Ссылка на этот заголовок"></a></h1>
 <section id="id1">
 <h2>Сети и правила<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h2>
-<p>IP-план задан в <code class="docutils literal notranslate"><span class="pre">docker-compose.yml</span></code> и <code class="docutils literal notranslate"><span class="pre">infra/monitoring/compose.yaml</span></code>, правила — в
-<code class="docutils literal notranslate"><span class="pre">infra/firewall/mini-checkers.nft</span></code> (таблица <code class="docutils literal notranslate"><span class="pre">bridge</span> <span class="pre">mini_checkers</span></code>).</p>
+<p>Адреса заданы в <code class="docutils literal notranslate"><span class="pre">docker-compose.yml</span></code>, <code class="docutils literal notranslate"><span class="pre">infra/balancing/compose.yaml</span></code> и
+<code class="docutils literal notranslate"><span class="pre">infra/monitoring/compose.yaml</span></code>. Правила для этих четырёх мостов находятся
+в <code class="docutils literal notranslate"><span class="pre">infra/firewall/mini-checkers.nft</span></code> (таблица <code class="docutils literal notranslate"><span class="pre">bridge</span> <span class="pre">mini_checkers</span></code>).</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Сеть / мост</p></th>
@@ -124,9 +125,11 @@
 </tr>
 </tbody>
 </table>
-<p><code class="docutils literal notranslate"><span class="pre">data</span></code>, <code class="docutils literal notranslate"><span class="pre">messaging</span></code> и <code class="docutils literal notranslate"><span class="pre">monitoring</span></code> — внутренние Docker-сети. Вход в игру
-по умолчанию опубликован на <code class="docutils literal notranslate"><span class="pre">127.0.0.1:8000</span></code>. При включении
-<a class="reference internal" href="monitoring.html"><span class="std std-doc">мониторинга</span></a> Grafana доступна на <code class="docutils literal notranslate"><span class="pre">127.0.0.1:3000</span></code> по HTTPS.</p>
+<p><code class="docutils literal notranslate"><span class="pre">data</span></code>, <code class="docutils literal notranslate"><span class="pre">messaging</span></code> и <code class="docutils literal notranslate"><span class="pre">monitoring</span></code> — внутренние Docker-сети. По умолчанию
+игра доступна на <code class="docutils literal notranslate"><span class="pre">https://localhost:8000</span></code>, с балансировкой добавляется
+<code class="docutils literal notranslate"><span class="pre">https://localhost:18080</span></code>. <a class="reference internal" href="monitoring.html"><span class="std std-doc">Grafana</span></a> использует
+<code class="docutils literal notranslate"><span class="pre">https://localhost:3000</span></code>, <a class="reference internal" href="security-monitoring.html"><span class="std std-doc">Graylog</span></a> —
+<code class="docutils literal notranslate"><span class="pre">https://localhost:9000</span></code>. Все эти порты привязаны к <code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code> хоста.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Новое соединение</p></th>
@@ -143,29 +146,53 @@
 <td><p>30080</p></td>
 <td><p>ALLOW для HTTPS к HAProxy</p></td>
 </tr>
-<tr class="row-even"><td><p>API → оба PostgreSQL</p></td>
+<tr class="row-even"><td><p>Узел K3s → API</p></td>
+<td><p>8000</p></td>
+<td><p>ALLOW для запросов от подов frontend</p></td>
+</tr>
+<tr class="row-odd"><td><p>API → оба PostgreSQL</p></td>
 <td><p>5432</p></td>
 <td><p>ALLOW</p></td>
 </tr>
-<tr class="row-odd"><td><p>PostgreSQL ↔ PostgreSQL</p></td>
+<tr class="row-even"><td><p>PostgreSQL ↔ PostgreSQL</p></td>
 <td><p>5432</p></td>
 <td><p>ALLOW: репликация/rejoin</p></td>
 </tr>
-<tr class="row-even"><td><p>maintenance → оба PostgreSQL</p></td>
+<tr class="row-odd"><td><p>maintenance → оба PostgreSQL</p></td>
 <td><p>5432</p></td>
 <td><p>ALLOW: обслуживание</p></td>
 </tr>
-<tr class="row-odd"><td><p>API → Redis</p></td>
+<tr class="row-even"><td><p>API → Redis</p></td>
 <td><p>6379</p></td>
 <td><p>ALLOW</p></td>
 </tr>
-<tr class="row-even"><td><p>API / worker → все RabbitMQ</p></td>
+<tr class="row-odd"><td><p>API / worker → все RabbitMQ</p></td>
 <td><p>5672</p></td>
 <td><p>ALLOW</p></td>
 </tr>
-<tr class="row-odd"><td><p>RabbitMQ ↔ RabbitMQ</p></td>
+<tr class="row-even"><td><p>RabbitMQ ↔ RabbitMQ</p></td>
 <td><p>4369, 25672, 35672–35682</p></td>
 <td><p>ALLOW: cluster и CLI</p></td>
+</tr>
+<tr class="row-odd"><td><p>Grafana → Prometheus</p></td>
+<td><p>9090</p></td>
+<td><p>ALLOW</p></td>
+</tr>
+<tr class="row-even"><td><p>Prometheus → API, K3s, RabbitMQ</p></td>
+<td><p>8000, 6443, 15692 соответственно</p></td>
+<td><p>ALLOW</p></td>
+</tr>
+<tr class="row-odd"><td><p>Prometheus → Grafana, Node Exporter</p></td>
+<td><p>3000, 9100 соответственно</p></td>
+<td><p>ALLOW</p></td>
+</tr>
+<tr class="row-even"><td><p>Prometheus → экспортёры Nginx, PostgreSQL, Redis</p></td>
+<td><p>9113, 9187, 9121 соответственно</p></td>
+<td><p>ALLOW</p></td>
+</tr>
+<tr class="row-odd"><td><p>Экспортёры → свои сервисы</p></td>
+<td><p>Nginx 8082, PostgreSQL 5432, Redis 6379</p></td>
+<td><p>ALLOW</p></td>
 </tr>
 <tr class="row-even"><td><p>Остальные связи внутри проектных мостов</p></td>
 <td><p>любые</p></td>
@@ -177,6 +204,10 @@
 без фильтрации этой таблицей. Остальной трафик проектных мостов учитывается
 DROP-счётчиком и логируется с ограничением частоты. Worker → PostgreSQL/Redis
 не имеет прямого маршрута: это сегментация, а не доказательство срабатывания DROP.</p>
+<p>В <code class="docutils literal notranslate"><span class="pre">infra/security/compose.yaml</span></code> для Graylog выделены отдельные сети.
+В <code class="docutils literal notranslate"><span class="pre">security</span></code> он связан с получателем уведомлений, во внутренней
+<code class="docutils literal notranslate"><span class="pre">security-data</span></code> — с MongoDB и OpenSearch. Таблица <code class="docutils literal notranslate"><span class="pre">bridge</span> <span class="pre">mini_checkers</span></code>
+на эти две сети не распространяется.</p>
 </section>
 <section id="id2">
 <h2>Границы доверия и потеря связи<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
@@ -192,6 +223,11 @@ readiness и запросы, которым нужна БД, возвращаю�
 Скрипт заменяет или удаляет только таблицу <code class="docutils literal notranslate"><span class="pre">bridge</span> <span class="pre">mini_checkers</span></code>, сохраняя
 правила Docker и других приложений. После перезагрузки хоста политику нужно
 применить заново.</p>
+<p>На запущенном стенде с включённым firewall выполните
+<code class="docutils literal notranslate"><span class="pre">python3</span> <span class="pre">-B</span> <span class="pre">tests/integration/test_network.py</span> <span class="pre">-v</span></code>. Тест проверяет
+доступность разрешённых портов, таймауты запрещённых соединений и отсутствие
+маршрутов между сегментами. Если доступен <code class="docutils literal notranslate"><span class="pre">sudo</span> <span class="pre">-n</span> <span class="pre">nft</span></code>, он дополнительно
+проверяет рост DROP-счётчика.</p>
 </section>
 <section id="id3">
 <h2>Прикладные ограничения доступа<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
@@ -209,7 +245,8 @@ readiness и запросы, которым нужна БД, возвращаю�
 администратор (<code class="docutils literal notranslate"><span class="pre">admin</span></code>) создаёт любые аккаунты и меняет роли. Права
 проверяются повторно при регистрации под блокировкой строки оператора.
 Модератор (<code class="docutils literal notranslate"><span class="pre">moderator</span></code>) может заблокировать игрока в активной партии
-до разбирательства. Только администратор видит историю дел, назначает
+до разбирательства. Без решения администратора блокировка истекает
+через 30 дней. Только администратор видит историю дел, назначает
 срок или снимает бан. Служебные роли не играют и не пишут в чат.
 Удалять аккаунты и редактировать чужие сообщения через API нельзя.
 Старые записи <code class="docutils literal notranslate"><span class="pre">viewer</span></code> при обновлении сохраняются без роли. Просмотр

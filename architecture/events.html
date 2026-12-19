@@ -112,7 +112,11 @@
 <section id="id2">
 <h2>Сообщение и очередь<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
 <p>Типы: <code class="docutils literal notranslate"><span class="pre">game.created</span></code>, <code class="docutils literal notranslate"><span class="pre">player.joined</span></code>, <code class="docutils literal notranslate"><span class="pre">move.made</span></code>, <code class="docutils literal notranslate"><span class="pre">game.finished</span></code>.
-JSON содержит <code class="docutils literal notranslate"><span class="pre">event_id</span></code>, <code class="docutils literal notranslate"><span class="pre">game_id</span></code>, <code class="docutils literal notranslate"><span class="pre">type</span></code>, <code class="docutils literal notranslate"><span class="pre">request_id</span></code>, <code class="docutils literal notranslate"><span class="pre">occurred_at</span></code>, <code class="docutils literal notranslate"><span class="pre">data</span></code>.
+Каждый шаг серии взятий создаёт своё событие <code class="docutils literal notranslate"><span class="pre">move.made</span></code>. Победный ход
+также создаёт <code class="docutils literal notranslate"><span class="pre">game.finished</span></code>. При блокировке игрока это событие
+записывается для каждой закрытой партии. Обычные сообщения чата
+сохраняются в PostgreSQL без отправки в RabbitMQ.</p>
+<p>JSON содержит <code class="docutils literal notranslate"><span class="pre">event_id</span></code>, <code class="docutils literal notranslate"><span class="pre">game_id</span></code>, <code class="docutils literal notranslate"><span class="pre">type</span></code>, <code class="docutils literal notranslate"><span class="pre">request_id</span></code>, <code class="docutils literal notranslate"><span class="pre">occurred_at</span></code>, <code class="docutils literal notranslate"><span class="pre">data</span></code>.
 Worker записывает тип, ID, payload и признак повторной доставки в stdout.
 Связь журналов и показателей описана в <a class="reference internal" href="service-levels.html"><span class="std std-doc">наблюдаемости</span></a>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">game.events.quorum</span></code> — долговечная очередь с тремя репликами, работающая при

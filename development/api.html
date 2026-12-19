@@ -53,17 +53,20 @@
 <li class="toctree-l1"><a class="reference internal" href="../architecture/overview.html">Архитектура и компоненты</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Игра и HTTP API</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#id1">Контракт</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id2">Вход на сайте</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id3">Учётные записи</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id4">Ход и состояние партии</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id5">История ходов</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id6">Автообновление</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id7">Чат партии</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id8">Блокировка участника</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id9">Решение администратора</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id10">Таблица лидеров</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id11">Правила и состояние клиента</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id12">Ошибки и повторы</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id2">Вход на сайте</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#id3">Как открыть партию</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#id4">Учётные записи</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id5">Ход и состояние партии</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id6">История ходов</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id7">Автообновление</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id8">Чат партии</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id9">Блокировка участника</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id10">Решение администратора</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id11">Таблица лидеров</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id12">Правила и состояние клиента</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id13">Ошибки и повторы</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../architecture/storage.html">PostgreSQL и кеш</a></li>
@@ -104,9 +107,9 @@
 <h1>Игра и HTTP API<a class="headerlink" href="#http-api" title="Ссылка на этот заголовок"></a></h1>
 <section id="id1">
 <h2>Контракт<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h2>
-<p>В таблице внутренние пути API. С хоста добавьте <code class="docutils literal notranslate"><span class="pre">/api</span></code>: базовый адрес —
-<code class="docutils literal notranslate"><span class="pre">https://127.0.0.1:8000/api</span></code>. Nginx убирает этот префикс и обращается к
-<code class="docutils literal notranslate"><span class="pre">game-api:8000</span></code>.</p>
+<p>В таблице указаны пути внутри Game API. С хоста добавляйте их к
+<code class="docutils literal notranslate"><span class="pre">https://localhost:8000/api</span></code>. Если вы меняли <code class="docutils literal notranslate"><span class="pre">API_PORT</span></code>, подставьте свой
+порт. Nginx убирает префикс <code class="docutils literal notranslate"><span class="pre">/api</span></code> и передаёт запрос на <code class="docutils literal notranslate"><span class="pre">game-api:8000</span></code>.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Метод</p></th>
@@ -176,8 +179,8 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">200</span></code>, поток состояний партии в формате NDJSON</p></td>
 </tr>
 <tr class="row-odd"><td><p>GET</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">/games/{id}/messages?before=42</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">200</span></code>, до 30 сообщений с ID меньше 42</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">/games/{id}/messages?before=N</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">200</span></code>, до 30 сообщений с ID меньше <code class="docutils literal notranslate"><span class="pre">N</span></code>. Без <code class="docutils literal notranslate"><span class="pre">before</span></code> вернутся последние сообщения.</p></td>
 </tr>
 <tr class="row-even"><td><p>POST</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/games/{id}/messages</span></code></p></td>
@@ -201,13 +204,15 @@
 </tr>
 </tbody>
 </table>
-<p>Читать партию по UUID и таблицу лидеров может любой зритель с разрешённого IP.
+<p>С разрешённого IP без входа доступны таблица лидеров, состояние партии,
+история ходов и чат на чтение. Для просмотра партии нужен её UUID.
 Для игры нужен заголовок <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Bearer</span> <span class="pre">&lt;access_token&gt;</span></code> учётной записи
 с ролью <code class="docutils literal notranslate"><span class="pre">player</span></code>. Создание партии и вход возвращают <code class="docutils literal notranslate"><span class="pre">game_id</span></code>, <code class="docutils literal notranslate"><span class="pre">side</span></code>,
 отдельный <code class="docutils literal notranslate"><span class="pre">player_token</span></code> и публичное состояние партии в поле <code class="docutils literal notranslate"><span class="pre">game</span></code>.
-Для хода и завершения партии передайте этот токен в <code class="docutils literal notranslate"><span class="pre">X-Player-Token</span></code>
-вместе с ключом той же учётной записи. У старых сторон без привязки
-к аккаунту сохраняется проверка роли и токена стороны.</p>
+Для хода, сдачи и отправки сообщения передайте токен стороны в <code class="docutils literal notranslate"><span class="pre">X-Player-Token</span></code>
+вместе с ключом той же учётной записи. В старых партиях, где у стороны нет
+привязки к аккаунту, для хода и сдачи проверяются роль и токен стороны.
+Писать в чат от такой стороны нельзя.</p>
 </section>
 <section id="id2">
 <h2>Вход на сайте<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
@@ -225,45 +230,60 @@
 Для любой новой учётной записи ключ показывается один раз. Скопируйте его
 до закрытия окна и передайте владельцу лично.</p></li>
 </ul>
-<p>Игроки и модераторы входят на главной странице.</p>
-<ul class="simple">
-<li><p><strong>Модератор</strong> открывает активную партию по ID, нажимает «Заблокировать»,
-выбирает сторону и указывает причину. Её увидят все в чате партии.</p></li>
-<li><p><strong>Игрок</strong> может создать партию или присоединиться к ней по ID.
-Для просмотра достаточно ID, входить не нужно.</p></li>
-</ul>
-<p>Адрес <code class="docutils literal notranslate"><span class="pre">/</span></code> открывает главную страницу, а <code class="docutils literal notranslate"><span class="pre">/#UUID</span></code> — указанную партию.
-Кнопка «Скопировать ссылку» добавляет к адресу сайта только ID партии.
-В поле «Открыть партию» можно вставить этот адрес целиком или один UUID.
+<section id="id3">
+<h3>Как открыть партию<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h3>
+<ol class="arabic simple">
+<li><p>На главной странице войдите с ключом игрока, нажмите «Создать игру»,
+затем «Скопировать ссылку». Вы играете белыми. Ссылка содержит только
+адрес сайта и ID партии после <code class="docutils literal notranslate"><span class="pre">#</span></code>.</p></li>
+<li><p>Для игры чёрными соперник входит со своим ключом игрока, вставляет
+ссылку в поле «Открыть партию» и нажимает «Присоединиться». Если адреса
+сайта различаются (например, <code class="docutils literal notranslate"><span class="pre">localhost</span></code> и <code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code>), вставьте только ID.</p></li>
+<li><p>Зритель открывает ссылку без входа и не занимает место в партии.
+Модератор после входа может открыть активную партию, нажать
+«Заблокировать», выбрать сторону и указать публичную причину.</p></li>
+</ol>
+<p>Логотип Mini Checkers возвращает на главную страницу. Если снова открыть
+ссылку в той же вкладке, браузер восстановит сторону по сохранённому токену.
 Ключ входа и токены сторон хранятся в <code class="docutils literal notranslate"><span class="pre">sessionStorage</span></code> вкладки.
 Кнопка «Выйти» удаляет их. После этого вернуться в начатую партию
 из этой вкладки можно только зрителем.</p>
 </section>
-<section id="id3">
-<h2>Учётные записи<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
+</section>
+<section id="id4">
+<h2>Учётные записи<a class="headerlink" href="#id4" title="Ссылка на этот заголовок"></a></h2>
 <p>Запрос <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/me</span></code> с ключом в <code class="docutils literal notranslate"><span class="pre">Authorization</span></code> возвращает <code class="docutils literal notranslate"><span class="pre">username</span></code>,
 <code class="docutils literal notranslate"><span class="pre">role</span></code> и <code class="docutils literal notranslate"><span class="pre">banned</span></code>. Если роль не назначена, <code class="docutils literal notranslate"><span class="pre">role</span></code> равна <code class="docutils literal notranslate"><span class="pre">null</span></code>.
 Ответ содержит заголовок <code class="docutils literal notranslate"><span class="pre">Cache-Control:</span> <span class="pre">no-store</span></code>.</p>
 <p>Запрос <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/users</span></code> возвращает массив с этими же полями для всех аккаунтов.
 Ключей и хешей в ответе нет. Поиск и фильтр работают в браузере.
 Кнопка «Обновить» запрашивает свежий список.</p>
-<p>Администратор может выдать роль <code class="docutils literal notranslate"><span class="pre">registrar</span></code>, <code class="docutils literal notranslate"><span class="pre">moderator</span></code>, <code class="docutils literal notranslate"><span class="pre">admin</span></code> или <code class="docutils literal notranslate"><span class="pre">player</span></code>.
+<p>Имя пользователя состоит из 1–32 символов. Начните со строчной латинской
+буквы, дальше допустимы строчные латинские буквы, цифры, <code class="docutils literal notranslate"><span class="pre">-</span></code> и <code class="docutils literal notranslate"><span class="pre">_</span></code>.
+Администратор может выдать роль <code class="docutils literal notranslate"><span class="pre">registrar</span></code>, <code class="docutils literal notranslate"><span class="pre">moderator</span></code>, <code class="docutils literal notranslate"><span class="pre">admin</span></code> или <code class="docutils literal notranslate"><span class="pre">player</span></code>.
 Регистратор может только создать игрока. Например, с его ключом можно
 отправить <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/users</span></code> с телом <code class="docutils literal notranslate"><span class="pre">{&quot;username&quot;:&quot;alice&quot;,&quot;role&quot;:&quot;player&quot;}</span></code>.
 Сохраните выданный ключ сразу. Повторное создание имени вернёт <code class="docutils literal notranslate"><span class="pre">409</span></code>.</p>
 <p>Чтобы назначить регистратора, администратор передаёт <code class="docutils literal notranslate"><span class="pre">{&quot;role&quot;:&quot;registrar&quot;}</span></code>
 в <code class="docutils literal notranslate"><span class="pre">PATCH</span> <span class="pre">/users/alice</span></code>. Ключ остаётся прежним. Смена роли участника
-незавершённой партии и понижение собственной роли администратора дают <code class="docutils literal notranslate"><span class="pre">409</span></code>.
+незавершённой партии, смена роли заблокированного игрока и понижение
+собственной роли администратора дают <code class="docutils literal notranslate"><span class="pre">409</span></code>.
 Удаления аккаунтов через API нет.</p>
 </section>
-<section id="id4">
-<h2>Ход и состояние партии<a class="headerlink" href="#id4" title="Ссылка на этот заголовок"></a></h2>
-<p>Пример тела запроса для игрового хода</p>
+<section id="id5">
+<h2>Ход и состояние партии<a class="headerlink" href="#id5" title="Ссылка на этот заголовок"></a></h2>
+<p>Создайте партию запросом <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/games</span></code>. Второй игрок занимает место чёрных
+через <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/games/{id}/join</span></code>. Чтобы сыграть a3–b4, передайте ключи белых
+в заголовках <code class="docutils literal notranslate"><span class="pre">Authorization</span></code> и <code class="docutils literal notranslate"><span class="pre">X-Player-Token</span></code> запроса <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/games/{id}/moves</span></code>.
+Тело запроса для такого хода выглядит так.</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"from"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="nt">"to"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]}</span>
 </pre></div>
 </div>
-<p>Координаты — целые <code class="docutils literal notranslate"><span class="pre">[row,</span> <span class="pre">col]</span></code> от 0 до 7. Сервер сам определяет сторону,
-проверяет очередь и допустимость хода. Ход и завершение возвращают состояние.</p>
+<p>Координаты — целые <code class="docutils literal notranslate"><span class="pre">[row,</span> <span class="pre">col]</span></code> от 0 до 7. Сервер определяет сторону,
+проверяет очередь и допустимость хода. Ход и завершение возвращают состояние.
+У <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/games/{id}</span></code> заголовок <code class="docutils literal notranslate"><span class="pre">X-Cache</span></code> показывает, откуда пришла позиция.
+<code class="docutils literal notranslate"><span class="pre">HIT</span></code> означает чтение из Redis, <code class="docutils literal notranslate"><span class="pre">MISS</span></code> — из PostgreSQL при промахе,
+<code class="docutils literal notranslate"><span class="pre">BYPASS</span></code> — из PostgreSQL без доступного кеша.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Поле состояния</p></th>
@@ -304,8 +324,12 @@
 </tbody>
 </table>
 </section>
-<section id="id5">
-<h2>История ходов<a class="headerlink" href="#id5" title="Ссылка на этот заголовок"></a></h2>
+<section id="id6">
+<h2>История ходов<a class="headerlink" href="#id6" title="Ссылка на этот заголовок"></a></h2>
+<p>Выберите ход в списке «Ходы» или листайте позиции стрелками ← и →.
+Клавиша Home показывает начальную расстановку, End — последнюю позицию.
+В режиме просмотра игра продолжает обновляться. Чтобы сделать ход, нажмите
+«Вернуться к игре». В завершённой партии кнопка называется «К финальной позиции».</p>
 <p>Зрителю достаточно UUID партии. Так выглядит ответ <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/games/{id}/moves</span></code>
 после первого хода белых с a3 на b4.</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
@@ -326,19 +350,21 @@
 число больше нуля, иначе API вернёт <code class="docutils literal notranslate"><span class="pre">400</span></code>. В состоянии партии <code class="docutils literal notranslate"><span class="pre">has_older</span></code>
 относится только к чату.</p>
 </section>
-<section id="id6">
-<h2>Автообновление<a class="headerlink" href="#id6" title="Ссылка на этот заголовок"></a></h2>
+<section id="id7">
+<h2>Автообновление<a class="headerlink" href="#id7" title="Ссылка на этот заголовок"></a></h2>
 <p>Видимая вкладка открывает <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/games/{id}/updates</span></code> без ключа.
 Сервер сразу отправляет то же состояние, что и <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/games/{id}</span></code>,
 затем каждые 3 секунды присылает новую строку JSON. Тип ответа —
 <code class="docutils literal notranslate"><span class="pre">application/x-ndjson</span></code>. Неверный или неизвестный UUID даёт <code class="docutils literal notranslate"><span class="pre">404</span></code>.</p>
 <p>После строки со статусом <code class="docutils literal notranslate"><span class="pre">finished</span></code> сервер закрывает поток. Если партия
-идёт дольше пяти минут, браузер открывает следующий поток. Все запросы
-проходят через WAF. При <code class="docutils literal notranslate"><span class="pre">429</span></code> клиент ждёт указанное в <code class="docutils literal notranslate"><span class="pre">Retry-After</span></code> время.
-Ходы и сообщения он автоматически не повторяет.</p>
+идёт дольше пяти минут, браузер открывает следующий поток. Открытие потока
+расходует один запрос из общего лимита WAF в 20 запросов за 60 секунд с IP.
+Каждая строка внутри ответа приходит без нового запроса. Вкладки с одного
+IP делят квоту на API и файлы сайта. При <code class="docutils literal notranslate"><span class="pre">429</span></code> клиент ждёт указанное в
+<code class="docutils literal notranslate"><span class="pre">Retry-After</span></code> время. Ходы и сообщения он автоматически не повторяет.</p>
 </section>
-<section id="id7">
-<h2>Чат партии<a class="headerlink" href="#id7" title="Ссылка на этот заголовок"></a></h2>
+<section id="id8">
+<h2>Чат партии<a class="headerlink" href="#id8" title="Ссылка на этот заголовок"></a></h2>
 <p>Участник отправляет <code class="docutils literal notranslate"><span class="pre">{&quot;text&quot;:&quot;Привет!&quot;}</span></code> с теми же ключами, что и при ходе.
 Принимается непустой текст до 300 символов. Имя автора берётся из заявки
 на участие. Сообщения с типом <code class="docutils literal notranslate"><span class="pre">system</span></code> создаёт только сервер.
@@ -349,14 +375,20 @@
 Запись содержит <code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">username</span></code>, <code class="docutils literal notranslate"><span class="pre">type</span></code>, <code class="docutils literal notranslate"><span class="pre">text</span></code> и <code class="docutils literal notranslate"><span class="pre">created_at</span></code>.
 Переписка обновляется вместе с доской. При ответе <code class="docutils literal notranslate"><span class="pre">429</span></code> черновик сохраняется.</p>
 </section>
-<section id="id8">
-<h2>Блокировка участника<a class="headerlink" href="#id8" title="Ссылка на этот заголовок"></a></h2>
+<section id="id9">
+<h2>Блокировка участника<a class="headerlink" href="#id9" title="Ссылка на этот заголовок"></a></h2>
 <p>Модератор указывает сторону активной партии и публичную причину до 300 символов.
-В переменной <code class="docutils literal notranslate"><span class="pre">game</span></code> должен быть UUID партии. Запрос возвращает номер дела <code class="docutils literal notranslate"><span class="pre">id</span></code>.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">printf</span><span class="w"> </span><span class="s1">'Authorization: Bearer %s\n'</span><span class="w"> </span><span class="s2">"</span><span class="nv">$CHECKERS_MODERATOR_TOKEN</span><span class="s2">"</span><span class="w"> </span><span class="p">|</span>
+В примере блокируется игрок за чёрных. Для проверки используйте тестовые
+аккаунты. Запускайте команды из корня проекта в Bash. Нужен curl с поддержкой
+<code class="docutils literal notranslate"><span class="pre">--json</span></code>. Запрос возвращает номер дела <code class="docutils literal notranslate"><span class="pre">id</span></code>.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">read</span><span class="w"> </span>-r<span class="w"> </span>-p<span class="w"> </span><span class="s1">'ID партии — '</span><span class="w"> </span>game
+<span class="nb">read</span><span class="w"> </span>-rs<span class="w"> </span>-p<span class="w"> </span><span class="s1">'Ключ модератора — '</span><span class="w"> </span>moderator_key
+<span class="nb">printf</span><span class="w"> </span><span class="s1">'\n'</span>
+<span class="nb">printf</span><span class="w"> </span><span class="s1">'Authorization: Bearer %s\n'</span><span class="w"> </span><span class="s2">"</span><span class="nv">$moderator_key</span><span class="s2">"</span><span class="w"> </span><span class="p">|</span>
 <span class="w">  </span>curl<span class="w"> </span>--fail-with-body<span class="w"> </span>--cacert<span class="w"> </span>.local/tls/ca.crt<span class="w"> </span>-H<span class="w"> </span>@-<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--json<span class="w"> </span><span class="s1">'{"side":"black","reason":"Подсказки во время партии"}'</span><span class="w"> </span><span class="se">\</span>
 <span class="w">    </span><span class="s2">"https://localhost:8000/api/games/</span><span class="nv">$game</span><span class="s2">/ban"</span>
+<span class="nb">unset</span><span class="w"> </span>moderator_key
 </pre></div>
 </div>
 <p>Сервер находит игрока по стороне и закрывает все его открытые партии.
@@ -366,20 +398,23 @@
 <p>До решения администратора игрок может только смотреть. Если за 30 суток
 решения нет, прежний ключ снова разрешает играть. Результаты сохраняются.</p>
 </section>
-<section id="id9">
-<h2>Решение администратора<a class="headerlink" href="#id9" title="Ссылка на этот заголовок"></a></h2>
+<section id="id10">
+<h2>Решение администратора<a class="headerlink" href="#id10" title="Ссылка на этот заголовок"></a></h2>
 <p>Найти открытые дела можно через <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/bans?status=pending</span></code>. Историю игрока
 покажет <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/bans?username=alice</span></code>. Фильтры можно сочетать. Номер дела
 берётся из поля <code class="docutils literal notranslate"><span class="pre">id</span></code>. Например, так можно посмотреть очередь и снять бан
 по выбранному номеру.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">api</span><span class="o">=</span>https://localhost:8000/api
+<span class="nb">read</span><span class="w"> </span>-rs<span class="w"> </span>-p<span class="w"> </span><span class="s1">'Ключ администратора — '</span><span class="w"> </span>admin_key
+<span class="nb">printf</span><span class="w"> </span><span class="s1">'\n'</span>
 admin_request<span class="o">()</span><span class="w"> </span><span class="o">{</span>
-<span class="w">  </span><span class="nb">printf</span><span class="w"> </span><span class="s1">'Authorization: Bearer %s\n'</span><span class="w"> </span><span class="s2">"</span><span class="nv">$CHECKERS_ADMIN_TOKEN</span><span class="s2">"</span><span class="w"> </span><span class="p">|</span>
+<span class="w">  </span><span class="nb">printf</span><span class="w"> </span><span class="s1">'Authorization: Bearer %s\n'</span><span class="w"> </span><span class="s2">"</span><span class="nv">$admin_key</span><span class="s2">"</span><span class="w"> </span><span class="p">|</span>
 <span class="w">    </span>curl<span class="w"> </span>--fail-with-body<span class="w"> </span>--cacert<span class="w"> </span>.local/tls/ca.crt<span class="w"> </span>-H<span class="w"> </span>@-<span class="w"> </span><span class="s2">"</span><span class="nv">$@</span><span class="s2">"</span>
 <span class="o">}</span>
 admin_request<span class="w"> </span><span class="s2">"</span><span class="nv">$api</span><span class="s2">/bans?status=pending"</span>
 <span class="nb">read</span><span class="w"> </span>-r<span class="w"> </span>-p<span class="w"> </span><span class="s2">"Номер дела для снятия бана — "</span><span class="w"> </span>id
 admin_request<span class="w"> </span>-X<span class="w"> </span>PATCH<span class="w"> </span>--json<span class="w"> </span><span class="s1">'{"decision":"lift","comment":"Жалоба не подтвердилась"}'</span><span class="w"> </span><span class="s2">"</span><span class="nv">$api</span><span class="s2">/bans/</span><span class="nv">$id</span><span class="s2">"</span>
+<span class="nb">unset</span><span class="w"> </span>admin_key
 </pre></div>
 </div>
 <table class="docutils align-default">
@@ -410,9 +445,9 @@ admin_request<span class="w"> </span>-X<span class="w"> </span>PATCH<span class=
 Заблокировать можно только <code class="docutils literal notranslate"><span class="pre">player</span></code>. До снятия или истечения бана
 изменить роль игрока нельзя.</p>
 </section>
-<section id="id10">
-<h2>Таблица лидеров<a class="headerlink" href="#id10" title="Ссылка на этот заголовок"></a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/leaderboard</span></code> возвращает массив, в котором каждому игроку
+<section id="id11">
+<h2>Таблица лидеров<a class="headerlink" href="#id11" title="Ссылка на этот заголовок"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/leaderboard</span></code> возвращает массив, в котором каждому игроку
 соответствует один объект.</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">[</span>
 <span class="w">  </span><span class="p">{</span><span class="nt">"username"</span><span class="p">:</span><span class="s2">"alice"</span><span class="p">,</span><span class="nt">"games"</span><span class="p">:</span><span class="mi">3</span><span class="p">,</span><span class="nt">"wins"</span><span class="p">:</span><span class="mi">2</span><span class="p">,</span><span class="nt">"losses"</span><span class="p">:</span><span class="mi">1</span><span class="p">,</span><span class="nt">"win_rate"</span><span class="p">:</span><span class="mf">66.7</span><span class="p">},</span>
@@ -428,8 +463,8 @@ admin_request<span class="w"> </span>-X<span class="w"> </span>PATCH<span class=
 <code class="docutils literal notranslate"><span class="pre">win_rate</span></code> — процент побед с округлением до десятых. До первой зачётной
 партии API возвращает <code class="docutils literal notranslate"><span class="pre">[]</span></code>.</p>
 </section>
-<section id="id11">
-<h2>Правила и состояние клиента<a class="headerlink" href="#id11" title="Ссылка на этот заголовок"></a></h2>
+<section id="id12">
+<h2>Правила и состояние клиента<a class="headerlink" href="#id12" title="Ссылка на этот заголовок"></a></h2>
 <ul class="simple">
 <li><p>Белые ходят первыми. Простая шашка ходит вперёд, бьёт в обе стороны;
 дамка ходит и бьёт по свободной диагонали.</p></li>
@@ -443,8 +478,8 @@ admin_request<span class="w"> </span>-X<span class="w"> </span>PATCH<span class=
 <code class="docutils literal notranslate"><span class="pre">sessionStorage</span></code> вкладки. Клиент игнорирует более старую версию партии и
 блокирует ход при неподтверждённом состоянии после сетевой ошибки.</p>
 </section>
-<section id="id12">
-<h2>Ошибки и повторы<a class="headerlink" href="#id12" title="Ссылка на этот заголовок"></a></h2>
+<section id="id13">
+<h2>Ошибки и повторы<a class="headerlink" href="#id13" title="Ссылка на этот заголовок"></a></h2>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>HTTP</p></th>

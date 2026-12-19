@@ -55,6 +55,7 @@
 <li class="toctree-l1 current"><a class="current reference internal" href="#">PostgreSQL и кеш</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#id1">Схема и владение данными</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#id2">Атомарная запись</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id3">История ходов</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#cache-aside">Cache-aside</a></li>
 </ul>
 </li>
@@ -99,7 +100,7 @@
 атомарно создаёт таблицы и обновляет старую схему; повторное применение
 допустимо. В образе путь задан через <code class="docutils literal notranslate"><span class="pre">POSTGRES_SCHEMA_FILE</span></code>.</p>
 <div class="graphviz"><object data="../_images/graphviz-dc22aba28bc2674e6e0cc35e4d9ba97c2606cd84.svg" type="image/svg+xml" class="graphviz">
-<p class="warning">Учётные записи, партии, участники, ходы и события outbox</p></object></div>
+<p class="warning">Учётные записи, блокировки, партии, участники, ходы, чат и события outbox</p></object></div>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Таблица</p></th>
@@ -138,8 +139,8 @@
 для партий, сыгранных до обновления. Восстановить имя по токену
 стороны нельзя.</p>
 <p>Перед обновлением старой базы завершите партии, в которых ещё играют
-администраторы или бывшие зрители. После обновления играть сможет только
-<code class="docutils literal notranslate"><span class="pre">player</span></code>, а смена роли в открытой партии запрещена.</p>
+администраторы. После обновления играть сможет только <code class="docutils literal notranslate"><span class="pre">player</span></code>.
+Смена роли игрока с открытой партией или действующим баном запрещена.</p>
 <p>Функция <code class="docutils literal notranslate"><span class="pre">issue_ban</span></code> блокирует строку аккаунта, затем строки открытых партий
 в порядке UUID. Создание партии и вход берут совместную блокировку аккаунта.
 В одной транзакции PostgreSQL сохраняет бан и для каждой партии фиксирует
@@ -150,7 +151,7 @@
 и закрытыми комментариями. Представление <code class="docutils literal notranslate"><span class="pre">ban_history</span></code> вычисляет статус
 при чтении. Проверка доступа <code class="docutils literal notranslate"><span class="pre">is_banned</span></code> учитывает только действующие
 блокировки, поэтому для истечения срока не нужен фоновый процесс.</p>
-<p>Для <a class="reference internal" href="../development/api.html#id10"><span class="std std-ref">таблицы лидеров</span></a> API
+<p>Для <a class="reference internal" href="../development/api.html#id11"><span class="std std-ref">таблицы лидеров</span></a> API
 группирует завершённые партии по имени игрока одним запросом к PostgreSQL.
 Проверка имён обеих сторон исключает игры с самим собой и записи
 с неизвестным участником.</p>
@@ -168,9 +169,19 @@ outbox-события. Удаление партии через публичны
 <p>После коммита API инвалидирует кеш, а publisher доставляет
 <a class="reference internal" href="events.html"><span class="std std-doc">событие из outbox</span></a>. SQL-транзакция не охватывает Redis и RabbitMQ.</p>
 </section>
+<section id="id3">
+<h2>История ходов<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
+<p>В снимке партии <code class="docutils literal notranslate"><span class="pre">recent_moves</span></code> содержит до 12 последних шагов. Если
+браузеру не хватает начала партии, он запрашивает более ранние шаги
+через <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/games/{id}/moves?before=N</span></code> по 100 за раз. В ответ
+входят только записи с <code class="docutils literal notranslate"><span class="pre">move_no</span> <span class="pre">&lt;</span> <span class="pre">N</span></code>. Браузер восстанавливает позиции
+по порядку, объединяя цепочку взятий в один ход. Перемотка меняет
+только отображение доски. Пока зритель изучает позицию, браузер
+продолжает получать обновления партии.</p>
+</section>
 <section id="cache-aside">
 <h2>Cache-aside<a class="headerlink" href="#cache-aside" title="Ссылка на этот заголовок"></a></h2>
-<div class="graphviz"><object data="../_images/graphviz-ee42fbe825a4c4e8aac6fd46fead78728e5c6c3c.svg" type="image/svg+xml" class="graphviz">
+<div class="graphviz"><object data="../_images/graphviz-8de6dfc49934994ccd8972f0ece689af872f9646.svg" type="image/svg+xml" class="graphviz">
 <p class="warning">Попадание в Redis, заполнение при промахе и обход недоступного кеша</p></object></div>
 <p>Ключ — <code class="docutils literal notranslate"><span class="pre">game:{uuid}</span></code> в нижнем регистре, TTL в Compose — <strong>60 с</strong>.
 <code class="docutils literal notranslate"><span class="pre">X-Cache</span></code> показывает путь чтения:</p>
@@ -182,7 +193,7 @@ outbox-события. Удаление партии через публичны
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">HIT</span></code></p></td>
-<td><p>В кеше есть позиция с <code class="docutils literal notranslate"><span class="pre">rules_version=2</span></code>, именами игроков и последней страницей чата.</p></td>
+<td><p>В кеше есть позиция с <code class="docutils literal notranslate"><span class="pre">rules_version=2</span></code>, именами игроков, последними шагами и сообщениями.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MISS</span></code></p></td>
 <td><p>Нет актуальной записи: чтение PostgreSQL и попытка заполнить Redis.</p></td>
@@ -192,10 +203,11 @@ outbox-события. Удаление партии через публичны
 </tr>
 </tbody>
 </table>
-<p>При промахе API оставляет в Redis уникальную метку на пять секунд.
-Один SQL-запрос читает позицию и чат. Короткий скрипт Lua заменяет метку
-ответом, только если она ещё на месте. Параллельное чтение может вернуть
-более раннее состояние, но после успешного <code class="docutils literal notranslate"><span class="pre">DEL</span></code> уже не запишет его в кеш.</p>
+<p>Если ключ свободен, API ставит в Redis уникальную метку на пять секунд.
+Один SQL-запрос читает позицию, последние шаги и до 30 сообщений. Скрипт
+Lua заменяет метку или запись старого формата, только если значение не
+изменилось. Параллельное чтение может вернуть более раннее состояние,
+но после успешного <code class="docutils literal notranslate"><span class="pre">DEL</span></code> уже не запишет его в кеш.</p>
 <p>Новое сообщение сбрасывает кеш без изменения версии доски. Ранние страницы
 чата API читает по индексу <code class="docutils literal notranslate"><span class="pre">game_messages</span> <span class="pre">(game_id,</span> <span class="pre">id)</span></code>.</p>
 <p>Сбой Redis не откатывает запись в PostgreSQL. Если удалить ключ не удалось,

@@ -58,11 +58,11 @@
 <li class="toctree-l1"><a class="reference internal" href="reliability.html">Надёжность и резервные копии</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Уровень обслуживания и наблюдаемость</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#sla-sli-slo">SLA, SLI и SLO</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id2">Результаты измерений</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id3">Качество чтения и доставки</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#waf">Результаты измерений до включения WAF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id2">Качество чтения и доставки</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#mtbf-mttr">MTBF и MTTR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#rto-rpo">RTO и RPO</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id4">Наблюдаемость</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id3">Наблюдаемость</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="monitoring.html">Технический мониторинг</a></li>
@@ -106,8 +106,8 @@
 <strong>SLO (Service Level Objective)</strong> — целевое значение SLI с определёнными
 условиями и окном оценки. Ниже заданы внутренние цели проекта.</p>
 </section>
-<section id="id2">
-<h2>Результаты измерений<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
+<section id="waf">
+<h2>Результаты измерений до включения WAF<a class="headerlink" href="#waf" title="Ссылка на этот заголовок"></a></h2>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Показатель</p></th>
@@ -140,16 +140,17 @@
 </table>
 <p>Чтения выполнялись примерно раз в секунду с хоста через HTTP-вход frontend
 (<code class="docutils literal notranslate"><span class="pre">/api</span></code>) с проверкой состояния одной неизменяемой партии. Задержка включает
-прохождение Nginx; это отдельное окно из 180 запросов, а не проверка внутри
-API-контейнера из таблицы ниже.</p>
+прохождение Nginx. Сейчас внешний вход работает по HTTPS и <a class="reference internal" href="security.html"><span class="std std-doc">WAF</span></a>
+пропускает до 20 запросов в минуту с одного IP. При повторе с той же частотой
+часть запросов получит HTTP 429.</p>
 <p>Для восстановления процесс API завершался сигналом SIGTERM. Измерялось время
 от начала команды сигнала до трёх подряд успешных чтений и проверок readiness
 после подтверждённого автоматического рестарта. Время включает накладные
 расходы Docker и опроса. Redis и worker продолжали работать. Результаты пяти
 испытаний: <strong>1,796; 1,791; 1,950; 1,771; 1,830 с</strong>.</p>
 </section>
-<section id="id3">
-<h2>Качество чтения и доставки<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
+<section id="id2">
+<h2>Качество чтения и доставки<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>SLI</p></th>
@@ -172,6 +173,9 @@ API-контейнера из таблицы ниже.</p>
 </tr>
 </tbody>
 </table>
+<p>Для проверки этих целей задайте <code class="docutils literal notranslate"><span class="pre">CHECKERS_ACCESS_TOKEN</span></code> с ключом игрока
+и выполните <code class="docutils literal notranslate"><span class="pre">python3</span> <span class="pre">-B</span> <span class="pre">tests/integration/test_slo.py</span> <span class="pre">-v</span></code>. Тест создаёт
+партии в основной БД стенда и измеряет чтения внутри контейнера Game API.</p>
 <p>Условия: один локальный Compose-стек, работающие зависимости и отсутствие
 параллельной нагрузки. Полсекунды оставляют запас для интерактивного чтения;
 15 секунд — для фонового опроса outbox и переподключения к брокеру.
@@ -240,8 +244,8 @@ API-контейнера из таблицы ниже.</p>
 успешного dump. При непрерывном выполнении расписания интервал между снимками
 около суток; пропуски увеличивают его. Для потери всего хоста RTO не задан.</p>
 </section>
-<section id="id4">
-<h2>Наблюдаемость<a class="headerlink" href="#id4" title="Ссылка на этот заголовок"></a></h2>
+<section id="id3">
+<h2>Наблюдаемость<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Сигнал</p></th>

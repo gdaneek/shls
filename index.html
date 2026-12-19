@@ -87,86 +87,110 @@
              
   <section id="mini-checkers">
 <h1>Mini Checkers<a class="headerlink" href="#mini-checkers" title="Ссылка на этот заголовок"></a></h1>
-<p><a class="reference external" href="https://github.com/gdaneek/shls-project/actions/workflows/ci.yml?query=branch%3Adev"><img alt="Tests" src="https://github.com/gdaneek/shls-project/actions/workflows/ci.yml/badge.svg?branch=dev" /></a>
-<a class="reference external" href="https://github.com/gdaneek/shls-project/actions/workflows/docs.yml"><img alt="Docs" src="https://github.com/gdaneek/shls-project/actions/workflows/docs.yml/badge.svg" /></a>
+<p><a class="reference external" href="https://github.com/gdaneek/shls/actions/workflows/ci.yml?query=branch%3Adev"><img alt="Tests" src="https://github.com/gdaneek/shls/actions/workflows/ci.yml/badge.svg?branch=dev" /></a>
+<a class="reference external" href="https://github.com/gdaneek/shls/actions/workflows/docs.yml"><img alt="Docs" src="https://github.com/gdaneek/shls/actions/workflows/docs.yml/badge.svg" /></a>
 <br>
 <img alt="C++20" src="https://img.shields.io/badge/Code-C%2B%2B20-8E54E9?style=flat&amp;labelColor=333a41" />
 <img alt="Drogon" src="https://img.shields.io/badge/Backend-Drogon-7A3DE1?style=flat&amp;labelColor=333a41" />
 <img alt="PostgreSQL" src="https://img.shields.io/badge/Data-PostgreSQL-4169E1?style=flat&amp;labelColor=333a41" />
 <img alt="Redis + RabbitMQ" src="https://img.shields.io/badge/Infra-Redis%20%2B%20RabbitMQ-FF6600?style=flat&amp;labelColor=333a41" /></p>
-<p>Mini Checkers — веб-приложение для игры в шашки вдвоём: создайте партию,
-подключите второго игрока и делайте ходы в браузере.</p>
-<p>Документация проекта: <a class="reference external" href="https://gdaneek.github.io/shls/">GitHub Pages</a>.</p>
+<p>Mini Checkers — шашки для двоих в браузере. У каждой партии есть чат,
+история ходов и ссылка для зрителей. Игрокам нужны ключи учётных записей.
+Смотреть партию и читать чат можно без входа.</p>
+<p><a class="reference external" href="https://github.com/gdaneek/shls/tree/main/docs">Документация проекта</a> · <a class="reference external" href="https://github.com/gdaneek/shls/blob/main/CHANGELOG.md">История изменений</a></p>
 <section id="id1">
-<h2>Возможности<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h2>
-<ul class="simple">
-<li><p>Создание партии и подключение соперника по её ID.</p></li>
-<li><p>Обязательные взятия, цепочки взятий, дамки и автоматическое определение победителя.</p></li>
-<li><p>Режим зрителя и автоматическое обновление доски.</p></li>
-<li><p>Сохранение партий и резервное копирование данных.</p></li>
-</ul>
+<h2>Как играть<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h2>
+<ol class="arabic simple">
+<li><p>Откройте сайт и войдите по ключу игрока, который выдал администратор или регистратор.</p></li>
+<li><p>Нажмите <strong>«Создать игру»</strong>. Вы играете белыми. Нажмите <strong>«Скопировать ссылку»</strong> и передайте её сопернику.</p></li>
+<li><p>Соперник входит на главной со своим ключом, вставляет ссылку или ID в поле <strong>«Открыть партию»</strong> и нажимает <strong>«Присоединиться»</strong>. Он играет чёрными. На одном компьютере используйте ссылку <strong>«Вторая вкладка»</strong> рядом с ID партии.</p></li>
+<li><p>Выберите шашку и подсвеченную клетку. Взятие обязательно. Если можно продолжить бой, ходите той же шашкой. На последнем ряду шашка становится дамкой. Подробности есть в разделе <strong>«Правила»</strong>.</p></li>
+<li><p>Чтобы посмотреть прошлую позицию, выберите ход в списке <strong>«Ходы»</strong>. Кнопка <strong>«Вернуться к игре»</strong> покажет текущую доску.</p></li>
+</ol>
+<p>Зрителю достаточно открыть ссылку. Пока идёт партия, доска и чат в активной
+вкладке обновляются каждые три секунды. В разделе <strong>«Лидеры»</strong> видна
+первая десятка игроков по числу побед над другими пользователями.</p>
+<p><strong>Оставьте игровую вкладку открытой.</strong> Браузер хранит в ней отдельный ключ
+стороны. Можно перезагрузить страницу или нажать на логотип и снова открыть
+ссылку в той же вкладке. После выхода из аккаунта или закрытия вкладки
+одного ключа учётной записи для продолжения партии недостаточно.</p>
 </section>
 <section id="id2">
-<h2>Сборка и запуск<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
-<p>Для приведённых команд нужны Linux, Docker Engine с Docker Compose v2, <code class="docutils literal notranslate"><span class="pre">nftables</span></code>, <code class="docutils literal notranslate"><span class="pre">sudo</span></code> и <code class="docutils literal notranslate"><span class="pre">openssl</span></code>. Все зависимости приложения и C++-код собираются внутри Docker — устанавливать компилятор отдельно не нужно.</p>
-<p>Из корня репозитория:</p>
-<ol class="arabic">
-<li><p>Создайте конфигурацию, <strong>только если <code class="docutils literal notranslate"><span class="pre">.env</span></code> ещё нет</strong>:</p>
+<h2>Первый запуск на своём компьютере<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
+<p>Нужны Linux, Docker Engine с Compose v2, <code class="docutils literal notranslate"><span class="pre">nftables</span></code>, <code class="docutils literal notranslate"><span class="pre">sudo</span></code> и <code class="docutils literal notranslate"><span class="pre">openssl</span></code>.
+Выполняйте команды из корня проекта. По умолчанию сайт доступен только
+на этом компьютере. Для игры вдвоём откройте две вкладки.</p>
+<section id="id3">
+<h3>Настройка и запуск<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h3>
+<p>Если файла <code class="docutils literal notranslate"><span class="pre">.env</span></code> ещё нет, создайте его из примера.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cp<span class="w"> </span>.env.example<span class="w"> </span>.env
 chmod<span class="w"> </span><span class="m">600</span><span class="w"> </span>.env
 </pre></div>
 </div>
-</li>
-<li><p>Откройте <code class="docutils literal notranslate"><span class="pre">.env</span></code> и замените значения-заглушки:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">POSTGRES_PASSWORD</span></code> и <code class="docutils literal notranslate"><span class="pre">RABBITMQ_PASSWORD</span></code> — свои пароли;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">POSTGRES_REPLICATION_PASSWORD</span></code> и <code class="docutils literal notranslate"><span class="pre">RABBITMQ_ERLANG_COOKIE</span></code> — для каждого сгенерируйте отдельное значение командой <code class="docutils literal notranslate"><span class="pre">openssl</span> <span class="pre">rand</span> <span class="pre">-hex</span> <span class="pre">32</span></code>.</p></li>
-</ul>
-</li>
-<li><p>Соберите и запустите приложение:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>infra/firewall/firewall.sh<span class="w"> </span>apply
+<p>В <code class="docutils literal notranslate"><span class="pre">.env</span></code> задайте разные пароли для <code class="docutils literal notranslate"><span class="pre">POSTGRES_PASSWORD</span></code> и <code class="docutils literal notranslate"><span class="pre">RABBITMQ_PASSWORD</span></code>.
+Для <code class="docutils literal notranslate"><span class="pre">POSTGRES_REPLICATION_PASSWORD</span></code> и <code class="docutils literal notranslate"><span class="pre">RABBITMQ_ERLANG_COOKIE</span></code> дважды выполните
+<code class="docutils literal notranslate"><span class="pre">openssl</span> <span class="pre">rand</span> <span class="pre">-hex</span> <span class="pre">32</span></code> и вставьте по одному результату в каждое поле.
+Остальные настройки для обычной игры менять не нужно. На существующей
+установке сохраните прежние пароли и cookie.</p>
+<p>Создайте локальный сертификат, примените правила firewall и запустите сервисы.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>infra/tls/pki.sh<span class="w"> </span>init
+infra/firewall/firewall.sh<span class="w"> </span>apply
 docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>--build<span class="w"> </span>-d<span class="w"> </span>--wait<span class="w"> </span>--wait-timeout<span class="w"> </span><span class="m">240</span>
 </pre></div>
 </div>
-<p>Первая сборка может занять несколько минут. После перезагрузки компьютера правила firewall нужно применить заново.</p>
-</li>
-<li><p>Откройте <strong>http://127.0.0.1:8000/</strong>. Другой порт можно задать через <code class="docutils literal notranslate"><span class="pre">API_PORT</span></code> в <code class="docutils literal notranslate"><span class="pre">.env</span></code>.</p></li>
-</ol>
-</section>
-<section id="id3">
-<h2>Как играть<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
-<ol class="arabic simple">
-<li><p>Нажмите <strong>«Создать игру»</strong> — вы играете белыми. Скопируйте ID партии.</p></li>
-<li><p>Нажмите <strong>«Вторая вкладка»</strong>, вставьте ID и выберите <strong>«Присоединиться»</strong> — это чёрные. Для игры с другим человеком передайте ему ID; сайт по умолчанию доступен только с вашего компьютера.</p></li>
-<li><p>Выберите шашку и затем подсвеченную клетку. Подключение соперника и ходы появляются автоматически; при необходимости нажмите <strong>«Обновить»</strong>.</p></li>
-<li><p><strong>«Сдаться»</strong> завершает партию. <strong>«Смотреть»</strong> открывает игру без занятия места.</p></li>
-</ol>
-<p>Ключ игрока хранится только в своей вкладке и переживает её перезагрузку. Не закрывайте вкладку до конца игры; для второго игрока используйте «Вторая вкладка», а не дублирование первой.</p>
-<p>Взятие обязательно в обе стороны. Продолжайте бой той же шашкой, пока есть взятия. На последнем ряду шашка становится дамкой (Д), в том числе во время боя; дамка ходит и бьёт по всей диагонали. Побитые фигуры отмечаются крестиком и снимаются после всей цепочки. Победа определяется автоматически, когда у соперника нет фигур или ходов. Часы и спортивные правила ничьих не реализованы.</p>
+<p>После перезагрузки компьютера снова примените правила firewall.
+В тестовом профиле браузера импортируйте <code class="docutils literal notranslate"><span class="pre">.local/tls/ca.crt</span></code> как доверенный
+центр сертификации для сайтов. Откройте <strong>https://localhost:8000/</strong>.
+Если вы изменили <code class="docutils literal notranslate"><span class="pre">API_PORT</span></code> в <code class="docutils literal notranslate"><span class="pre">.env</span></code>, используйте этот порт во всех адресах.</p>
 </section>
 <section id="id4">
-<h2>Управление приложением<a class="headerlink" href="#id4" title="Ссылка на этот заголовок"></a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>docker<span class="w"> </span>compose<span class="w"> </span>ps<span class="w">          </span><span class="c1"># состояние компонентов</span>
-docker<span class="w"> </span>compose<span class="w"> </span>logs<span class="w"> </span>-f<span class="w">     </span><span class="c1"># просмотр журналов; Ctrl+C завершает просмотр</span>
-docker<span class="w"> </span>compose<span class="w"> </span>down<span class="w">        </span><span class="c1"># остановка с сохранением данных</span>
+<h3>Как выдать ключи игрокам<a class="headerlink" href="#id4" title="Ссылка на этот заголовок"></a></h3>
+<p>На новой установке создайте первого администратора.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>infra/postgres/bootstrap-admin.sh<span class="w"> </span>admin
 </pre></div>
 </div>
-<p>Для повторного запуска или пересборки используйте команду <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span> <span class="pre">--build</span> <span class="pre">-d</span> <span class="pre">--wait</span> <span class="pre">--wait-timeout</span> <span class="pre">240</span></code>. Не удаляйте Docker-тома, если хотите сохранить партии.</p>
-<p>Для обновления установки с одним RabbitMQ используйте <code class="docutils literal notranslate"><span class="pre">infra/rabbitmq/upgrade-rabbitmq.sh</span></code> (нужен <code class="docutils literal notranslate"><span class="pre">jq</span></code>): он переносит существующий cookie и дожидается обработки старой очереди. Выполняйте обновление без активной игры.</p>
+<p>Сохраните ключ из терминала. Он выводится один раз. Если администратор
+уже есть, используйте его ключ.</p>
+<ol class="arabic simple">
+<li><p>Войдите на <strong>https://localhost:8000/admin</strong> с ключом администратора.</p></li>
+<li><p>В разделе <strong>«Пользователи»</strong> нажмите <strong>«+ Создать»</strong>, введите имя (например, <code class="docutils literal notranslate"><span class="pre">alice</span></code>), выберите роль <strong>«Игрок»</strong> и нажмите <strong>«Создать и выдать ключ»</strong>.</p></li>
+<li><p>Скопируйте ключ до закрытия окна. Повторите для второго игрока с другим именем. Передайте каждому его ключ лично.</p></li>
+<li><p>Откройте главную в новой вкладке и войдите с ключом первого игрока.</p></li>
+</ol>
+<p>Играть могут только пользователи с ролью <strong>«Игрок»</strong>. Регистратор выдаёт
+ключи новым игрокам. Модератор может заблокировать участника активной
+партии. Администратор управляет ролями и рассматривает блокировки.</p>
+<p>Если сайт показывает «Слишком много запросов», дождитесь окончания
+отсчёта. Все вкладки с одного IP делят лимит в 20 запросов за минуту.</p>
+</section>
 </section>
 <section id="id5">
-<h2>Резервные копии<a class="headerlink" href="#id5" title="Ссылка на этот заголовок"></a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>infra/backups/backup.sh<span class="w">                      </span><span class="c1"># создать архив БД в backups/</span>
-infra/backups/restore.sh<span class="w"> </span>backups/&lt;имя&gt;.dump<span class="w">   </span><span class="c1"># восстановить в новую тестовую БД</span>
-infra/backups/backup-timer.sh<span class="w"> </span>install<span class="w">        </span><span class="c1"># ежедневный бэкап в 02:00, systemd user timer</span>
-infra/backups/backup-timer.sh<span class="w"> </span>remove<span class="w">         </span><span class="c1"># отключить расписание</span>
+<h2>Управление приложением<a class="headerlink" href="#id5" title="Ссылка на этот заголовок"></a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>docker<span class="w"> </span>compose<span class="w"> </span>ps<span class="w">          </span><span class="c1"># состояние сервисов</span>
+docker<span class="w"> </span>compose<span class="w"> </span>logs<span class="w"> </span>-f<span class="w">     </span><span class="c1"># журналы, Ctrl+C завершит просмотр</span>
+docker<span class="w"> </span>compose<span class="w"> </span>down<span class="w">        </span><span class="c1"># остановить сервисы и сохранить данные</span>
+docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--wait<span class="w"> </span>--wait-timeout<span class="w"> </span><span class="m">240</span><span class="w">  </span><span class="c1"># запустить снова</span>
 </pre></div>
 </div>
-<p>Архивы старше 7 дней удаляются после успешного нового бэкапа. Восстановление создаёт отдельную проверочную БД и не заменяет рабочие партии. Для расписания нужен работающий пользовательский <code class="docutils literal notranslate"><span class="pre">systemd</span></code>; состояние — <code class="docutils literal notranslate"><span class="pre">infra/backups/backup-timer.sh</span> <span class="pre">status</span></code>.</p>
+<p>Для пересборки добавьте <code class="docutils literal notranslate"><span class="pre">--build</span></code> к <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span></code>. Не удаляйте тома,
+если хотите сохранить партии и учётные записи.
+При обновлении старой установки с одним узлом RabbitMQ сначала завершите
+активные игры и запустите <code class="docutils literal notranslate"><span class="pre">infra/rabbitmq/upgrade-rabbitmq.sh</span></code> (нужен <code class="docutils literal notranslate"><span class="pre">jq</span></code>).</p>
 </section>
 <section id="id6">
-<h2>Лицензия<a class="headerlink" href="#id6" title="Ссылка на этот заголовок"></a></h2>
-<p>Проект открытый и распространяется под лицензией <a class="reference external" href="https://github.com/gdaneek/shls/blob/dev/LICENSE">MIT</a>.</p>
+<h2>Резервные копии<a class="headerlink" href="#id6" title="Ссылка на этот заголовок"></a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>infra/backups/backup.sh<span class="w">                     </span><span class="c1"># создать архив и вывести путь</span>
+infra/backups/restore.sh<span class="w"> </span>backups/имя.dump<span class="w">   </span><span class="c1"># подставьте путь к архиву</span>
+infra/backups/backup-timer.sh<span class="w"> </span>install<span class="w">       </span><span class="c1"># настроить ежедневный запуск в 02:00</span>
+</pre></div>
+</div>
+<p>Восстановление создаёт отдельную базу. Рабочая база остаётся без изменений.
+По умолчанию после успешного копирования удаляются архивы старше семи дней.
+Для ежедневного запуска нужен пользовательский таймер systemd.</p>
+</section>
+<section id="id7">
+<h2>Лицензия<a class="headerlink" href="#id7" title="Ссылка на этот заголовок"></a></h2>
+<p><a class="reference external" href="https://github.com/gdaneek/shls/blob/main/LICENSE">MIT</a></p>
 <div class="toctree-wrapper compound">
 <p class="caption" role="heading"><span class="caption-text">Архитектура проекта</span></p>
 <ul>
@@ -179,21 +203,22 @@ infra/backups/backup-timer.sh<span class="w"> </span>remove<span class="w">     
 <li class="toctree-l1"><a class="reference internal" href="development/api.html">Игра и HTTP API</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="development/api.html#id1">Контракт</a></li>
 <li class="toctree-l2"><a class="reference internal" href="development/api.html#id2">Вход на сайте</a></li>
-<li class="toctree-l2"><a class="reference internal" href="development/api.html#id3">Учётные записи</a></li>
-<li class="toctree-l2"><a class="reference internal" href="development/api.html#id4">Ход и состояние партии</a></li>
-<li class="toctree-l2"><a class="reference internal" href="development/api.html#id5">История ходов</a></li>
-<li class="toctree-l2"><a class="reference internal" href="development/api.html#id6">Автообновление</a></li>
-<li class="toctree-l2"><a class="reference internal" href="development/api.html#id7">Чат партии</a></li>
-<li class="toctree-l2"><a class="reference internal" href="development/api.html#id8">Блокировка участника</a></li>
-<li class="toctree-l2"><a class="reference internal" href="development/api.html#id9">Решение администратора</a></li>
-<li class="toctree-l2"><a class="reference internal" href="development/api.html#id10">Таблица лидеров</a></li>
-<li class="toctree-l2"><a class="reference internal" href="development/api.html#id11">Правила и состояние клиента</a></li>
-<li class="toctree-l2"><a class="reference internal" href="development/api.html#id12">Ошибки и повторы</a></li>
+<li class="toctree-l2"><a class="reference internal" href="development/api.html#id4">Учётные записи</a></li>
+<li class="toctree-l2"><a class="reference internal" href="development/api.html#id5">Ход и состояние партии</a></li>
+<li class="toctree-l2"><a class="reference internal" href="development/api.html#id6">История ходов</a></li>
+<li class="toctree-l2"><a class="reference internal" href="development/api.html#id7">Автообновление</a></li>
+<li class="toctree-l2"><a class="reference internal" href="development/api.html#id8">Чат партии</a></li>
+<li class="toctree-l2"><a class="reference internal" href="development/api.html#id9">Блокировка участника</a></li>
+<li class="toctree-l2"><a class="reference internal" href="development/api.html#id10">Решение администратора</a></li>
+<li class="toctree-l2"><a class="reference internal" href="development/api.html#id11">Таблица лидеров</a></li>
+<li class="toctree-l2"><a class="reference internal" href="development/api.html#id12">Правила и состояние клиента</a></li>
+<li class="toctree-l2"><a class="reference internal" href="development/api.html#id13">Ошибки и повторы</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="architecture/storage.html">PostgreSQL и кеш</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="architecture/storage.html#id1">Схема и владение данными</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/storage.html#id2">Атомарная запись</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/storage.html#id3">История ходов</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/storage.html#cache-aside">Cache-aside</a></li>
 </ul>
 </li>
@@ -219,11 +244,11 @@ infra/backups/backup-timer.sh<span class="w"> </span>remove<span class="w">     
 </li>
 <li class="toctree-l1"><a class="reference internal" href="architecture/service-levels.html">Уровень обслуживания и наблюдаемость</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#sla-sli-slo">SLA, SLI и SLO</a></li>
-<li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#id2">Результаты измерений</a></li>
-<li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#id3">Качество чтения и доставки</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#waf">Результаты измерений до включения WAF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#id2">Качество чтения и доставки</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#mtbf-mttr">MTBF и MTTR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#rto-rpo">RTO и RPO</a></li>
-<li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#id4">Наблюдаемость</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#id3">Наблюдаемость</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="architecture/monitoring.html">Технический мониторинг</a><ul>

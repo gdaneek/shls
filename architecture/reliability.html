@@ -188,6 +188,11 @@ API/worker перебирают три адреса, независимо от �
 <code class="docutils literal notranslate"><span class="pre">BACKUP_DIR</span></code> и <code class="docutils literal notranslate"><span class="pre">BACKUP_RETENTION_DAYS</span></code>. Наличие читаемого архива подтверждает
 его структуру, но восстановимость данных определяется успешным restore.
 Физический архив PGDATA перед rejoin — отдельная копия без автоматической ротации.</p>
+<p>Для проверки на учебном стенде задайте <code class="docutils literal notranslate"><span class="pre">CHECKERS_ACCESS_TOKEN</span></code> с ключом
+игрока и выполните <code class="docutils literal notranslate"><span class="pre">python3</span> <span class="pre">-B</span> <span class="pre">tests/integration/test_backup.py</span> <span class="pre">-v</span></code>.
+Тест создаёт партию и делает ход, затем восстанавливает архив в отдельную
+БД и сверяет позицию, обе стороны и ход. Временная БД удаляется,
+тестовая партия остаётся в основной базе.</p>
 <p>Цели времени восстановления и допустимой потери данных описаны в
 <a class="reference internal" href="service-levels.html"><span class="std std-doc">параметрах обслуживания</span></a>.</p>
 </section>
