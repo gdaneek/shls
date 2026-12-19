@@ -30,6 +30,11 @@ services:
         bind: {create_host_path: false}
       - ./.local/tls/ca.crt:/etc/prometheus/ca.crt:ro
       - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://10.10.4.2:9090/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     networks:
       monitoring: {ipv4_address: 10.10.4.2}
       public: {ipv4_address: 10.10.1.5}
@@ -50,8 +55,16 @@ services:
     volumes:
       - ./.local/tls/runtime/server.crt:/etc/grafana/tls/server.crt:ro
       - ./.local/tls/runtime/server.key:/etc/grafana/tls/server.key:ro
+      - ./.local/tls/ca.crt:/etc/grafana/tls/ca.crt:ro
       - ./infra/monitoring/datasource.yml:/etc/grafana/provisioning/datasources/prometheus.yaml:ro
+      - ./infra/monitoring/dashboards.yml:/etc/grafana/provisioning/dashboards/project.yaml:ro
+      - ./infra/monitoring/mini-checkers.json:/etc/grafana/checkers/mini-checkers.json:ro
       - grafana-data:/var/lib/grafana
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--cacert", "/etc/grafana/tls/ca.crt", "https://localhost:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     tmpfs: [/tmp]
     networks:
       monitoring: {ipv4_address: 10.10.4.3}

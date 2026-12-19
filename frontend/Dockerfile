@@ -4,7 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       nginx libnginx-mod-http-modsecurity libnginx-mod-http-lua curl netcat-openbsd \
     && rm -rf /var/lib/apt/lists/*
 COPY nginx.conf /etc/nginx/nginx.conf
-COPY api-upstream.conf site.conf /etc/nginx/mini-checkers/
+COPY api-upstream.conf site.conf proxy.conf /etc/nginx/mini-checkers/
 COPY waf/ /etc/nginx/mini-checkers/waf/
 COPY access/ /etc/nginx/mini-checkers/access/
 COPY index.html style.css replay.js app.js admin.html admin.css admin.js /usr/share/nginx/html/

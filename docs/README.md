@@ -1,16 +1,17 @@
 # Документация Mini Checkers
 
-Главная страница сайта включает [корневой README](../README.md). Там описаны
-первый запуск по HTTPS, выдача ключей и игра в браузере. Остальные страницы
-перечислены в [оглавлении](guide/index.md).
+На главной странице сайта собраны [основные возможности игры](../README.md).
+Все разделы документации перечислены в [оглавлении](guide/index.md).
 
+- [Локальный запуск на Linux](guide/development/setup.md) описывает подготовку
+  окружения, запуск сервисов и проверку доступа.
 - [Игра и HTTP API](guide/development/api.md) описывает роли, партии, чат,
   историю ходов и блокировки.
 - [Архитектура](guide/architecture/overview.md) охватывает компоненты,
   хранение данных, обмен событиями, сетевые правила и восстановление.
 - [Метрики](guide/architecture/monitoring.md) и
-  [журналы](guide/architecture/security-monitoring.md) описывают запуск
-  дополнительных сервисов и проверку данных в Grafana и Graylog.
+  [журналы](guide/architecture/security-monitoring.md) описывают проверку
+  данных в Grafana и Graylog после запуска игры.
 - Справочник C++ строится из комментариев в заголовках `shls/`.
 
 При отправке тега или ручном запуске workflow `Docs` собирает HTML,
@@ -18,6 +19,25 @@
 [Сайт на GitHub Pages](https://gdaneek.github.io/shls/) показывает последнюю
 опубликованную сборку. Создание GitHub Release для существующего тега
 само по себе сайт не обновляет.
+
+## Сборка через Docker
+
+Из корня репозитория выполните команды ниже. Для первой сборки образа нужен
+доступ к репозиториям пакетов Debian и PyPI. Сам сайт собирается без сети.
+
+```bash
+docker build -t mini-checkers-docs:local docs/guide
+mkdir -p build/docs
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  -v "$PWD/docs:/project/docs:ro" \
+  -v "$PWD/README.md:/project/README.md:ro" \
+  -v "$PWD/shls:/project/shls:ro" \
+  -v "$PWD/build/docs:/project/build/docs" \
+  mini-checkers-docs:local
+```
+
+Откройте `build/docs/html/index.html`. Публикация на GitHub Pages при
+локальной сборке не запускается.
 
 ## Сборка через Python
 
@@ -37,5 +57,8 @@ XML сохраняется в `build/docs/doxygen/xml/`, главная стра
 репозитория: `doxygen docs/Doxyfile`. Недокументированные объявления в заголовках
 и ошибки Doxygen останавливают сборку.
 
-Состав сайта задают `docs/guide/index.md` и исключения в `docs/guide/conf.py`.
+Главная страница включает корневой README. Состав сайта задают
+`docs/guide/index.md` и исключения в `docs/guide/conf.py`. В сборку входят
+страницы из оглавления и сгенерированный справочник C++. Локальные отчёты
+`results/` и заметки из `docs/*.md` в сайт не включаются.
 Результат сборки находится в игнорируемом Git каталоге `build/`.

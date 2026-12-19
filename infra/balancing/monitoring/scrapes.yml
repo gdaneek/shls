@@ -37,3 +37,4 @@ scrape_configs:
         target_label: instance
       - source_labels: [__meta_kubernetes_pod_container_name]
         target_label: job
+        replacement: k3s-${1}

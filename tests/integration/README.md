@@ -14,13 +14,14 @@ GoogleTest. Для них достаточно [сборки C++ и CTest](../..
 
 ```bash
 python3 -B -m unittest discover -s tests/integration -p 'test_*.py' -v
-python3 -B tests/integration/test_captures.py -v
 ```
 
 Запускайте проверки на учебном стенде. Часть тестов оставляет партии в БД.
 Проверки схемы и восстановления используют отдельные временные БД, а для
 архивов создаётся временный каталог. Остановки сервисов и переключения
-по умолчанию пропускаются. Для проверки опубликованного порта с хоста выполните
+по умолчанию пропускаются. Тесты мониторинга включаются флагами из раздела
+[«Балансировка и мониторинг»](#балансировка-и-мониторинг). Сервисы мониторинга
+уже запущены обычным Compose. Для проверки опубликованного порта с хоста выполните
 
 ```bash
 CHECKERS_HOST_TEST=1 python3 -B tests/integration/test_startup.py Startup.test_frontend_from_host -v
@@ -31,6 +32,7 @@ CHECKERS_HOST_TEST=1 python3 -B tests/integration/test_updates.py -v
 
 ```bash
 CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_failure.py -v
+CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_startup.py Startup.test_replica_recovery -v
 CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_postgres_failover.py -v
 CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_rabbitmq_failover.py -v
 CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_firewall_failure.py -v
@@ -69,7 +71,9 @@ TCP-туннель в контейнер frontend добавьте `--docker-bri
 `test_roles_ui.py` проверяет выдачу ключей, смену ролей и рассмотрение бана.
 `test_replay_ui.py` открывает партию по ссылке и перематывает ходы у зрителя.
 Эти три сценария запускайте по очереди. Каждый поднимает временный Nginx
-на loopback в сети frontend и обращается к тому же Game API.
+на loopback в сетевом пространстве frontend. Запросы идут через HAProxy
+и реплики сайта к тому же Game API. Этот тестовый вход работает без публичной
+квоты WAF. Правила публичного входа проверяет `test_waf.py`.
 
 Команды обслуживания находятся в `infra/backups/`, `infra/postgres/` и
 `infra/rabbitmq/`.
@@ -122,8 +126,28 @@ python3 -B tests/integration/test_waf.py -v
 
 Тест запускает временные контейнеры в отдельной сети без опубликованных портов.
 Проверяются оба HTTPS-входа, граница 20 запросов, восстановление квоты через 60 с,
-статусы 405 и 415 и передача разрешённых запросов в тестовый HTTP-сервер.
-При интенсивной проверке балансировки на публичном входе ожидаются ответы 429.
+статусы 405 и 415 и передача разрешённых запросов в тестовый HTTPS-сервер.
+
+## Балансировка и мониторинг
+
+```bash
+python3 -B tests/integration/test_balancing.py
+CHECKERS_MONITORING=1 python3 -B tests/integration/test_monitoring.py -v
+CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monitoring.py -v
+```
+
+Дайте Prometheus собрать первый набор метрик. В Graylog дождитесь
+индексации. Балансировщик проверяется на основном порту 8000 четырьмя
+клиентами по три запроса. Для дополнительного входа K3s задайте `--port 18080`.
+Ожидаются 12 успешных ответов и две реплики в `reads_by_pod`. Для проверки
+игры вместо файлов сайта добавьте `--scenario game` и задайте
+`CHECKERS_ACCESS_TOKEN`. Тест создаёт партию, читает её и закрывает.
+Оставьте на это 14 запросов. Между прогонами подождите минуту, чтобы
+запросы предыдущего теста вышли из окна WAF.
+
+С `--reads 30` тест отправляет 120 запросов. На штатном входе запросы
+сверх лимита получат 429, и тест завершится с ненулевым кодом. Для такой
+проверки используйте статику, чтобы квота не помешала закрыть партию.
 
 ## Сценарии
 
@@ -134,7 +158,7 @@ python3 -B tests/integration/test_waf.py -v
 | `test_access.py` | Версии TLS, допуск и отказ по IP, выдача ключей, применение ролей и конкурентная смена прав |
 | `test_bans.py` | Блокировки, решения администратора, технические поражения и таблица лидеров |
 | `test_certificates.py` | Выпуск, замена и отзыв в отдельном временном CA, проверка нового и отозванного сертификатов |
-| `test_startup.py` | Health, hello, БД/кеш/quorum, опубликованные порты |
+| `test_startup.py` | Готовность сервисов, порты, ответы обеих реплик, БД, кеш и quorum. С `CHECKERS_DISRUPTIVE=1` также проверяется возврат реплики. |
 | `test_flows.py` | Запись и чтение партии, кеш, чат, авторизация, конкурентные ходы и события |
 | `test_updates.py` | Публичный HTTPS-поток, интервал обновления и закрытие после окончания партии |
 | `test_schema.py` | Создание схемы, повторная миграция ролей и откат блокировки при ошибке записи |
@@ -146,5 +170,5 @@ python3 -B tests/integration/test_waf.py -v
 | `test_postgres_failover.py` | SIGKILL, promotion, чтение/запись, кеш, rejoin и backup |
 | `test_rabbitmq_failover.py` | Отказ лидера, backlog, reconnect consumer, непрерывная работа клиентов и догоняние реплик |
 | `test_captures.py` | Сохранение серии взятий, история ходов и событие победы |
-| `test_balancing.py` | Распределение запросов между двумя подами через HAProxy в режимах `--scenario static` и `--scenario game` |
+| `test_balancing.py` | Распределение запросов между двумя репликами через HAProxy в режимах `--scenario static` и `--scenario game` |
 | `test_harness.py` | Аварийный cleanup на моках без остановки стенда |

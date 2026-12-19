@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
 
-node=(docker compose -f infra/balancing/compose.yaml exec -T node)
+node=(docker compose -f infra/balancing/compose.yaml -f infra/balancing/security.yaml exec -T node)
 kubectl=("${node[@]}" kubectl -n default)
 image=nginx/nginx-prometheus-exporter:1.5.1
 config=/opt/mini-checkers/t6/monitoring

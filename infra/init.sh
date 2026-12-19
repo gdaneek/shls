@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Prepare a fresh checkout or add missing credentials to an existing local stack.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+install -d -m 0700 .local/security
+exec 9<.local/security
+flock 9
+if [[ ! -e .env ]]; then
+  printf 'API_PORT=8000\nPOSTGRES_PRIMARY_HOST=postgres\n' > .env
+fi
+chmod 600 .env
+
+# Read individual values without executing the operator's .env as a shell script.
+value() {
+  sed -n "s/^$1=//p" .env | tail -n 1
+}
+
+set_missing() {
+  local name=$1 secret=$2
+  [[ -z "$(value "$name")" ]] || return 0
+  sed -i "/^$name=$/d" .env
+  printf '\n%s=%s\n' "$name" "$secret" >> .env
+}
+
+for name in POSTGRES_PASSWORD POSTGRES_REPLICATION_PASSWORD RABBITMQ_PASSWORD RABBITMQ_ERLANG_COOKIE; do
+  case "$(value "$name")" in
+    change-me-*|generate-*)
+      echo "Replace the placeholder for $name in .env, or start with an empty .env on a new installation." >&2
+      exit 1 ;;
+    '') set_missing "$name" "$(openssl rand -hex 32)" ;;
+  esac
+done
+set_missing LOCAL_UID "$(id -u)"
+set_missing POSTGRES_EXPORTER_PASSWORD "$(openssl rand -hex 32)"
+set_missing GRAFANA_ADMIN_PASSWORD "$(openssl rand -hex 32)"
+set_missing GRAYLOG_PASSWORD_SECRET "$(openssl rand -hex 48)"
+
+password=.local/security/graylog.password
+if [[ ! -s $password ]]; then
+  if [[ -n "$(value GRAYLOG_ROOT_PASSWORD_SHA2)" ]]; then
+    echo "Save the existing Graylog admin password in $password before continuing." >&2
+    exit 1
+  fi
+  openssl rand -hex 32 > "$password"
+fi
+chmod 600 "$password"
+digest=$(printf '%s' "$(cat "$password")" | sha256sum)
+set_missing GRAYLOG_ROOT_PASSWORD_SHA2 "${digest%% *}"
+if [[ "$(value GRAYLOG_ROOT_PASSWORD_SHA2)" != "${digest%% *}" ]]; then
+  echo "Graylog password in $password does not match GRAYLOG_ROOT_PASSWORD_SHA2." >&2
+  exit 1
+fi
+
+install -d -m 0700 build/monitoring
+install -d -m 0755 build/monitoring/balancing
+infra/tls/pki.sh init

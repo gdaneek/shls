@@ -50,18 +50,18 @@ class Waf(unittest.TestCase):
         if status == 429:
             self.assertIn(int(headers["Retry-After"]), range(1, 61))
 
-    def assert_proxied(self, response, transport="http"):
+    def assert_proxied(self, response):
         status, headers = response
         self.assertEqual(status, 200)
         self.assertEqual(headers["X-Test-Origin"], "game-api")
-        self.assertEqual(headers["X-Test-Origin-Transport"], transport)
+        self.assertEqual(headers["X-Test-Origin-Transport"], "https")
 
     def test_methods(self):
         for port in (8080, 8443):
             with self.subTest(port=port):
                 self.assert_blocked(self.request("127.0.0.2", "/hello", port=port, method="OPTIONS"), 405)
         self.assert_proxied(self.request("127.0.0.2", "/hello"))
-        self.assert_proxied(self.request("127.0.0.2", "/hello", port=8443), transport="https")
+        self.assert_proxied(self.request("127.0.0.2", "/hello", port=8443))
         self.assert_proxied(self.request("127.0.0.2", "/api/games", method="POST"))
 
     def test_json_routes(self):
@@ -86,7 +86,7 @@ class Waf(unittest.TestCase):
         first_batch_expires = time.monotonic() + 60.5
         time.sleep(8)
         for _ in range(15):
-            self.assert_proxied(self.request(ip, "/api/hello", port=8443), transport="https")
+            self.assert_proxied(self.request(ip, "/api/hello", port=8443))
         for port in (8080, 8443):
             self.assert_blocked(self.request(ip, "/", port=port, forwarded="127.0.0.21"), 429)
         self.assert_proxied(self.request("127.0.0.21", "/hello"))

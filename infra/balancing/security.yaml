@@ -1,7 +1,7 @@
 x-syslog: &syslog
   driver: syslog
   options:
-    syslog-address: "unixgram://${SECURITY_SYSLOG_DIR:-${PWD}/.local/security/syslog}/input.sock"
+    syslog-address: "udp://10.10.5.2:1514"
     syslog-format: rfc5424micro
     tag: "{{.Name}}"
 

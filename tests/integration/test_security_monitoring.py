@@ -10,14 +10,18 @@ import ssl
 import unittest
 from urllib.parse import urlsplit
 
-from support import DISRUPTIVE, SERVICES, client_tls, compose, healthy, run, stopped, wait_for
+from support import DISRUPTIVE, ROOT, SERVICES, client_tls, compose, healthy, run, stopped, wait_for
 
 
 def indexed_sources(field):
     url = urlsplit(os.getenv("GRAYLOG_URL", "https://localhost:" + os.getenv("GRAYLOG_PORT", "9000")))
     if url.scheme != "https":
         raise ValueError("GRAYLOG_URL must use HTTPS")
-    password = os.environ["GRAYLOG_ADMIN_PASSWORD"]
+    password = os.getenv("GRAYLOG_ADMIN_PASSWORD")
+    if not password and not os.getenv("GRAYLOG_URL"):
+        password = (ROOT / ".local/security/graylog.password").read_text().strip()
+    if not password:
+        raise RuntimeError("Set GRAYLOG_ADMIN_PASSWORD for an external Graylog URL")
     auth = base64.b64encode(("admin:" + password).encode()).decode()
     ca = os.getenv("GRAYLOG_CA")
     context = ssl.create_default_context(cafile=ca) if ca else client_tls()
@@ -48,7 +52,8 @@ class SecurityMonitoring(unittest.TestCase):
     def test_index_contains_logs_from_every_service(self):
         services = set(SERVICES) | {"prometheus", "grafana", "node-exporter", "nginx-exporter",
                                     "postgres-exporter", "postgres-standby-exporter", "redis-exporter",
-                                    "graylog", "mongodb", "opensearch", "notifications"}
+                                    "graylog", "mongodb", "opensearch", "notifications",
+                                    "haproxy", "frontend-a", "frontend-b", "frontend-a-exporter", "frontend-b-exporter"}
         running = dict(line.split() for line in compose("ps", "--format", "{{.Service}} {{.Name}}").splitlines())
         self.assertFalse(services - running.keys(), f"missing running services: {services - running.keys()}")
         hello_status()

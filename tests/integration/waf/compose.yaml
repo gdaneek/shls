@@ -15,7 +15,7 @@ services:
       - ${WAF_TEST_TLS:?}/runtime/server.key:/etc/mini-checkers/tls/server.key:ro
     networks:
       default:
-        aliases: [k3s-node]
+        aliases: [haproxy, k3s-node]
 
   frontend:
     <<: *nginx

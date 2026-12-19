@@ -1,15 +1,20 @@
 x-security-source: &source
   depends_on:
-    notifications: {condition: service_healthy}
+    graylog-setup: {condition: service_completed_successfully}
   logging:
     driver: syslog
     options:
-      syslog-address: "unixgram://${SECURITY_SYSLOG_DIR:-${PWD}/.local/security/syslog}/input.sock"
+      syslog-address: "udp://10.10.5.2:1514"
       syslog-format: rfc5424micro
       tag: "{{.Name}}"
 
 services:
   frontend: *source
+  haproxy: *source
+  frontend-a: *source
+  frontend-b: *source
+  frontend-a-exporter: *source
+  frontend-b-exporter: *source
   game-api: *source
   event-worker: *source
   postgres: *source
