@@ -289,7 +289,8 @@ function setGame(value) {
   // Messages can change without a move. Leave the board and selection alone.
   renderChat();
   if (changed) selected = canMove() && game.capture_from ? [...game.capture_from] : null;
-  storageWrite("mini-checkers:game", game.game_id);
+  // The public game ID belongs to this page. A visit to / opens the lobby.
+  if (location.hash !== "#" + game.game_id) history.replaceState(null, "", "/#" + game.game_id);
   if (finished && game.players.white && game.players.black && game.players.white !== game.players.black) {
     loadLeaderboard();
   }
@@ -543,7 +544,6 @@ async function refresh() {
 function enterAsPlayer({ game_id, side, player_token, game: state }) {
   player = { side, player_token };
   storageWrite(`mini-checkers:player:${game_id}`, JSON.stringify(player));
-  storageWrite("mini-checkers:game", game_id);
   game = { game_id };
   showLobby(false);
   setGame(state);
@@ -578,6 +578,7 @@ function signOut() {
   $("ban-form").reset();
   clearCredentials();
   account = player = game = selected = null;
+  history.replaceState(null, "", "/");
   stale = false;
   watchGame();
   $("connect-form").reset();
@@ -739,13 +740,11 @@ $("copy-id").addEventListener("click", async () => {
 
 function restoreSession() {
   const savedKey = storageRead("mini-checkers:account");
-  const target = location.hash.slice(1);
-  const savedId = uuid.test(target) ? target : storageRead("mini-checkers:game");
-  if (uuid.test(target)) history.replaceState(null, "", "/");
-  if (!savedKey && !savedId) return;
+  const savedId = location.hash.slice(1).toLowerCase();
+  if (!savedKey && !uuid.test(savedId)) return;
   run(async () => {
     if (savedKey) await signIn(savedKey);
-    if (!savedId || !uuid.test(savedId)) return;
+    if (!uuid.test(savedId)) return;
     player = storedPlayer(savedId);
     // A placeholder lets refresh retry after a transient startup failure.
     game = { game_id: savedId };
@@ -758,6 +757,7 @@ function restoreSession() {
 render();
 loadLeaderboard();
 restoreSession();
+window.addEventListener("hashchange", () => location.reload());
 window.addEventListener("pageshow", event => {
   if (event.persisted && storageRead("mini-checkers:account") !== (account?.key ?? null)) location.reload();
 });
