@@ -7,53 +7,38 @@ OpenSearch — индексы. Их порты доступны только в�
 
 ## Первый запуск на Linux
 
-Заполните корневой `.env` для [стенда мониторинга](monitoring.md). Добавьте
-`GRAYLOG_PASSWORD_SECRET` из вывода `openssl rand -hex 48` и сохраните это
-значение для следующих запусков. Выберите пароль пользователя `admin`.
-Следующая команда читает его без вывода на экран. Запишите полученный
-хеш из первого столбца в `GRAYLOG_ROOT_PASSWORD_SHA2` в том же `.env`.
+Graylog запускается вместе с игрой. Из корня проекта выполните
 
 ```bash
-read -rsp 'Пароль Graylog: ' GRAYLOG_ADMIN_PASSWORD && echo
-printf '%s' "$GRAYLOG_ADMIN_PASSWORD" | sha256sum
-export GRAYLOG_ADMIN_PASSWORD
+infra/init.sh
+infra/firewall/firewall.sh apply
+docker compose up -d --build --wait --wait-timeout 300
+docker compose logs graylog-setup
 ```
 
-Из корня проекта выполните:
+Откройте [Graylog](https://localhost:9000) с доверенным проектным CA.
+Логин `admin`, пароль хранится в `.local/security/graylog.password`.
+При обновлении сохраните этот файл и `.env`.
 
-```bash
-infra/tls/pki.sh init
-install -d -m 0700 .local/security build/monitoring
-install -d -m 0733 .local/security/syslog
-install -d -m 0755 build/monitoring/balancing
-export COMPOSE_FILE=docker-compose.yml:infra/monitoring/compose.yaml:infra/security/compose.yaml:infra/security/logging.yaml
-docker compose up -d --wait notifications mongodb opensearch graylog
-python3 infra/security/configure.py
-docker compose up -d --build --wait
-infra/postgres/configure-monitoring.sh
-```
+Контейнер `graylog-setup` дожидается HTTPS-интерфейса, настраивает вход
+syslog, извлечение полей Nginx и два правила уведомлений. Код выхода 0
+означает успешную настройку. После этого Compose запускает приложение.
+Настройки и индексы сохраняются в именованных томах.
 
 Если OpenSearch сообщит о низком `vm.max_map_count`, проверьте параметр
 командой `sysctl vm.max_map_count`. Документация OpenSearch указывает
 значение 262144 или выше. [Настройки OpenSearch](https://docs.opensearch.org/2.19/install-and-configure/install-opensearch/index/#important-settings)
 
-Порядок важен при первом запуске. После настройки входа Graylog сможет
-принять и стартовые журналы приложения. Настройки и индексы сохраняются
-в именованных томах. Повторный запуск `configure.py` обновляет правила.
-Веб-интерфейс доступен на `https://localhost:9000` с проектным CA.
-Если порт изменён в `.env`, укажите фактический адрес в `GRAYLOG_URL`
-перед запуском скрипта настройки или теста.
-
 Если VPN блокирует опубликованный порт Docker, задайте в `.env`
 `GRAYLOG_HTTP_EXTERNAL_URI=https://localhost:19000/` до запуска Graylog.
-В отдельном терминале с тем же `COMPOSE_FILE` откройте локальный TLS-туннель:
+В отдельном терминале откройте локальный TLS-туннель.
 
 ```bash
 socat TCP-LISTEN:19000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -T notifications nc graylog 9000'
 ```
 
 Для браузера используйте `https://localhost:19000`, а в терминале настройки
-и проверок экспортируйте `GRAYLOG_URL=https://localhost:19000`.
+и проверок задайте `GRAYLOG_URL=https://localhost:19000` и `GRAYLOG_ADMIN_PASSWORD`.
 
 ## Что видно на стенде
 
@@ -68,8 +53,7 @@ socat TCP-LISTEN:19000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -
 
 Graylog проверяет последнюю минуту раз в минуту. Получатель работает
 внутри стенда. Время и результат обработки POST видны в его журнале.
-Для проверки в новой оболочке снова задайте `COMPOSE_FILE` и экспортируйте
-`GRAYLOG_ADMIN_PASSWORD` с паролем администратора, как при первом запуске.
+При смене локального порта передайте тесту `GRAYLOG_PORT`.
 
 ```bash
 docker compose logs --since 10m notifications
@@ -82,18 +66,14 @@ CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monito
 
 ## Откуда приходят записи
 
-Драйвер Docker syslog передаёт записи через Unix-сокет в
-`.local/security/syslog`. Nginx в сервисе `notifications` пересылает их на
-внутренний UDP-вход Graylog и принимает HTTP-уведомления. Внешнего порта syslog
-нет. Недоступность входа Graylog может привести к потере датаграмм.
-Доступ к каталогу сокета на хосте ограничен владельцем `.local/security`.
-Сам Nginx отправляет в Graylog копию журнала доставки. Его диагностические
-ошибки доступны через `docker compose logs notifications`.
+Драйвер Docker syslog передаёт записи на `10.10.5.2:1514/udp` в сети
+`security`. Порт syslog не публикуется на хосте. При недоступности
+Graylog возможна потеря датаграмм. Nginx в сервисе `notifications`
+принимает уведомления по HTTP и отправляет копию журнала доставки в Graylog.
+Диагностика доступна через `docker compose logs notifications`.
 
-Для дополнительного стенда с балансировкой выполните
-`CHECKERS_SECURITY_MONITORING=1 infra/balancing/start.sh` после основного запуска.
-Узел K3s пишет через тот же сокет. Fluent Bit читает файлы подов frontend,
-его экспортёра и HAProxy из тома узла. В поле `message` сохраняется путь
+Для [сценария K3s](monitoring.md) Fluent Bit читает файлы подов frontend,
+экспортёров и HAProxy из тома узла. В поле `message` сохраняется путь
 к файлу с именами пода и контейнера.
 
 Если на машине включены таймер бэкапов или проектный firewall, их сообщения
@@ -103,7 +83,7 @@ CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monito
 
 ```bash
 journalctl --user -fu mini-checkers-backup.service -n 0 -o cat |
-  logger --rfc5424 --socket .local/security/syslog/input.sock --tag checkers-backup
+  logger --rfc5424 --udp --server 10.10.5.2 --port 1514 --tag checkers-backup
 journalctl -kf -n 0 -o cat --grep='mc-fw-drop:' |
-  logger --rfc5424 --socket .local/security/syslog/input.sock --tag checkers-firewall
+  logger --rfc5424 --udp --server 10.10.5.2 --port 1514 --tag checkers-firewall
 ```

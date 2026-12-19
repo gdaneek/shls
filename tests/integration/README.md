@@ -31,6 +31,7 @@ CHECKERS_HOST_TEST=1 python3 -B tests/integration/test_updates.py -v
 
 ```bash
 CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_failure.py -v
+CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_startup.py Startup.test_replica_recovery -v
 CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_postgres_failover.py -v
 CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_rabbitmq_failover.py -v
 CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_firewall_failure.py -v
@@ -122,8 +123,20 @@ python3 -B tests/integration/test_waf.py -v
 
 Тест запускает временные контейнеры в отдельной сети без опубликованных портов.
 Проверяются оба HTTPS-входа, граница 20 запросов, восстановление квоты через 60 с,
-статусы 405 и 415 и передача разрешённых запросов в тестовый HTTP-сервер.
-При интенсивной проверке балансировки на публичном входе ожидаются ответы 429.
+статусы 405 и 415 и передача разрешённых запросов в тестовый HTTPS-сервер.
+
+## Балансировка и мониторинг
+
+```bash
+python3 -B tests/integration/test_balancing.py
+CHECKERS_MONITORING=1 python3 -B tests/integration/test_monitoring.py -v
+CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monitoring.py -v
+```
+
+Дайте Prometheus собрать первый набор метрик. В Graylog дождитесь
+индексации. Балансировщик проверяется на основном порту 8000 четырьмя
+клиентами по три запроса. Для дополнительного входа K3s задайте `--port 18080`.
+Для нагрузки в 120 запросов добавьте `--reads 30`. При такой нагрузке ожидаются ответы 429.
 
 ## Сценарии
 
@@ -146,5 +159,5 @@ python3 -B tests/integration/test_waf.py -v
 | `test_postgres_failover.py` | SIGKILL, promotion, чтение/запись, кеш, rejoin и backup |
 | `test_rabbitmq_failover.py` | Отказ лидера, backlog, reconnect consumer, непрерывная работа клиентов и догоняние реплик |
 | `test_captures.py` | Сохранение серии взятий, история ходов и событие победы |
-| `test_balancing.py` | Распределение запросов между двумя подами через HAProxy в режимах `--scenario static` и `--scenario game` |
+| `test_balancing.py` | Распределение запросов между двумя репликами через HAProxy в режимах `--scenario static` и `--scenario game` |
 | `test_harness.py` | Аварийный cleanup на моках без остановки стенда |

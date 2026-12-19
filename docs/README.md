@@ -9,8 +9,8 @@
 - [Архитектура](guide/architecture/overview.md) охватывает компоненты,
   хранение данных, обмен событиями, сетевые правила и восстановление.
 - [Метрики](guide/architecture/monitoring.md) и
-  [журналы](guide/architecture/security-monitoring.md) описывают запуск
-  дополнительных сервисов и проверку данных в Grafana и Graylog.
+  [журналы](guide/architecture/security-monitoring.md) описывают проверку
+  данных в Grafana и Graylog после запуска игры.
 - Справочник C++ строится из комментариев в заголовках `shls/`.
 
 При отправке тега или ручном запуске workflow `Docs` собирает HTML,

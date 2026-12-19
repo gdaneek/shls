@@ -33,32 +33,25 @@ Mini Checkers — шашки для двоих в браузере. У кажд�
 
 ## Первый запуск на своём компьютере
 
-Нужны Linux, Docker Engine с Compose v2, `nftables`, `sudo` и `openssl`.
+Нужны Linux, Docker Engine с поддержкой `include` и `gw_priority` в Compose,
+`nftables`, `sudo`, `flock` и `openssl`.
 Выполняйте команды из корня проекта. По умолчанию сайт доступен только
 на этом компьютере. Для игры вдвоём откройте две вкладки.
 
 ### Настройка и запуск
 
-Если файла `.env` ещё нет, создайте его из примера.
+Из корня проекта выполните
 
 ```bash
-cp .env.example .env
-chmod 600 .env
-```
-
-В `.env` задайте разные пароли для `POSTGRES_PASSWORD` и `RABBITMQ_PASSWORD`.
-Для `POSTGRES_REPLICATION_PASSWORD` и `RABBITMQ_ERLANG_COOKIE` дважды выполните
-`openssl rand -hex 32` и вставьте по одному результату в каждое поле.
-Остальные настройки для обычной игры менять не нужно. На существующей
-установке сохраните прежние пароли и cookie.
-
-Создайте локальный сертификат, примените правила firewall и запустите сервисы.
-
-```bash
-infra/tls/pki.sh init
+infra/init.sh
 infra/firewall/firewall.sh apply
-docker compose up --build -d --wait --wait-timeout 240
+docker compose up --build -d --wait --wait-timeout 300
 ```
+
+`infra/init.sh` создаёт локальный сертификат и добавляет недостающие
+пароли в `.env`. При обновлении сохраните `.env` и каталог `.local/`.
+Если обновляете установку с одним узлом RabbitMQ, сначала завершите
+активные игры и выполните `infra/rabbitmq/upgrade-rabbitmq.sh` (нужен `jq`).
 
 После перезагрузки компьютера снова примените правила firewall.
 В тестовом профиле браузера импортируйте `.local/tls/ca.crt` как доверенный
@@ -94,13 +87,15 @@ infra/postgres/bootstrap-admin.sh admin
 docker compose ps          # состояние сервисов
 docker compose logs -f     # журналы, Ctrl+C завершит просмотр
 docker compose down        # остановить сервисы и сохранить данные
-docker compose up -d --wait --wait-timeout 240  # запустить снова
+docker compose up -d --wait --wait-timeout 300  # запустить снова
 ```
 
 Для пересборки добавьте `--build` к `docker compose up`. Не удаляйте тома,
 если хотите сохранить партии и учётные записи.
-При обновлении старой установки с одним узлом RabbitMQ сначала завершите
-активные игры и запустите `infra/rabbitmq/upgrade-rabbitmq.sh` (нужен `jq`).
+Вместе с игрой запускаются [Grafana](https://localhost:3000/d/mini-checkers/mini-checkers)
+и [Graylog](https://localhost:9000). В обоих интерфейсах логин `admin`.
+Начальный пароль Grafana указан в `GRAFANA_ADMIN_PASSWORD` в `.env`,
+пароль Graylog хранится в `.local/security/graylog.password`.
 
 ## Резервные копии
 

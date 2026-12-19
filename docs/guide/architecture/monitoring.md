@@ -1,30 +1,22 @@
 # Технический мониторинг
 
 Prometheus раз в 15 секунд собирает метрики приложения и инфраструктуры.
-Grafana читает их из Prometheus. Оба сервиса запускаются поверх обычного Compose-стека.
+Grafana читает их из Prometheus. Оба сервиса входят в обычный запуск игры.
 
 ## Запуск на Linux
 
-Для нового стенда сначала заполните корневой `.env` по `.env.example`,
-как для обычного запуска игры. Затем задайте `POSTGRES_EXPORTER_PASSWORD` и `GRAFANA_ADMIN_PASSWORD`.
-Для каждого пароля отдельно выполните `openssl rand -hex 32`. Существующие настройки
-проекта и значение `POSTGRES_PRIMARY_HOST` сохраните.
-
 ```bash
-infra/tls/pki.sh init
-install -d -m 0700 build/monitoring
-install -d -m 0755 build/monitoring/balancing
-export COMPOSE_FILE=docker-compose.yml:infra/monitoring/compose.yaml
-docker compose up -d --build --wait
-infra/postgres/configure-monitoring.sh
+infra/init.sh
+infra/firewall/firewall.sh apply
+docker compose up -d --build --wait --wait-timeout 300
 ```
 
-Если на хосте включён проектный firewall, примените обновлённую политику
-командой `infra/firewall/firewall.sh apply`. Скрипт PostgreSQL создаёт роль
-`mini_checkers_monitor` на текущем primary и выдаёт ей `pg_monitor`. Для смены
-пароля экспортёров обновите `.env`, повторите `docker compose up -d --wait`
-и снова запустите скрипт. Пароль Grafana из `.env` задаёт пароль `admin` при
-создании тома. Позднее его можно сменить через профиль в Grafana.
+На новой установке PostgreSQL создаёт роль `mini_checkers_monitor` с правами
+`pg_monitor`. Если том уже существовал до подключения мониторинга, после
+старта выполните `infra/postgres/configure-monitoring.sh`. Снова запустите этот
+скрипт при смене `POSTGRES_EXPORTER_PASSWORD` после обновления контейнеров.
+Значение `GRAFANA_ADMIN_PASSWORD` задаёт пароль пользователя `admin`
+при создании тома. Позднее его можно сменить через профиль в Grafana.
 
 Откройте `https://localhost:3000` с доверенным проектным CA и войдите как `admin`.
 В **Explore** уже выбран источник **Prometheus**. Интерфейс Grafana привязан к
@@ -34,7 +26,7 @@ loopback хоста. Команда `curl --fail --cacert .local/tls/ca.crt http
 `docker compose up -d --no-deps --force-recreate grafana`.
 
 Если соединение с опубликованным портом сбрасывается, Grafana доступна через
-локальный TCP-туннель. Запустите его в терминале с тем же `COMPOSE_FILE`.
+локальный TCP-туннель. Запустите его в отдельном терминале.
 
 ```bash
 socat TCP-LISTEN:13000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -T grafana nc 127.0.0.1 3000'
@@ -45,11 +37,11 @@ socat TCP-LISTEN:13000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -
 
 ## Дашборд Mini Checkers
 
-На новом стенде откройте **Dashboards → Import** и загрузите
-`infra/monitoring/mini-checkers.json`. Источник Prometheus уже настроен в Compose.
+Источник Prometheus и [дашборд](https://localhost:3000/d/mini-checkers/mini-checkers)
+загружаются автоматически из `infra/monitoring/`. График запросов показывает
+входной Nginx и ответы каждой реплики за секунду.
 
-[Mini Checkers](https://localhost:3000/d/mini-checkers/mini-checkers) открывается
-за последние 7 дней и обновляется раз в 15 секунд. Для наблюдения за одной
+По умолчанию видны последние 7 дней. Данные обновляются раз в 15 секунд. Для наблюдения за одной
 партией выберите в правом верхнем углу последние 15 минут.
 
 Карточки «Партии за период» и «Ходы за период» показывают прирост счётчиков
@@ -65,7 +57,8 @@ socat TCP-LISTEN:13000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -
 
 | Запрос PromQL | Что показывает |
 |---|---|
-| `count by (job) (up == 1)` | Число доступных целей. В базовом стенде их 11, в том числе две для PostgreSQL и три для RabbitMQ. |
+| `count by (job) (up == 1)` | Число доступных целей. При обычном запуске их 14, включая HAProxy, три Nginx, два PostgreSQL и три RabbitMQ. |
+| `haproxy_server_status{proxy="replicas", state="UP"}` | По одной единице для каждой работающей реплики. |
 | `node_memory_MemAvailable_bytes` | Доступная память Linux-хоста. Node Exporter читает хостовые файловые системы и `/proc/1/net` только для чтения. Его HTTP-порт доступен внутри сети мониторинга. |
 | `pg_replication_is_replica` | Текущий primary возвращает 0, standby — 1. |
 | `redis_memory_used_bytes` | Объём памяти, занятый Redis. |
@@ -85,20 +78,33 @@ socat TCP-LISTEN:13000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -
 Если порт или пароль администратора менялись, передайте тесту действующие
 значения в переменных окружения `GRAFANA_PORT` и `GRAFANA_ADMIN_PASSWORD`.
 
-## Стенд с балансировкой
-
-На стенде с балансировкой доступны статистика HAProxy, метрики K3s и счётчики
-каждого frontend-пода. Подключите их к запущенному Prometheus из корня проекта.
+## Проверка балансировки
 
 ```bash
-export COMPOSE_FILE=docker-compose.yml:infra/monitoring/compose.yaml:infra/balancing/ingress.yaml
-infra/balancing/start.sh
-infra/balancing/monitoring.sh
-docker compose kill -s HUP prometheus
+python3 -B tests/integration/test_balancing.py
 ```
 
-Prometheus обнаруживает поды через Kubernetes API. В Explore запрос
-`up{job=~"k3s|haproxy|nginx-exporter"}` покажет узел, балансировщик и каждую
-реплику. `haproxy_backend_current_sessions` показывает соединения на стороне
-бэкенда. Перед отключением кластера удалите файл
-`build/monitoring/balancing/scrapes.yml` и снова отправьте Prometheus сигнал HUP.
+Проверка отправляет 12 запросов через входной Nginx на порту 8000.
+В `reads_by_pod` видны обе реплики по заголовку `X-Frontend-Pod`.
+Проверка делит с браузером лимит в 20 запросов за минуту на один IP.
+
+## Дополнительный сценарий с подами K3s
+
+На выделенной Linux-машине с Docker выполните `infra/balancing/start.sh`.
+Скрипт запускает основной стенд и отдельный привилегированный узел K3s,
+загружает в него образы, настраивает два пода frontend и HAProxy, сбор
+метрик и журналов. Порт 8000 остаётся у основного маршрута. Подам соответствует
+`python3 -B tests/integration/test_balancing.py --port 18080`.
+На хосте с VPN сетевые правила K3s могут нарушить связь между контейнерами.
+
+Prometheus обнаруживает поды через Kubernetes API. Запрос
+`up{job=~"k3s|k3s-haproxy|k3s-nginx-exporter"}` показывает узел, балансировщик
+и обе реплики. Для возврата к обычному запуску отключите дополнительные
+цели, остановите проект K3s и пересоздайте входной Nginx.
+
+```bash
+mv build/monitoring/balancing/scrapes.yml build/monitoring/scrapes.disabled
+docker compose kill -s HUP prometheus
+docker compose -f infra/balancing/compose.yaml -f infra/balancing/security.yaml down
+docker compose up -d --no-deps --force-recreate --wait frontend
+```
