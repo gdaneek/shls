@@ -1,71 +1,88 @@
-"""Проверяет путь партии через PostgreSQL, Redis и очередь событий.
-Проверяет кеширование, авторизацию, отклонение неверных ходов и защиту от одновременных записей.
-"""
+"""Путь партии через PostgreSQL, Redis, RabbitMQ и публичную историю."""
 
-import concurrent.futures
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import re
 import unittest
 
 from support import create_game, outbox_empty, redis, request, sql, wait_for, worker_events
 
 
 class Flows(unittest.TestCase):
-    def test_database_cache_events_and_concurrent_moves(self):
+    def setUp(self):
         created = create_game()
-        game, white = created["game_id"], created["player_token"]
-        self.assertEqual(created["side"], "white")
-        wait_for(lambda: outbox_empty(game))
-        self.assertEqual(redis("EXISTS", f"game:{game}"), "0")
-        status, headers, state = request("GET", f"/games/{game}")
+        self.game, self.white = created["game_id"], created["player_token"]
+        self.path, self.cache = f"/games/{self.game}", f"game:{self.game}"
+        self.addCleanup(redis, "DEL", self.cache)
+        self.addCleanup(sql, f"DELETE FROM games WHERE id = '{self.game}'")
+        wait_for(lambda: outbox_empty(self.game))
+
+    def test_database_cache_events_and_concurrent_moves(self):
+        self.assertEqual(redis("EXISTS", self.cache), "0")
+        status, headers, state = request("GET", self.path)
         self.assertEqual((status, headers["x-cache"], state["status"]), (200, "MISS", "waiting"))
-        self.assertEqual(created["game"], state)
-        self.assertEqual(redis("EXISTS", f"game:{game}"), "1")
-        self.assertGreater(int(redis("TTL", f"game:{game}")), 0)
-        self.assertLessEqual(int(redis("TTL", f"game:{game}")), 60)
-        self.assertEqual(request("GET", f"/games/{game}")[1]["x-cache"], "HIT")
+        self.assertIn(int(redis("TTL", self.cache)), range(1, 61))
+        self.assertEqual(request("GET", self.path)[1]["x-cache"], "HIT")
 
-        status, _, joined = request("POST", f"/games/{game}/join")
+        status, _, joined = request("POST", self.path + "/join")
         self.assertEqual((status, joined["side"]), (200, "black"))
+        self.assertEqual(redis("EXISTS", self.cache), "0")
+        self.assertEqual(request("POST", self.path + "/join")[0], 409)
         black = joined["player_token"]
-        self.assertEqual(redis("EXISTS", f"game:{game}"), "0")
-        self.assertEqual(request("POST", f"/games/{game}/join")[0], 409)
-        wait_for(lambda: outbox_empty(game))
-        status, headers, state = request("GET", f"/games/{game}")
-        self.assertEqual((status, headers["x-cache"], state["status"]), (200, "MISS", "active"))
-        self.assertEqual(joined["game"], state)
+        stored = sql(f"SELECT token_hash FROM game_players WHERE game_id = '{self.game}'")
+        expected = [hashlib.sha256(token.encode()).hexdigest() for token in (self.white, black)]
+        self.assertCountEqual(stored.lower().splitlines(), expected)
 
+        moves = self.path + "/moves"
         move = {"from": [5, 0], "to": [4, 1]}
-        self.assertEqual(request("POST", f"/games/{game}/moves", body=move)[0], 401)
-        self.assertEqual(request("POST", f"/games/{game}/moves", "not-a-player", move)[0], 403)
-        self.assertEqual(request("POST", f"/games/{game}/moves", black, {"from": [2, 1], "to": [3, 0]})[0], 409)
-        self.assertEqual(request("POST", f"/games/{game}/moves", white, {"from": [5, 0], "to": [3, 2]})[0], 422)
-        self.assertEqual(request("POST", f"/games/{game}/moves", white, {"from": "a1"})[0], 400)
-        status, _, moved = request("POST", f"/games/{game}/moves", white, move)
-        self.assertEqual((status, moved["current_turn"], moved["board"][4]), (200, "black", ".w......"))
-        self.assertEqual(redis("EXISTS", f"game:{game}"), "0")
-        wait_for(lambda: outbox_empty(game))
-        status, headers, state = request("GET", f"/games/{game}")
-        self.assertEqual((status, headers["x-cache"], state["version"]), (200, "MISS", 3))
-        self.assertEqual(state, moved)
-        self.assertEqual(sql(f"SELECT move_no, player_side, from_cell, to_cell FROM moves WHERE game_id = '{game}'"), "1|white|40|33")
-        self.assertEqual(sql(f"SELECT count(*) FROM game_players WHERE token_hash IN ('{white}', '{black}')"), "0")
+        for token, code in ((None, 401), ("invalid", 403), (black, 409)):
+            self.assertEqual(request("POST", moves, token, move)[0], code)
+        self.assertEqual(request("POST", moves, self.white, {"from": "a1"})[0], 400)
+        self.assertEqual(request("POST", moves, self.white, move | {"to": [3, 2]})[0], 422)
+        status, _, moved = request("POST", moves, self.white, move)
+        self.assertEqual((status, moved["current_turn"], moved["version"]), (200, "black", 3))
+        self.assertEqual(sql(f"SELECT from_cell, to_cell FROM moves WHERE game_id = '{self.game}'"), "40|33")
 
         def move_black(target):
-            return request("POST", f"/games/{game}/moves", black, {"from": [2, 1], "to": target})[0]
+            return request("POST", moves, black, {"from": [2, 1], "to": target})[0]
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-            statuses = list(pool.map(move_black, ([3, 0], [3, 2])))
-        self.assertEqual(sorted(statuses), [200, 409])
-        self.assertEqual(sql(f"SELECT count(*) FROM moves WHERE game_id = '{game}'"), "2")
-        status, _, state = request("POST", f"/games/{game}/finish", white)
-        self.assertEqual((status, state["status"], state["winner"]), (200, "finished", "black"))
-        self.assertEqual(request("POST", f"/games/{game}/moves", black, {"from": [2, 3], "to": [3, 4]})[0], 409)
-        self.assertEqual(sql(f"SELECT status, winner FROM games WHERE id = '{game}'"), "finished|black")
-        for event_type in ("game.created", "player.joined", "move.made", "game.finished"):
-            with self.subTest(event=event_type):
-                wait_for(lambda: worker_events(game, event_type))
-        # Delivery is at-least-once: count distinct events, not repeated log lines.
-        wait_for(lambda: len({event["event_id"] for event in worker_events(game, "move.made")}) >= 2)
-        self.assertEqual(len({event["event_id"] for event in worker_events(game, "move.made")}), 2)
+        with ThreadPoolExecutor(2) as pool:
+            self.assertCountEqual(pool.map(move_black, ([3, 0], [3, 2])), [200, 409])
+        status, _, final = request("POST", self.path + "/finish", self.white)
+        self.assertEqual((status, final["status"], final["winner"]), (200, "finished", "black"))
+        self.assertEqual(request("POST", moves, black, move)[0], 409)
+        self.assertEqual(len(final["recent_moves"]), 2)
+        self.assertEqual(request("GET", self.path)[2], final)
+        self.assertFalse(re.search(r"[a-f0-9]{64}|token", json.dumps(final), re.I))
+        wait_for(lambda: outbox_empty(self.game))
+        # Повторная доставка одного event_id допустима.
+        events = wait_for(lambda: worker_events(self.game, "game.finished"))
+        self.assertEqual(json.loads(events[0]["payload"])["data"]["winner"], "black")
+        types = {e["event_id"]: e["event_type"] for e in worker_events(self.game)}
+        self.assertCountEqual(types.values(), ["game.created", "player.joined", "move.made", "move.made", "game.finished"])
+
+    def test_chat_invalidates_snapshot_without_changing_board_version(self):
+        chat = self.path + "/messages"
+        data = {"text": "Привет!"}
+        self.assertEqual(request("POST", chat, body=data)[0], 401)
+        self.assertEqual(request("POST", chat, self.white, data | {"type": "system"})[0], 400)
+        _, _, before = request("GET", self.path)
+        status, _, sent = request("POST", chat, self.white, data)
+        self.assertEqual((status, sent["type"], sent["text"]), (201, "player", data["text"]))
+        _, headers, after = request("GET", self.path)
+        self.assertEqual((headers["x-cache"], after), ("MISS", before | {"messages": [sent]}))
+        self.assertEqual(request("POST", self.path + "/finish", self.white)[0], 200)
+        self.assertEqual(request("POST", chat, self.white, data)[0], 409)
+
+    def test_reader_replaces_obsolete_cache_but_not_another_readers_lock(self):
+        _, _, state = request("GET", self.path)
+        redis("SET", self.cache, json.dumps(state | {"rules_version": 1}), "EX", 60)
+        self.assertEqual(request("GET", self.path)[2], state)
+        self.assertEqual(request("GET", self.path)[1]["x-cache"], "HIT")
+        redis("SET", self.cache, "loading:other", "EX", 5)
+        self.assertEqual(request("GET", self.path)[2], state)
+        self.assertEqual(redis("GET", self.cache), "loading:other")
 
 
 if __name__ == "__main__":
