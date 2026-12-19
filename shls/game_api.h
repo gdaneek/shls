@@ -14,6 +14,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -159,14 +160,25 @@ class GameApi {
 
   /**
    * @brief Читает партию из кеша, обращаясь к PostgreSQL при промахе или ошибке.
-   * @param[in] request HTTP-запрос; его содержимое этим обработчиком не используется.
    * @param[in] game_id UUID партии из маршрута.
    * @return Задача с JSON-ответом: 200 с состоянием партии, 404 для неверного
    * или отсутствующего UUID, 503 при ошибке чтения БД.
    * @note Чтение не требует токена. Успешный ответ содержит X-Cache:
    * HIT, MISS или BYPASS. Ошибка Redis не препятствует чтению из PostgreSQL.
    */
-  drogon::Task<Response> GetGame(Request request, std::string game_id);
+  drogon::Task<Response> GetGame(std::string game_id);
+
+  /**
+   * @brief Передаёт состояние партии с чатом по одной строке JSON каждые пять секунд.
+   * @param[in] game_id UUID партии.
+   * @param[in] snapshot Первый успешный ответ GetGame.
+   * @param[in] stream Поток HTTP-ответа.
+   * @param[in] connection Слабая ссылка для проверки соединения перед чтением.
+   * @return Фоновая задача до конца партии, разрыва связи или истечения пяти минут.
+   */
+  drogon::AsyncTask SendUpdates(std::string game_id, Response snapshot,
+                                drogon::ResponseStreamPtr stream,
+                                std::weak_ptr<trantor::TcpConnection> connection);
 
   /**
    * @brief Проверяет права и сохраняет допустимый ход с оптимистической проверкой версии.
