@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0
+
+### Added
+
+- Player names on the board and a leaderboard showing the ten players with the most wins against other accounts.
+
+### Changed
+
+- Each side in a new game belongs to the account that joined it. Side tokens for older games remain valid.
+- The desktop layout now separates game setup from the board and move controls.
+- Game rules, storage and event processing now use separate C++ modules. The API and worker share RabbitMQ connection settings.
+
 ## 2.0.0
 
 ### Added
