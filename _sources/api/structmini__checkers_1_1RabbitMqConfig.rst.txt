@@ -1,0 +1,16 @@
+.. _exhale_struct_structmini__checkers_1_1RabbitMqConfig:
+
+Struct RabbitMqConfig
+=====================
+
+- Defined in :ref:`file_shls_rabbitmq.h`
+
+
+Struct Documentation
+--------------------
+
+
+.. doxygenstruct:: mini_checkers::RabbitMqConfig
+   :project: Mini Checkers
+   :members:
+   :private-members:

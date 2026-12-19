@@ -1,0 +1,200 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="ru" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Struct RabbitMqConfig &mdash; Mini Checkers — документация</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=e59714d7" />
+      <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="../_static/collapsible-lists/css/tree_view.css?v=a885cde7" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=f5f217e7" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=372fde1a"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/translations.js?v=cd1d70c9"></script>
+      <script src="../_static/collapsible-lists/js/CollapsibleLists.compressed.js?v=73120307"></script>
+      <script src="../_static/collapsible-lists/js/apply-collapsible-lists.js?v=660e4f45"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Алфавитный указатель" href="../genindex.html" />
+    <link rel="search" title="Поиск" href="../search.html" />
+    <link rel="next" title="Class EventPublisher" href="classmini__checkers_1_1EventPublisher.html" />
+    <link rel="prev" title="Struct Position" href="structmini__checkers_1_1Position.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            Mini Checkers
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Поиск в документации" aria-label="Поиск в документации" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Меню навигации">
+              <p class="caption" role="heading"><span class="caption-text">Архитектура проекта</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../architecture/overview.html">Архитектура и компоненты</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../development/api.html">Игра и HTTP API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/storage.html">PostgreSQL и кеш</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/events.html">События, outbox и worker</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/security.html">Сегментация и firewall</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/reliability.html">Надёжность и резервные копии</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/service-levels.html">Уровень обслуживания и наблюдаемость</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/monitoring.html">Технический мониторинг</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/security-monitoring.html">Журналы и уведомления в Graylog</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="library_root.html">Документация API</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="library_root.html#class-hierarchy">Class Hierarchy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="library_root.html#file-hierarchy">File Hierarchy</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="library_root.html#id1">Все сущности</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="library_root.html#namespaces">Namespaces</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="library_root.html#classes-and-structs">Classes and Structs</a></li>
+<li class="toctree-l3"><a class="reference internal" href="library_root.html#enums">Enums</a></li>
+<li class="toctree-l3"><a class="reference internal" href="library_root.html#functions">Functions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="library_root.html#variables">Variables</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Меню навигации для мобильных устройств" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">Mini Checkers</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content style-external-links">
+          <div role="navigation" aria-label="Навигация по страницам">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="library_root.html">Документация API</a></li>
+      <li class="breadcrumb-item active">Struct RabbitMqConfig</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api/structmini__checkers_1_1RabbitMqConfig.rst.txt" rel="nofollow"> Просмотреть исходный код страницы</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="struct-rabbitmqconfig">
+<span id="exhale-struct-structmini-checkers-1-1rabbitmqconfig"></span><h1>Struct RabbitMqConfig<a class="headerlink" href="#struct-rabbitmqconfig" title="Ссылка на этот заголовок"></a></h1>
+<ul class="simple">
+<li><p>Defined in <a class="reference internal" href="file_shls_rabbitmq.h.html#file-shls-rabbitmq-h"><span class="std std-ref">File rabbitmq.h</span></a></p></li>
+</ul>
+<section id="struct-documentation">
+<h2>Struct Documentation<a class="headerlink" href="#struct-documentation" title="Ссылка на этот заголовок"></a></h2>
+<dl class="cpp struct">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers14RabbitMqConfigE">
+<span id="_CPPv3N13mini_checkers14RabbitMqConfigE"></span><span id="_CPPv2N13mini_checkers14RabbitMqConfigE"></span><span id="mini_checkers::RabbitMqConfig"></span><span class="target" id="structmini__checkers_1_1RabbitMqConfig"></span><span class="k"><span class="pre">struct</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">RabbitMqConfig</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers14RabbitMqConfigE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Брокеры используют общий порт, учётные данные и виртуальный хост /. </p>
+<div class="breathe-sectiondef docutils container">
+<p class="breathe-sectiondef-title rubric" id="breathe-section-title-public-functions">Public Functions</p>
+<dl class="cpp function">
+<dt class="sig sig-object cpp" id="_CPPv4NK13mini_checkers14RabbitMqConfig8NextHostERNSt6size_tE">
+<span id="_CPPv3NK13mini_checkers14RabbitMqConfig8NextHostERNSt6size_tE"></span><span id="_CPPv2NK13mini_checkers14RabbitMqConfig8NextHostERNSt6size_tE"></span><span id="mini_checkers::RabbitMqConfig::NextHost__std::sRC"></span><span class="target" id="structmini__checkers_1_1RabbitMqConfig_1a2e4c5a7f88bcc16416526df1e1f5addc"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">NextHost</span></span></span><span class="sig-paren">(</span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">size_t</span></span><span class="w"> </span><span class="p"><span class="pre">&amp;</span></span><span class="n sig-param"><span class="pre">offset</span></span><span class="sig-paren">)</span><span class="w"> </span><span class="k"><span class="pre">const</span></span><a class="headerlink" href="#_CPPv4NK13mini_checkers14RabbitMqConfig8NextHostERNSt6size_tE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Возвращает очередной адрес и сдвигает смещение по кругу. </p>
+</dd></dl>
+
+</div>
+<div class="breathe-sectiondef docutils container">
+<p class="breathe-sectiondef-title rubric" id="breathe-section-title-public-members">Public Members</p>
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers14RabbitMqConfig4hostE">
+<span id="_CPPv3N13mini_checkers14RabbitMqConfig4hostE"></span><span id="_CPPv2N13mini_checkers14RabbitMqConfig4hostE"></span><span id="mini_checkers::RabbitMqConfig::host__ss"></span><span class="target" id="structmini__checkers_1_1RabbitMqConfig_1a8896a84be815d3c1742fe52d18477bdf"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">host</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers14RabbitMqConfig4hostE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Адреса через запятую без пробелов и пустых элементов. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers14RabbitMqConfig4portE">
+<span id="_CPPv3N13mini_checkers14RabbitMqConfig4portE"></span><span id="_CPPv2N13mini_checkers14RabbitMqConfig4portE"></span><span id="mini_checkers::RabbitMqConfig::port__i"></span><span class="target" id="structmini__checkers_1_1RabbitMqConfig_1a10956dc955ef449b10f67a0947b22ea4"></span><span class="kt"><span class="pre">int</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">port</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="m"><span class="pre">5672</span></span><a class="headerlink" href="#_CPPv4N13mini_checkers14RabbitMqConfig4portE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>TCP-порт AMQP. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers14RabbitMqConfig4userE">
+<span id="_CPPv3N13mini_checkers14RabbitMqConfig4userE"></span><span id="_CPPv2N13mini_checkers14RabbitMqConfig4userE"></span><span id="mini_checkers::RabbitMqConfig::user__ss"></span><span class="target" id="structmini__checkers_1_1RabbitMqConfig_1ae2ae501080e8fe3088251ed2bf925470"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">user</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers14RabbitMqConfig4userE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Имя пользователя брокера. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers14RabbitMqConfig8passwordE">
+<span id="_CPPv3N13mini_checkers14RabbitMqConfig8passwordE"></span><span id="_CPPv2N13mini_checkers14RabbitMqConfig8passwordE"></span><span id="mini_checkers::RabbitMqConfig::password__ss"></span><span class="target" id="structmini__checkers_1_1RabbitMqConfig_1a90b57da64b4a8f38411305ca5412f664"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">password</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers14RabbitMqConfig8passwordE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Пароль брокера. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers14RabbitMqConfig5queueE">
+<span id="_CPPv3N13mini_checkers14RabbitMqConfig5queueE"></span><span id="_CPPv2N13mini_checkers14RabbitMqConfig5queueE"></span><span id="mini_checkers::RabbitMqConfig::queue__ss"></span><span class="target" id="structmini__checkers_1_1RabbitMqConfig_1aea96a99ffe6e6e224185791004bb6676"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">queue</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers14RabbitMqConfig5queueE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Имя долговечной кворумной очереди. </p>
+</dd></dl>
+
+</div>
+<div class="breathe-sectiondef docutils container">
+<p class="breathe-sectiondef-title rubric" id="breathe-section-title-public-static-functions">Public Static Functions</p>
+<dl class="cpp function">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers14RabbitMqConfig7FromEnvEv">
+<span id="_CPPv3N13mini_checkers14RabbitMqConfig7FromEnvEv"></span><span id="_CPPv2N13mini_checkers14RabbitMqConfig7FromEnvEv"></span><span id="mini_checkers::RabbitMqConfig::FromEnv"></span><span class="target" id="structmini__checkers_1_1RabbitMqConfig_1a76055c871d8785becbde7dbcbb24f8c6"></span><span class="k"><span class="pre">static</span></span><span class="w"> </span><a class="reference internal" href="#_CPPv4N13mini_checkers14RabbitMqConfigE" title="mini_checkers::RabbitMqConfig"><span class="n"><span class="pre">RabbitMqConfig</span></span></a><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">FromEnv</span></span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers14RabbitMqConfig7FromEnvEv" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Читает настройки из окружения. Пароль обязателен. </p>
+</dd></dl>
+
+</div>
+</dd></dl>
+
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Нижняя область">
+        <a href="structmini__checkers_1_1Position.html" class="btn btn-neutral float-left" title="Struct Position" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Предыдущая</a>
+        <a href="classmini__checkers_1_1EventPublisher.html" class="btn btn-neutral float-right" title="Class EventPublisher" accesskey="n" rel="next">Следующая <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Авторские права . </p>
+  </div>
+
+  Собрано при помощи <a href="https://www.sphinx-doc.org/">Sphinx</a> с использованием
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">темы,</a>
+    предоставленной <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

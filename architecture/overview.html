@@ -164,16 +164,34 @@ primary; после переключения роли узлов могут по
 <td><p>Клиенты БД/кеша, применение схемы, health, запуск HTTP и publisher.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/game_api.cc</span></code></p></td>
-<td><p>Обработчики HTTP и запросы SQL/Redis.</p></td>
+<td><p>Маршруты, игровые запросы, кеш Redis и метрики.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/game_rules.cc</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/access.cc</span></code></p></td>
+<td><p>Проверка ключей, создание пользователей и смена ролей.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/game_storage.cc</span></code></p></td>
+<td><p>Чтение партий из PostgreSQL и запись изменений вместе с событиями в outbox.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/game_json.cc</span></code></p></td>
+<td><p>Преобразование координат и состояния партии в JSON для API и кеша.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/game_rules.cc</span></code></p></td>
 <td><p>Правила без зависимости от HTTP и хранилищ.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/event_publisher.cc</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/event_publisher.cc</span></code></p></td>
 <td><p>Чтение outbox и публикация с confirm.</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/common/rabbitmq.cc</span></code></p></td>
+<td><p>Настройки RabbitMQ, выбор узла, соединение и объявление очереди.</p></td>
+</tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/main.cc</span></code></p></td>
-<td><p>Consumer, ACK, переподключение и heartbeat.</p></td>
+<td><p>Запуск, сигналы остановки и проверка работоспособности.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/consumer.cc</span></code></p></td>
+<td><p>Подписка, подтверждение обработки (ACK), переподключение и обновление heartbeat.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/logger.cc</span></code></p></td>
+<td><p>Запись событий и диагностических сообщений в JSON.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shls/</span></code></p></td>
 <td><p>Публичные заголовки C++.</p></td>

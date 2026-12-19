@@ -73,6 +73,9 @@ Program Listing for File game_rules.h
    std::optional<std::string_view> ValidateMove(const Position& position,
                                               Cell from, Cell to);
    
+   std::optional<std::string_view> TryApplyMove(Position position, Cell from, Cell to,
+                                               MoveResult& result);
+   
    MoveResult ApplyMove(Position position, Cell from, Cell to);
    
    void ClearCapturedPieces(Position& position);

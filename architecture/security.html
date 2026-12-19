@@ -201,8 +201,9 @@ readiness и запросы, которым нужна БД, возвращаю�
 Выпуск, замена и отзыв сертификатов описаны в <code class="docutils literal notranslate"><span class="pre">infra/tls/README.md</span></code>.</p>
 <p>Game API проверяет ключ учётной записи и роль в PostgreSQL при записи.
 Права администратора позволяют создавать пользователей и менять роли.
-Право на ход или сдачу в конкретной партии подтверждается отдельным
-секретом стороны в <code class="docutils literal notranslate"><span class="pre">X-Player-Token</span></code>. В БД хранятся SHA-256 обоих видов ключей.</p>
+Для хода и сдачи нужны токен стороны в <code class="docutils literal notranslate"><span class="pre">X-Player-Token</span></code> и ключ учётной
+записи, которая заняла эту сторону. Для старых записей без имени API
+проверяет роль и токен стороны. В БД хранятся SHA-256 обоих видов ключей.</p>
 </section>
 <section id="waf">
 <h2>Правила WAF<a class="headerlink" href="#waf" title="Ссылка на этот заголовок"></a></h2>

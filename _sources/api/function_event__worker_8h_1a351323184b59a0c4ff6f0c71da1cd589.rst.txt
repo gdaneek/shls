@@ -1,0 +1,14 @@
+.. _exhale_function_event__worker_8h_1a351323184b59a0c4ff6f0c71da1cd589:
+
+Function mini_checkers::worker::LogStopped
+==========================================
+
+- Defined in :ref:`file_shls_event_worker.h`
+
+
+Function Documentation
+----------------------
+
+
+.. doxygenfunction:: mini_checkers::worker::LogStopped(std::uint64_t)
+   :project: Mini Checkers

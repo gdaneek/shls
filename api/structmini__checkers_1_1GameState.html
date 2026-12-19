@@ -1,0 +1,194 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="ru" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Struct GameState &mdash; Mini Checkers — документация</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=e59714d7" />
+      <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="../_static/collapsible-lists/css/tree_view.css?v=a885cde7" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=f5f217e7" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=372fde1a"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/translations.js?v=cd1d70c9"></script>
+      <script src="../_static/collapsible-lists/js/CollapsibleLists.compressed.js?v=73120307"></script>
+      <script src="../_static/collapsible-lists/js/apply-collapsible-lists.js?v=660e4f45"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Алфавитный указатель" href="../genindex.html" />
+    <link rel="search" title="Поиск" href="../search.html" />
+    <link rel="next" title="Struct Move" href="structmini__checkers_1_1Move.html" />
+    <link rel="prev" title="Struct EventPublisher::Message" href="structmini__checkers_1_1EventPublisher_1_1Message.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            Mini Checkers
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Поиск в документации" aria-label="Поиск в документации" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Меню навигации">
+              <p class="caption" role="heading"><span class="caption-text">Архитектура проекта</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../architecture/overview.html">Архитектура и компоненты</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../development/api.html">Игра и HTTP API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/storage.html">PostgreSQL и кеш</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/events.html">События, outbox и worker</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/security.html">Сегментация и firewall</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/reliability.html">Надёжность и резервные копии</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/service-levels.html">Уровень обслуживания и наблюдаемость</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/monitoring.html">Технический мониторинг</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/security-monitoring.html">Журналы и уведомления в Graylog</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="library_root.html">Документация API</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="library_root.html#class-hierarchy">Class Hierarchy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="library_root.html#file-hierarchy">File Hierarchy</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="library_root.html#id1">Все сущности</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="library_root.html#namespaces">Namespaces</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="library_root.html#classes-and-structs">Classes and Structs</a></li>
+<li class="toctree-l3"><a class="reference internal" href="library_root.html#enums">Enums</a></li>
+<li class="toctree-l3"><a class="reference internal" href="library_root.html#functions">Functions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="library_root.html#variables">Variables</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Меню навигации для мобильных устройств" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">Mini Checkers</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content style-external-links">
+          <div role="navigation" aria-label="Навигация по страницам">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="library_root.html">Документация API</a></li>
+      <li class="breadcrumb-item active">Struct GameState</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api/structmini__checkers_1_1GameState.rst.txt" rel="nofollow"> Просмотреть исходный код страницы</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="struct-gamestate">
+<span id="exhale-struct-structmini-checkers-1-1gamestate"></span><h1>Struct GameState<a class="headerlink" href="#struct-gamestate" title="Ссылка на этот заголовок"></a></h1>
+<ul class="simple">
+<li><p>Defined in <a class="reference internal" href="file_shls_game_state.h.html#file-shls-game-state-h"><span class="std std-ref">File game_state.h</span></a></p></li>
+</ul>
+<section id="struct-documentation">
+<h2>Struct Documentation<a class="headerlink" href="#struct-documentation" title="Ссылка на этот заголовок"></a></h2>
+<dl class="cpp struct">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers9GameStateE">
+<span id="_CPPv3N13mini_checkers9GameStateE"></span><span id="_CPPv2N13mini_checkers9GameStateE"></span><span id="mini_checkers::GameState"></span><span class="target" id="structmini__checkers_1_1GameState"></span><span class="k"><span class="pre">struct</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">GameState</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers9GameStateE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Партия, прочитанная из PostgreSQL или подготовленная к записи. </p>
+<div class="breathe-sectiondef docutils container">
+<p class="breathe-sectiondef-title rubric" id="breathe-section-title-public-members">Public Members</p>
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers9GameState2idE">
+<span id="_CPPv3N13mini_checkers9GameState2idE"></span><span id="_CPPv2N13mini_checkers9GameState2idE"></span><span id="mini_checkers::GameState::id__ss"></span><span class="target" id="structmini__checkers_1_1GameState_1aca0f08e55155ab1aac9215aff569af86"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">id</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers9GameState2idE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>UUID партии. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers9GameState6statusE">
+<span id="_CPPv3N13mini_checkers9GameState6statusE"></span><span id="_CPPv2N13mini_checkers9GameState6statusE"></span><span id="mini_checkers::GameState::status__ss"></span><span class="target" id="structmini__checkers_1_1GameState_1a0f409bc21496a11deab585eb23cb8d02"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">status</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers9GameState6statusE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>waiting, active или finished. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers9GameState8positionE">
+<span id="_CPPv3N13mini_checkers9GameState8positionE"></span><span id="_CPPv2N13mini_checkers9GameState8positionE"></span><span id="mini_checkers::GameState::position__Position"></span><span class="target" id="structmini__checkers_1_1GameState_1a45dfbae40ff6a83362243e1e79fe3fdd"></span><a class="reference internal" href="structmini__checkers_1_1Position.html#_CPPv4N13mini_checkers8PositionE" title="mini_checkers::Position"><span class="n"><span class="pre">Position</span></span></a><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">position</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers9GameState8positionE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Доска, очередь хода и цепочка взятий. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers9GameState6winnerE">
+<span id="_CPPv3N13mini_checkers9GameState6winnerE"></span><span id="_CPPv2N13mini_checkers9GameState6winnerE"></span><span id="mini_checkers::GameState::winner__ss"></span><span class="target" id="structmini__checkers_1_1GameState_1ac2d6daa9ed3f11b52d0cea3eccf64e7c"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">winner</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers9GameState6winnerE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Сторона победителя или пустая строка. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers9GameState7versionE">
+<span id="_CPPv3N13mini_checkers9GameState7versionE"></span><span id="_CPPv2N13mini_checkers9GameState7versionE"></span><span id="mini_checkers::GameState::version__i"></span><span class="target" id="structmini__checkers_1_1GameState_1a4a550c011f97f024f871d02194bcb090"></span><span class="kt"><span class="pre">int</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">version</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="m"><span class="pre">0</span></span><a class="headerlink" href="#_CPPv4N13mini_checkers9GameState7versionE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Версия строки для проверки конкурентной записи. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers9GameState14white_usernameE">
+<span id="_CPPv3N13mini_checkers9GameState14white_usernameE"></span><span id="_CPPv2N13mini_checkers9GameState14white_usernameE"></span><span id="mini_checkers::GameState::white_username__ss"></span><span class="target" id="structmini__checkers_1_1GameState_1a1f6a007bbba09a296f9af1bfa4ebf780"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">white_username</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers9GameState14white_usernameE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Имя белых, пустое для старых партий. </p>
+</dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers9GameState14black_usernameE">
+<span id="_CPPv3N13mini_checkers9GameState14black_usernameE"></span><span id="_CPPv2N13mini_checkers9GameState14black_usernameE"></span><span id="mini_checkers::GameState::black_username__ss"></span><span class="target" id="structmini__checkers_1_1GameState_1aaf580b9df4be8da97e63f375b45811d5"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">black_username</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers9GameState14black_usernameE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Имя чёрных, пустое до входа или для старых партий. </p>
+</dd></dl>
+
+</div>
+</dd></dl>
+
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Нижняя область">
+        <a href="structmini__checkers_1_1EventPublisher_1_1Message.html" class="btn btn-neutral float-left" title="Struct EventPublisher::Message" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Предыдущая</a>
+        <a href="structmini__checkers_1_1Move.html" class="btn btn-neutral float-right" title="Struct Move" accesskey="n" rel="next">Следующая <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Авторские права . </p>
+  </div>
+
+  Собрано при помощи <a href="https://www.sphinx-doc.org/">Sphinx</a> с использованием
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">темы,</a>
+    предоставленной <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

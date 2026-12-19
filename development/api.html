@@ -53,8 +53,9 @@
 <li class="toctree-l1"><a class="reference internal" href="../architecture/overview.html">Архитектура и компоненты</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Игра и HTTP API</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#id1">Контракт</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id2">Правила и состояние клиента</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id3">Ошибки и повторы</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id2">Таблица лидеров</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id3">Правила и состояние клиента</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id4">Ошибки и повторы</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../architecture/storage.html">PostgreSQL и кеш</a></li>
@@ -118,40 +119,47 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">/health/ready</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">200</span></code>, PostgreSQL/outbox доступны; иначе <code class="docutils literal notranslate"><span class="pre">503</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>POST</p></td>
+<tr class="row-odd"><td><p>GET</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">/leaderboard</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">200</span></code>, до десяти игроков по числу побед</p></td>
+</tr>
+<tr class="row-even"><td><p>POST</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/users</span></code></p></td>
 <td><p>Администратор создаёт пользователя. Ответ <code class="docutils literal notranslate"><span class="pre">201</span></code> содержит однократно выданный <code class="docutils literal notranslate"><span class="pre">access_token</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p>PATCH</p></td>
+<tr class="row-odd"><td><p>PATCH</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/users/{username}</span></code></p></td>
 <td><p>Администратор меняет роль. Ответ <code class="docutils literal notranslate"><span class="pre">200</span></code> содержит имя и новую роль.</p></td>
 </tr>
-<tr class="row-odd"><td><p>POST</p></td>
+<tr class="row-even"><td><p>POST</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/games</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">201</span></code>, создать партию и получить токен белых</p></td>
 </tr>
-<tr class="row-even"><td><p>POST</p></td>
+<tr class="row-odd"><td><p>POST</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/games/{id}/join</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">200</span></code>, занять сторону чёрных</p></td>
 </tr>
-<tr class="row-odd"><td><p>GET</p></td>
+<tr class="row-even"><td><p>GET</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/games/{id}</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">200</span></code>, состояние и заголовок <code class="docutils literal notranslate"><span class="pre">X-Cache</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>POST</p></td>
+<tr class="row-odd"><td><p>POST</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/games/{id}/moves</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">200</span></code>, применить один участок хода</p></td>
 </tr>
-<tr class="row-odd"><td><p>POST</p></td>
+<tr class="row-even"><td><p>POST</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/games/{id}/finish</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">200</span></code>, сдаться или закрыть ожидающую партию</p></td>
 </tr>
 </tbody>
 </table>
-<p>Читать партию по UUID может любой зритель с разрешённого IP. Для записи нужен
-заголовок <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Bearer</span> <span class="pre">&lt;access_token&gt;</span></code> учётной записи с ролью
-<code class="docutils literal notranslate"><span class="pre">player</span></code> или <code class="docutils literal notranslate"><span class="pre">admin</span></code>. Create/join возвращают <code class="docutils literal notranslate"><span class="pre">game_id</span></code>, <code class="docutils literal notranslate"><span class="pre">side</span></code> и отдельный
-<code class="docutils literal notranslate"><span class="pre">player_token</span></code>. При ходе и завершении партии его передают в <code class="docutils literal notranslate"><span class="pre">X-Player-Token</span></code>.
+<p>Читать партию по UUID и таблицу лидеров может любой зритель с разрешённого IP.
+Для записи нужен заголовок <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Bearer</span> <span class="pre">&lt;access_token&gt;</span></code> учётной записи с ролью
+<code class="docutils literal notranslate"><span class="pre">player</span></code> или <code class="docutils literal notranslate"><span class="pre">admin</span></code>. Создание партии и вход возвращают <code class="docutils literal notranslate"><span class="pre">game_id</span></code>, <code class="docutils literal notranslate"><span class="pre">side</span></code>,
+отдельный <code class="docutils literal notranslate"><span class="pre">player_token</span></code> и публичное состояние партии в поле <code class="docutils literal notranslate"><span class="pre">game</span></code>.
+Для хода и завершения партии передайте этот токен в <code class="docutils literal notranslate"><span class="pre">X-Player-Token</span></code>
+вместе с ключом той же учётной записи. У старых сторон без привязки
+к аккаунту сохраняется проверка роли и токена стороны.
 В браузере ключ учётной записи вводят в поле над кнопкой «Создать игру».</p>
 <p>Для первого администратора оператор запускает на работающем стенде
 <code class="docutils literal notranslate"><span class="pre">infra/postgres/bootstrap-admin.sh</span> <span class="pre">&lt;username&gt;</span></code> и сохраняет выданный ключ.
@@ -175,26 +183,47 @@
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">game_id</span></code>, <code class="docutils literal notranslate"><span class="pre">status</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code></p></td>
 <td><p>UUID, <code class="docutils literal notranslate"><span class="pre">waiting</span></code> / <code class="docutils literal notranslate"><span class="pre">active</span></code> / <code class="docutils literal notranslate"><span class="pre">finished</span></code>, версия</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">board</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">players</span></code></p></td>
+<td><p>Имена аккаунтов в полях <code class="docutils literal notranslate"><span class="pre">white</span></code> и <code class="docutils literal notranslate"><span class="pre">black</span></code>. Для свободной стороны или старой записи без имени возвращается <code class="docutils literal notranslate"><span class="pre">null</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">board</span></code></p></td>
 <td><p>Восемь строк по восемь символов: <code class="docutils literal notranslate"><span class="pre">.</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code>, <code class="docutils literal notranslate"><span class="pre">W</span></code>, <code class="docutils literal notranslate"><span class="pre">B</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">current_turn</span></code>, <code class="docutils literal notranslate"><span class="pre">winner</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">current_turn</span></code>, <code class="docutils literal notranslate"><span class="pre">winner</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">white</span></code> / <code class="docutils literal notranslate"><span class="pre">black</span></code>; победитель может быть <code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rules_version</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rules_version</span></code></p></td>
 <td><p>Формат правил, сейчас <code class="docutils literal notranslate"><span class="pre">2</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">capture_from</span></code>, <code class="docutils literal notranslate"><span class="pre">captured_cells</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">capture_from</span></code>, <code class="docutils literal notranslate"><span class="pre">captured_cells</span></code></p></td>
 <td><p>Клетка продолжения боя или <code class="docutils literal notranslate"><span class="pre">null</span></code>; побитые клетки цепочки</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">legal_moves</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">legal_moves</span></code></p></td>
 <td><p>Массив <code class="docutils literal notranslate"><span class="pre">{from,</span> <span class="pre">to,</span> <span class="pre">capture}</span></code>; <code class="docutils literal notranslate"><span class="pre">capture</span></code> — клетка или <code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
 </tr>
 </tbody>
 </table>
 </section>
 <section id="id2">
-<h2>Правила и состояние клиента<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
+<h2>Таблица лидеров<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/leaderboard</span></code> возвращает массив, в котором каждому игроку
+соответствует один объект.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span><span class="nt">"username"</span><span class="p">:</span><span class="s2">"alice"</span><span class="p">,</span><span class="nt">"games"</span><span class="p">:</span><span class="mi">3</span><span class="p">,</span><span class="nt">"wins"</span><span class="p">:</span><span class="mi">2</span><span class="p">,</span><span class="nt">"losses"</span><span class="p">:</span><span class="mi">1</span><span class="p">,</span><span class="nt">"win_rate"</span><span class="p">:</span><span class="mf">66.7</span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="nt">"username"</span><span class="p">:</span><span class="s2">"bob"</span><span class="p">,</span><span class="nt">"games"</span><span class="p">:</span><span class="mi">3</span><span class="p">,</span><span class="nt">"wins"</span><span class="p">:</span><span class="mi">1</span><span class="p">,</span><span class="nt">"losses"</span><span class="p">:</span><span class="mi">2</span><span class="p">,</span><span class="nt">"win_rate"</span><span class="p">:</span><span class="mf">33.3</span><span class="p">}</span>
+<span class="p">]</span>
+</pre></div>
+</div>
+<p>Учитываются победы на доске и после сдачи соперника. Для зачёта нужны
+два разных аккаунта и победитель. Закрытые до входа соперника партии
+и игры без привязки к аккаунтам в статистику не попадают.</p>
+<p>Сначала идут игроки с большим числом побед. При равенстве выше тот,
+у кого меньше поражений, затем имена сортируются по возрастанию.
+<code class="docutils literal notranslate"><span class="pre">win_rate</span></code> — процент побед с округлением до десятых. До первой зачётной
+партии API возвращает <code class="docutils literal notranslate"><span class="pre">[]</span></code>.</p>
+</section>
+<section id="id3">
+<h2>Правила и состояние клиента<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
 <ul class="simple">
 <li><p>Белые ходят первыми. Простая шашка ходит вперёд, бьёт в обе стороны;
 дамка ходит и бьёт по свободной диагонали.</p></li>
@@ -208,8 +237,8 @@
 <code class="docutils literal notranslate"><span class="pre">sessionStorage</span></code> вкладки. Клиент игнорирует более старую версию партии и
 блокирует ход при неподтверждённом состоянии после сетевой ошибки.</p>
 </section>
-<section id="id3">
-<h2>Ошибки и повторы<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
+<section id="id4">
+<h2>Ошибки и повторы<a class="headerlink" href="#id4" title="Ссылка на этот заголовок"></a></h2>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>HTTP</p></th>

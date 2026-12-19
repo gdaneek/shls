@@ -1,0 +1,14 @@
+.. _exhale_function_namespacemini__checkers_1ada8deb1d0c89b4fbe81d8e6e746d8105:
+
+Function mini_checkers::Env
+===========================
+
+- Defined in :ref:`file_shls_environment.h`
+
+
+Function Documentation
+----------------------
+
+
+.. doxygenfunction:: mini_checkers::Env(const char *, const std::string&)
+   :project: Mini Checkers

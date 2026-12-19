@@ -1,0 +1,14 @@
+.. _exhale_function_namespacemini__checkers_1adeff7f57c9c2c1024c44f76c72cbfb48:
+
+Function mini_checkers::ParseCell
+=================================
+
+- Defined in :ref:`file_shls_game_state.h`
+
+
+Function Documentation
+----------------------
+
+
+.. doxygenfunction:: mini_checkers::ParseCell(const Json::Value&)
+   :project: Mini Checkers

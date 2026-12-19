@@ -1,0 +1,14 @@
+.. _exhale_function_namespacemini__checkers_1a9f4ee83c15c7514f307e60f97177e530:
+
+Function mini_checkers::TryApplyMove
+====================================
+
+- Defined in :ref:`file_shls_game_rules.h`
+
+
+Function Documentation
+----------------------
+
+
+.. doxygenfunction:: mini_checkers::TryApplyMove(Position, Cell, Cell, MoveResult&)
+   :project: Mini Checkers

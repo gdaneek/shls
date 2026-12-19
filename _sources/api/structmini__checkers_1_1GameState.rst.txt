@@ -1,0 +1,16 @@
+.. _exhale_struct_structmini__checkers_1_1GameState:
+
+Struct GameState
+================
+
+- Defined in :ref:`file_shls_game_state.h`
+
+
+Struct Documentation
+--------------------
+
+
+.. doxygenstruct:: mini_checkers::GameState
+   :project: Mini Checkers
+   :members:
+   :private-members:

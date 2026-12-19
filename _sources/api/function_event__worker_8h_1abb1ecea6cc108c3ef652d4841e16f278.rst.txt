@@ -1,0 +1,14 @@
+.. _exhale_function_event__worker_8h_1abb1ecea6cc108c3ef652d4841e16f278:
+
+Function mini_checkers::worker::LogEvent
+========================================
+
+- Defined in :ref:`file_shls_event_worker.h`
+
+
+Function Documentation
+----------------------
+
+
+.. doxygenfunction:: mini_checkers::worker::LogEvent(const amqp_envelope_t_&, std::uint64_t)
+   :project: Mini Checkers

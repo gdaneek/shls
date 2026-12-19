@@ -1,0 +1,65 @@
+
+.. _file_shls_environment.h:
+
+File environment.h
+==================
+
+|exhale_lsh| :ref:`Parent directory <dir_shls>` (``shls``)
+
+.. |exhale_lsh| unicode:: U+021B0 .. UPWARDS ARROW WITH TIP LEFTWARDS
+
+
+
+Чтение параметров запуска сервисов. 
+
+
+
+.. contents:: Содержание
+   :local:
+   :backlinks: none
+
+Definition (``shls/environment.h``)
+-----------------------------------
+
+
+.. toctree::
+   :maxdepth: 1
+
+   program_listing_file_shls_environment.h.rst
+
+
+
+
+
+Includes
+--------
+
+
+- ``cstdlib``
+
+- ``stdexcept``
+
+- ``string``
+
+
+
+
+
+
+Namespaces
+----------
+
+
+- :ref:`namespace_mini_checkers`
+
+
+Functions
+---------
+
+
+- :ref:`exhale_function_namespacemini__checkers_1ada8deb1d0c89b4fbe81d8e6e746d8105`
+
+- :ref:`exhale_function_namespacemini__checkers_1a30052064381f1a5009f1c48a9763becf`
+
+- :ref:`exhale_function_namespacemini__checkers_1a74da249697541bf2f29cc2d87e0ec985`
+

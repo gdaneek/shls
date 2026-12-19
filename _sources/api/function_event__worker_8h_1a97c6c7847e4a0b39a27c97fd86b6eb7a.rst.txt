@@ -1,0 +1,14 @@
+.. _exhale_function_event__worker_8h_1a97c6c7847e4a0b39a27c97fd86b6eb7a:
+
+Function mini_checkers::worker::RunConsumer
+===========================================
+
+- Defined in :ref:`file_shls_event_worker.h`
+
+
+Function Documentation
+----------------------
+
+
+.. doxygenfunction:: mini_checkers::worker::RunConsumer(const RabbitMqConfig&, const std::atomic<bool>&)
+   :project: Mini Checkers

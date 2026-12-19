@@ -1,0 +1,40 @@
+
+.. _program_listing_file_shls_environment.h:
+
+Program Listing for File environment.h
+======================================
+
+|exhale_lsh| :ref:`Return to documentation for file <file_shls_environment.h>` (``shls/environment.h``)
+
+.. |exhale_lsh| unicode:: U+021B0 .. UPWARDS ARROW WITH TIP LEFTWARDS
+
+.. code-block:: cpp
+
+   
+   #pragma once
+   
+   #include <cstdlib>
+   #include <stdexcept>
+   #include <string>
+   
+   namespace mini_checkers {
+   
+   inline std::string Env(const char* name, const std::string& fallback) {
+     const char* value = std::getenv(name);
+     return value != nullptr && *value != '\0' ? value : fallback;
+   }
+   
+   inline std::string RequiredEnv(const char* name) {
+     const std::string value = Env(name, "");
+     if (value.empty()) {
+       throw std::runtime_error(std::string("environment variable ") + name +
+                                " is required");
+     }
+     return value;
+   }
+   
+   inline int IntEnv(const char* name, int fallback) {
+     return std::stoi(Env(name, std::to_string(fallback)));
+   }
+   
+   }  // namespace mini_checkers

@@ -59,9 +59,11 @@ Includes
 
 - ``optional``
 
-- ``shls/game_rules.h`` (:ref:`file_shls_game_rules.h`)
+- ``shls/game_state.h`` (:ref:`file_shls_game_state.h`)
 
 - ``string``
+
+- ``string_view``
 
 
 

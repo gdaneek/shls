@@ -24,8 +24,9 @@ Program Listing for File game_api.h
    #include <cstdint>
    #include <optional>
    #include <string>
+   #include <string_view>
    
-   #include "shls/game_rules.h"
+   #include "shls/game_state.h"
    
    namespace mini_checkers {
    
@@ -44,12 +45,24 @@ Program Listing for File game_api.h
      using Response = drogon::HttpResponsePtr;
      using Request = drogon::HttpRequestPtr;
    
+     static Response JsonResponse(drogon::HttpStatusCode code, const Json::Value& body);
+     static Response ErrorResponse(drogon::HttpStatusCode code, std::string_view message);
+     static Response GameNotFound();
+     static Response GameChanged();
+     static Response ServiceUnavailable(const std::string& reason);
+   
+     static std::string NewToken();
+     static std::string HashToken(const std::string& token);
+     static std::string BearerHash(const Request& request);
+     static Response BearerRequired();
+   
      enum class Access {
        kPlay,        
        kManageUsers  
      };
    
-     drogon::Task<Response> CheckAccess(std::string token_hash, Access access);
+     drogon::Task<Response> CheckAccess(std::string token_hash, Access access,
+                                        std::string* username = nullptr);
      drogon::Task<Response> CreateUser(Request request);
      drogon::Task<Response> ChangeRole(Request request, std::string username);
    
@@ -63,7 +76,24 @@ Program Listing for File game_api.h
    
      drogon::Task<Response> FinishGame(Request request, std::string game_id);
    
+     enum class JoinResult {
+       kJoined,     
+       kNotFound,   
+       kNotWaiting  
+     };
+   
+     drogon::Task<GameState> InsertGame(const std::string& username, const std::string& token,
+                                        const std::string& request_id);
+     drogon::Task<JoinResult> AddOpponent(GameState& game, const std::string& username,
+                                          const std::string& token, const std::string& request_id);
+     drogon::Task<bool> LoadGame(const std::string& game_id, GameState& game);
+     drogon::Task<Json::Value> LoadLeaderboard();
+     drogon::Task<std::optional<int>> SaveMove(const GameState& game, Side mover, Move move,
+                                                bool promoted, const std::string& request_id);
+     drogon::Task<std::optional<int>> SaveFinish(const GameState& game, const std::string& request_id);
+   
      drogon::Task<std::optional<Side>> FindPlayer(const std::string& game_id,
+                                                  const std::string& username,
                                                   const std::string& token);
    
      drogon::Task<> InvalidateCache(const std::string& game_id);

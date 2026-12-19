@@ -1,0 +1,14 @@
+.. _exhale_function_namespacemini__checkers_1af03744b0f99e2457222bb4e2e134b35a:
+
+Function mini_checkers::OpenRabbitSocket
+========================================
+
+- Defined in :ref:`file_shls_rabbitmq.h`
+
+
+Function Documentation
+----------------------
+
+
+.. doxygenfunction:: mini_checkers::OpenRabbitSocket(amqp_connection_state_t_ *, const std::string&, int)
+   :project: Mini Checkers

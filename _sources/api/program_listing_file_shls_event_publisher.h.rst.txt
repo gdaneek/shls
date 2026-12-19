@@ -22,19 +22,13 @@ Program Listing for File event_publisher.h
    #include <string>
    #include <thread>
    
-   struct amqp_connection_state_t_;
+   #include "shls/rabbitmq.h"
    
    namespace mini_checkers {
    
    class EventPublisher {
     public:
-     struct Config {
-       std::string host; 
-       int port = 5672; 
-       std::string user; 
-       std::string password; 
-       std::string queue; 
-     };
+     using Config = RabbitMqConfig;
    
      EventPublisher(Config config, drogon::orm::DbClientPtr db,
                     drogon::nosql::RedisClientPtr redis);
@@ -54,6 +48,8 @@ Program Listing for File event_publisher.h
      };
    
      void Run();
+   
+     bool PublishNext();
    
      bool Connect();
    

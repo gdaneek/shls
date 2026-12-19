@@ -11,8 +11,12 @@ Directory shls
 Files
 -----
 
+- :ref:`file_shls_environment.h`
 - :ref:`file_shls_event_publisher.h`
+- :ref:`file_shls_event_worker.h`
 - :ref:`file_shls_game_api.h`
 - :ref:`file_shls_game_rules.h`
+- :ref:`file_shls_game_state.h`
+- :ref:`file_shls_rabbitmq.h`
 
 

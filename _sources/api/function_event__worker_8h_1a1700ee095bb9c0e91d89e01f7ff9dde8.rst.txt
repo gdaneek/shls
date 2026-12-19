@@ -1,0 +1,14 @@
+.. _exhale_function_event__worker_8h_1a1700ee095bb9c0e91d89e01f7ff9dde8:
+
+Function mini_checkers::worker::LogRetry
+========================================
+
+- Defined in :ref:`file_shls_event_worker.h`
+
+
+Function Documentation
+----------------------
+
+
+.. doxygenfunction:: mini_checkers::worker::LogRetry(std::string_view)
+   :project: Mini Checkers

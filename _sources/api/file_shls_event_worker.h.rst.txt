@@ -1,0 +1,82 @@
+
+.. _file_shls_event_worker.h:
+
+File event_worker.h
+===================
+
+|exhale_lsh| :ref:`Parent directory <dir_shls>` (``shls``)
+
+.. |exhale_lsh| unicode:: U+021B0 .. UPWARDS ARROW WITH TIP LEFTWARDS
+
+
+
+Получение сообщений RabbitMQ и запись событий в журнал worker. 
+
+
+
+.. contents:: Содержание
+   :local:
+   :backlinks: none
+
+Definition (``shls/event_worker.h``)
+------------------------------------
+
+
+.. toctree::
+   :maxdepth: 1
+
+   program_listing_file_shls_event_worker.h.rst
+
+
+
+
+
+Includes
+--------
+
+
+- ``atomic``
+
+- ``cstdint``
+
+- ``shls/rabbitmq.h`` (:ref:`file_shls_rabbitmq.h`)
+
+- ``string_view``
+
+
+
+
+
+
+Namespaces
+----------
+
+
+- :ref:`namespace_mini_checkers`
+
+- :ref:`namespace_mini_checkers__worker`
+
+
+Functions
+---------
+
+
+- :ref:`exhale_function_event__worker_8h_1acced05940c02aaf981d944bdd0a910bc`
+
+- :ref:`exhale_function_event__worker_8h_1aee399d48e640fee4d35787a78413118a`
+
+- :ref:`exhale_function_event__worker_8h_1abb1ecea6cc108c3ef652d4841e16f278`
+
+- :ref:`exhale_function_event__worker_8h_1a1700ee095bb9c0e91d89e01f7ff9dde8`
+
+- :ref:`exhale_function_event__worker_8h_1a351323184b59a0c4ff6f0c71da1cd589`
+
+- :ref:`exhale_function_event__worker_8h_1a97c6c7847e4a0b39a27c97fd86b6eb7a`
+
+
+Variables
+---------
+
+
+- :ref:`exhale_variable_event__worker_8h_1a00df5940cff01c0e765dea0c356b23bc`
+

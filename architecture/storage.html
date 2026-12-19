@@ -98,7 +98,7 @@
 <p>Game API применяет <code class="docutils literal notranslate"><span class="pre">infra/postgres/schema.sql</span></code> при запуске. Один <code class="docutils literal notranslate"><span class="pre">DO</span></code>-блок
 атомарно создаёт таблицы и обновляет старую схему; повторное применение
 допустимо. В образе путь задан через <code class="docutils literal notranslate"><span class="pre">POSTGRES_SCHEMA_FILE</span></code>.</p>
-<div class="graphviz"><object data="../_images/graphviz-f4d715fef796b77e27ce418bb014229397fa2099.svg" type="image/svg+xml" class="graphviz">
+<div class="graphviz"><object data="../_images/graphviz-c3935637060d550805f89aaa8bf3ec42e4389e16.svg" type="image/svg+xml" class="graphviz">
 <p class="warning">Учётные записи, партии, участники, ходы и события outbox</p></object></div>
 <table class="docutils align-default">
 <thead>
@@ -114,7 +114,7 @@
 <td><p>Доска, статус, очередь, победитель, версия и незаконченная цепочка взятий.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">game_players</span></code></p></td>
-<td><p>Сторона и SHA-256 токена; максимум два игрока на партию.</p></td>
+<td><p>Сторона, имя учётной записи и SHA-256 токена. На каждую сторону приходится одна запись.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">moves</span></code></p></td>
 <td><p>История участков хода: координаты 0–63, жертва, превращение.</p></td>
@@ -127,6 +127,14 @@
 <p>Доска хранится строкой из 64 символов. Каждый прыжок цепочки — отдельная
 строка <code class="docutils literal notranslate"><span class="pre">moves</span></code> и новая версия игры. Продолжение сохраняется в <code class="docutils literal notranslate"><span class="pre">capture_from</span></code>
 и <code class="docutils literal notranslate"><span class="pre">captured_cells</span></code>, поэтому переживает рестарт API.</p>
+<p>При создании игры и входе API получает имя из <code class="docutils literal notranslate"><span class="pre">app_users</span></code> по ключу
+учётной записи. Внешний ключ <code class="docutils literal notranslate"><span class="pre">game_players.username</span></code> допускает <code class="docutils literal notranslate"><span class="pre">NULL</span></code>
+для партий, сыгранных до обновления. Восстановить имя по токену
+стороны нельзя.</p>
+<p>Для <a class="reference internal" href="../development/api.html#id2"><span class="std std-ref">таблицы лидеров</span></a> API
+группирует завершённые партии по имени игрока одним запросом к PostgreSQL.
+Проверка имён обеих сторон исключает игры с самим собой и записи
+с неизвестным участником.</p>
 <p>Приложение выполняет все основные операции SQL:
 <strong>INSERT</strong> — создание игры, игрока, хода и события; <strong>SELECT</strong> — чтение и
 авторизация; <strong>UPDATE</strong> — изменение партии; <strong>DELETE</strong> — удаление доставленного
@@ -155,7 +163,7 @@ outbox-события. Удаление партии через публичны
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">HIT</span></code></p></td>
-<td><p>Возврат кеша с <code class="docutils literal notranslate"><span class="pre">rules_version=2</span></code>.</p></td>
+<td><p>В кеше есть позиция с <code class="docutils literal notranslate"><span class="pre">rules_version=2</span></code> и полем <code class="docutils literal notranslate"><span class="pre">players</span></code>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MISS</span></code></p></td>
 <td><p>Нет актуальной записи: чтение PostgreSQL и попытка заполнить Redis.</p></td>

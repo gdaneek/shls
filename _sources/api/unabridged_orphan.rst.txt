@@ -20,7 +20,17 @@ Files
 .. toctree::
    :maxdepth: 1
 
+   file_shls_environment.h.rst
+
+.. toctree::
+   :maxdepth: 1
+
    file_shls_event_publisher.h.rst
+
+.. toctree::
+   :maxdepth: 1
+
+   file_shls_event_worker.h.rst
 
 .. toctree::
    :maxdepth: 1
@@ -31,3 +41,13 @@ Files
    :maxdepth: 1
 
    file_shls_game_rules.h.rst
+
+.. toctree::
+   :maxdepth: 1
+
+   file_shls_game_state.h.rst
+
+.. toctree::
+   :maxdepth: 1
+
+   file_shls_rabbitmq.h.rst

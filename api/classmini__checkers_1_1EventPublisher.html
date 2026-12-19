@@ -26,7 +26,7 @@
     <link rel="index" title="Алфавитный указатель" href="../genindex.html" />
     <link rel="search" title="Поиск" href="../search.html" />
     <link rel="next" title="Class GameApi" href="classmini__checkers_1_1GameApi.html" />
-    <link rel="prev" title="Struct Position" href="structmini__checkers_1_1Position.html" /> 
+    <link rel="prev" title="Struct RabbitMqConfig" href="structmini__checkers_1_1RabbitMqConfig.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -109,7 +109,6 @@
 <section id="nested-types">
 <h3>Nested Types<a class="headerlink" href="#nested-types" title="Ссылка на этот заголовок"></a></h3>
 <ul class="simple">
-<li><p><a class="reference internal" href="structmini__checkers_1_1EventPublisher_1_1Config.html#exhale-struct-structmini-checkers-1-1eventpublisher-1-1config"><span class="std std-ref">Struct EventPublisher::Config</span></a></p></li>
 <li><p><a class="reference internal" href="structmini__checkers_1_1EventPublisher_1_1Message.html#exhale-struct-structmini-checkers-1-1eventpublisher-1-1message"><span class="std std-ref">Struct EventPublisher::Message</span></a></p></li>
 </ul>
 </section>
@@ -126,10 +125,19 @@
 <p>Рассчитан на одного издателя для общей таблицы outbox. Сбой между подтверждением публикации и удалением строки может привести к повторной доставке. </p>
 </div>
 <div class="breathe-sectiondef docutils container">
+<p class="breathe-sectiondef-title rubric" id="breathe-section-title-public-types">Public Types</p>
+<dl class="cpp type">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers14EventPublisher6ConfigE">
+<span id="_CPPv3N13mini_checkers14EventPublisher6ConfigE"></span><span id="_CPPv2N13mini_checkers14EventPublisher6ConfigE"></span><span class="target" id="classmini__checkers_1_1EventPublisher_1a1361b933f40343a25f00f9b9776f885c"></span><span class="k"><span class="pre">using</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">Config</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><a class="reference internal" href="structmini__checkers_1_1RabbitMqConfig.html#_CPPv4N13mini_checkers14RabbitMqConfigE" title="mini_checkers::RabbitMqConfig"><span class="n"><span class="pre">RabbitMqConfig</span></span></a><a class="headerlink" href="#_CPPv4N13mini_checkers14EventPublisher6ConfigE" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Настройки подключения издателя к брокеру. </p>
+</dd></dl>
+
+</div>
+<div class="breathe-sectiondef docutils container">
 <p class="breathe-sectiondef-title rubric" id="breathe-section-title-public-functions">Public Functions</p>
 <dl class="cpp function">
 <dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers14EventPublisher14EventPublisherE6ConfigN6drogon3orm11DbClientPtrEN6drogon5nosql14RedisClientPtrE">
-<span id="_CPPv3N13mini_checkers14EventPublisher14EventPublisherE6ConfigN6drogon3orm11DbClientPtrEN6drogon5nosql14RedisClientPtrE"></span><span id="_CPPv2N13mini_checkers14EventPublisher14EventPublisherE6ConfigN6drogon3orm11DbClientPtrEN6drogon5nosql14RedisClientPtrE"></span><span id="mini_checkers::EventPublisher::EventPublisher__Config.drogon::orm::DbClientPtr.drogon::nosql::RedisClientPtr"></span><span class="target" id="classmini__checkers_1_1EventPublisher_1a8e7a393acbfef6663be835191fede00b"></span><span class="sig-name descname"><span class="n"><span class="pre">EventPublisher</span></span></span><span class="sig-paren">(</span><a class="reference internal" href="structmini__checkers_1_1EventPublisher_1_1Config.html#_CPPv4N13mini_checkers14EventPublisher6ConfigE" title="mini_checkers::EventPublisher::Config"><span class="n"><span class="pre">Config</span></span></a><span class="w"> </span><span class="n sig-param"><span class="pre">config</span></span>, <span class="n"><span class="pre">drogon</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">orm</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">DbClientPtr</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">db</span></span>, <span class="n"><span class="pre">drogon</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">nosql</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">RedisClientPtr</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">redis</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers14EventPublisher14EventPublisherE6ConfigN6drogon3orm11DbClientPtrEN6drogon5nosql14RedisClientPtrE" title="Ссылка на это определение"></a><br /></dt>
+<span id="_CPPv3N13mini_checkers14EventPublisher14EventPublisherE6ConfigN6drogon3orm11DbClientPtrEN6drogon5nosql14RedisClientPtrE"></span><span id="_CPPv2N13mini_checkers14EventPublisher14EventPublisherE6ConfigN6drogon3orm11DbClientPtrEN6drogon5nosql14RedisClientPtrE"></span><span id="mini_checkers::EventPublisher::EventPublisher__Config.drogon::orm::DbClientPtr.drogon::nosql::RedisClientPtr"></span><span class="target" id="classmini__checkers_1_1EventPublisher_1a8e7a393acbfef6663be835191fede00b"></span><span class="sig-name descname"><span class="n"><span class="pre">EventPublisher</span></span></span><span class="sig-paren">(</span><a class="reference internal" href="#_CPPv4N13mini_checkers14EventPublisher6ConfigE" title="mini_checkers::EventPublisher::Config"><span class="n"><span class="pre">Config</span></span></a><span class="w"> </span><span class="n sig-param"><span class="pre">config</span></span>, <span class="n"><span class="pre">drogon</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">orm</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">DbClientPtr</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">db</span></span>, <span class="n"><span class="pre">drogon</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">nosql</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">RedisClientPtr</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">redis</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers14EventPublisher14EventPublisherE6ConfigN6drogon3orm11DbClientPtrEN6drogon5nosql14RedisClientPtrE" title="Ссылка на это определение"></a><br /></dt>
 <dd><p>Задаёт настройки брокера и клиенты хранилищ без запуска потока. </p>
 <div class="admonition note">
 <p class="admonition-title">Примечание</p>
@@ -211,6 +219,17 @@
 </dd></dl>
 
 <dl class="cpp function">
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers14EventPublisher11PublishNextEv">
+<span id="_CPPv3N13mini_checkers14EventPublisher11PublishNextEv"></span><span id="_CPPv2N13mini_checkers14EventPublisher11PublishNextEv"></span><span id="mini_checkers::EventPublisher::PublishNext"></span><span class="target" id="classmini__checkers_1_1EventPublisher_1a7cd8046e685bba2fd260b83d05b5aea5"></span><span class="kt"><span class="pre">bool</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">PublishNext</span></span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers14EventPublisher11PublishNextEv" title="Ссылка на это определение"></a><br /></dt>
+<dd><p>Отправляет старейшее событие и удаляет его после подтверждения. </p>
+<dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>true, если можно сразу перейти к следующей записи. </p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="cpp function">
 <dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers14EventPublisher7ConnectEv">
 <span id="_CPPv3N13mini_checkers14EventPublisher7ConnectEv"></span><span id="_CPPv2N13mini_checkers14EventPublisher7ConnectEv"></span><span id="mini_checkers::EventPublisher::Connect"></span><span class="target" id="classmini__checkers_1_1EventPublisher_1acb24fd8f188df552d755a04bc487a6fe"></span><span class="kt"><span class="pre">bool</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">Connect</span></span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers14EventPublisher7ConnectEv" title="Ссылка на это определение"></a><br /></dt>
 <dd><p>Подключается к следующему брокеру и настраивает очередь и подтверждения. </p>
@@ -274,7 +293,7 @@
 <p class="breathe-sectiondef-title rubric" id="breathe-section-title-private-members">Private Members</p>
 <dl class="cpp var">
 <dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers14EventPublisher7config_E">
-<span id="_CPPv3N13mini_checkers14EventPublisher7config_E"></span><span id="_CPPv2N13mini_checkers14EventPublisher7config_E"></span><span id="mini_checkers::EventPublisher::config___Config"></span><span class="target" id="classmini__checkers_1_1EventPublisher_1a27e438c752da4d4ab583afbd7bf101e8"></span><a class="reference internal" href="structmini__checkers_1_1EventPublisher_1_1Config.html#_CPPv4N13mini_checkers14EventPublisher6ConfigE" title="mini_checkers::EventPublisher::Config"><span class="n"><span class="pre">Config</span></span></a><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">config_</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers14EventPublisher7config_E" title="Ссылка на это определение"></a><br /></dt>
+<span id="_CPPv3N13mini_checkers14EventPublisher7config_E"></span><span id="_CPPv2N13mini_checkers14EventPublisher7config_E"></span><span id="mini_checkers::EventPublisher::config___Config"></span><span class="target" id="classmini__checkers_1_1EventPublisher_1a27e438c752da4d4ab583afbd7bf101e8"></span><a class="reference internal" href="#_CPPv4N13mini_checkers14EventPublisher6ConfigE" title="mini_checkers::EventPublisher::Config"><span class="n"><span class="pre">Config</span></span></a><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">config_</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers14EventPublisher7config_E" title="Ссылка на это определение"></a><br /></dt>
 <dd><p>Настройки брокера. </p>
 </dd></dl>
 
@@ -336,7 +355,7 @@
            </div>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Нижняя область">
-        <a href="structmini__checkers_1_1Position.html" class="btn btn-neutral float-left" title="Struct Position" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Предыдущая</a>
+        <a href="structmini__checkers_1_1RabbitMqConfig.html" class="btn btn-neutral float-left" title="Struct RabbitMqConfig" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Предыдущая</a>
         <a href="classmini__checkers_1_1GameApi.html" class="btn btn-neutral float-right" title="Class GameApi" accesskey="n" rel="next">Следующая <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 

@@ -1,0 +1,14 @@
+.. _exhale_variable_namespacemini__checkers_1ab8a4c2432fedbc5403580cde313cd4c7:
+
+Variable mini_checkers::kRulesVersion
+=====================================
+
+- Defined in :ref:`file_shls_game_state.h`
+
+
+Variable Documentation
+----------------------
+
+
+.. doxygenvariable:: mini_checkers::kRulesVersion
+   :project: Mini Checkers

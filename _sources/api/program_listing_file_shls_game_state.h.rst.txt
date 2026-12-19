@@ -1,0 +1,44 @@
+
+.. _program_listing_file_shls_game_state.h:
+
+Program Listing for File game_state.h
+=====================================
+
+|exhale_lsh| :ref:`Return to documentation for file <file_shls_game_state.h>` (``shls/game_state.h``)
+
+.. |exhale_lsh| unicode:: U+021B0 .. UPWARDS ARROW WITH TIP LEFTWARDS
+
+.. code-block:: cpp
+
+   
+   #pragma once
+   
+   #include <json/value.h>
+   
+   #include <optional>
+   #include <string>
+   
+   #include "shls/game_rules.h"
+   
+   namespace mini_checkers {
+   
+   inline constexpr int kRulesVersion = 2;
+   
+   struct GameState {
+     std::string id;      
+     std::string status;  
+     Position position;   
+     std::string winner;  
+     int version = 0;     
+     std::string white_username;  
+     std::string black_username;  
+   };
+   
+   Json::Value ParseJson(const std::string& text);
+   std::string Serialize(const Json::Value& value);
+   Json::Value CellJson(int index);
+   std::optional<Cell> ParseCell(const Json::Value& value);
+   Json::Value ToJson(const GameState& game);
+   Json::Value PlayerJoined(const GameState& game, Side side, const std::string& token);
+   
+   }  // namespace mini_checkers

@@ -1,0 +1,36 @@
+
+.. _program_listing_file_shls_event_worker.h:
+
+Program Listing for File event_worker.h
+=======================================
+
+|exhale_lsh| :ref:`Return to documentation for file <file_shls_event_worker.h>` (``shls/event_worker.h``)
+
+.. |exhale_lsh| unicode:: U+021B0 .. UPWARDS ARROW WITH TIP LEFTWARDS
+
+.. code-block:: cpp
+
+   
+   #pragma once
+   
+   #include <atomic>
+   #include <cstdint>
+   #include <string_view>
+   
+   #include "shls/rabbitmq.h"
+   
+   struct amqp_envelope_t_;
+   
+   namespace mini_checkers::worker {
+   
+   inline constexpr char kHeartbeatFile[] = "/tmp/event-worker-heartbeat";
+   
+   void RunConsumer(const RabbitMqConfig& config, const std::atomic<bool>& stop);
+   
+   void Log(std::string_view level, std::string_view message);
+   void LogConnected(std::string_view queue, std::string_view host);
+   void LogRetry(std::string_view host);
+   void LogStopped(std::uint64_t processed_total);
+   bool LogEvent(const amqp_envelope_t_& envelope, std::uint64_t processed_total);
+   
+   }  // namespace mini_checkers::worker

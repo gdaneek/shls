@@ -1,0 +1,14 @@
+.. _exhale_variable_event__worker_8h_1a00df5940cff01c0e765dea0c356b23bc:
+
+Variable mini_checkers::worker::kHeartbeatFile
+==============================================
+
+- Defined in :ref:`file_shls_event_worker.h`
+
+
+Variable Documentation
+----------------------
+
+
+.. doxygenvariable:: mini_checkers::worker::kHeartbeatFile
+   :project: Mini Checkers

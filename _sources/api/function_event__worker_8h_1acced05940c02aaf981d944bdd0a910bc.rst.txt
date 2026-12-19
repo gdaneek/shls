@@ -1,0 +1,14 @@
+.. _exhale_function_event__worker_8h_1acced05940c02aaf981d944bdd0a910bc:
+
+Function mini_checkers::worker::Log
+===================================
+
+- Defined in :ref:`file_shls_event_worker.h`
+
+
+Function Documentation
+----------------------
+
+
+.. doxygenfunction:: mini_checkers::worker::Log(std::string_view, std::string_view)
+   :project: Mini Checkers

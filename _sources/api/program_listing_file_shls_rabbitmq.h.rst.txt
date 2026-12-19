@@ -1,0 +1,42 @@
+
+.. _program_listing_file_shls_rabbitmq.h:
+
+Program Listing for File rabbitmq.h
+===================================
+
+|exhale_lsh| :ref:`Return to documentation for file <file_shls_rabbitmq.h>` (``shls/rabbitmq.h``)
+
+.. |exhale_lsh| unicode:: U+021B0 .. UPWARDS ARROW WITH TIP LEFTWARDS
+
+.. code-block:: cpp
+
+   
+   #pragma once
+   
+   #include <cstddef>
+   #include <cstdint>
+   #include <string>
+   
+   struct amqp_connection_state_t_;
+   
+   namespace mini_checkers {
+   
+   struct RabbitMqConfig {
+     std::string host;      
+     int port = 5672;       
+     std::string user;      
+     std::string password;  
+     std::string queue;     
+   
+     static RabbitMqConfig FromEnv();
+   
+     std::string NextHost(std::size_t& offset) const;
+   };
+   
+   bool OpenRabbitSocket(amqp_connection_state_t_* connection,
+                         const std::string& host, int port);
+   
+   bool OpenEventQueue(amqp_connection_state_t_* connection, std::uint16_t channel,
+                       const RabbitMqConfig& config, int heartbeat_seconds);
+   
+   }  // namespace mini_checkers

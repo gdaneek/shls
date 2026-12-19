@@ -1,0 +1,14 @@
+.. _exhale_function_namespacemini__checkers_1ae84de4f74b7816f4a4aca82b3f8923ec:
+
+Function mini_checkers::ToJson
+==============================
+
+- Defined in :ref:`file_shls_game_state.h`
+
+
+Function Documentation
+----------------------
+
+
+.. doxygenfunction:: mini_checkers::ToJson(const GameState&)
+   :project: Mini Checkers

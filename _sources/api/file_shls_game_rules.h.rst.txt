@@ -55,7 +55,7 @@ Included By
 -----------
 
 
-- :ref:`file_shls_game_api.h`
+- :ref:`file_shls_game_state.h`
 
 
 
@@ -106,6 +106,8 @@ Functions
 - :ref:`exhale_function_namespacemini__checkers_1a1e1ec9235453f860c234af4a4270315f`
 
 - :ref:`exhale_function_namespacemini__checkers_1a372321f5865ff57d3732753409a7054a`
+
+- :ref:`exhale_function_namespacemini__checkers_1a9f4ee83c15c7514f307e60f97177e530`
 
 - :ref:`exhale_function_namespacemini__checkers_1a63971cb743d85478915861ea77faa3a2`
 
