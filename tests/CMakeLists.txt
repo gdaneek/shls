@@ -17,3 +17,11 @@ enable_project_coverage(event-worker-test)
 gtest_discover_tests(game-rules-test DISCOVERY_MODE PRE_TEST)
 gtest_discover_tests(game-api-test DISCOVERY_MODE PRE_TEST)
 gtest_discover_tests(event-worker-test DISCOVERY_MODE PRE_TEST)
+
+option(ENABLE_API_TESTS "Exercise a running Game API with an isolated PostgreSQL database" OFF)
+if(ENABLE_API_TESTS)
+  add_executable(game-api-http-test game-api/http_test.cc)
+  target_link_libraries(game-api-http-test PRIVATE Drogon::Drogon GTest::gtest_main)
+  gtest_discover_tests(game-api-http-test DISCOVERY_MODE PRE_TEST
+                       PROPERTIES LABELS integration TIMEOUT 30)
+endif()
