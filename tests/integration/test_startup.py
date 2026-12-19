@@ -4,22 +4,20 @@ import json
 import os
 import unittest
 
-from support import (DISRUPTIVE, SERVICES, compose, healthy, inspect, measure_request,
-                     queue, redis, request, sql, stopped, wait_for)
+from support import (DISRUPTIVE, SERVICES, compose, inspect, measure_request,
+                     queue, redis, request, sql, wait_for)
 
 
 class Startup(unittest.TestCase):
     def test_health_and_published_ports(self):
         ports = {"frontend": "8080/tcp", "grafana": "3000/tcp", "graylog": "9000/tcp"}
-        for service in (*SERVICES, "haproxy", "frontend-a", "frontend-b", "graylog",
+        for service in (*SERVICES, "haproxy", "k3s", "graylog",
                         "notifications", "prometheus", "grafana"):
             with self.subTest(service=service):
                 container = inspect(service)
                 self.assertEqual(container["State"]["Health"]["Status"], "healthy")
                 published = {k: v for k, v in container["NetworkSettings"]["Ports"].items() if v}
                 expected = {ports[service]} if service in ports else set()
-                if service == "frontend" and "8443/tcp" in published:
-                    expected.add("8443/tcp")  # Optional K3s entry point
                 self.assertEqual(set(published), expected)
                 for endpoints in published.values():
                     self.assertEqual([p["HostIp"] for p in endpoints], ["127.0.0.1"])
@@ -33,6 +31,13 @@ class Startup(unittest.TestCase):
         state = queue()
         self.assertEqual((state["type"], len(state["members"]), len(state["online"])), ("quorum", 3, 3))
 
+    def test_frontend_pods(self):
+        pods = json.loads(compose("exec", "-T", "k3s", "kubectl", "get", "pods",
+                                  "-l", "app=frontend", "-o", "json"))["items"]
+        self.assertCountEqual([p["metadata"]["name"] for p in pods], ["frontend-0", "frontend-1"])
+        for pod in pods:
+            self.assertTrue(pod["status"]["containerStatuses"][0]["ready"])
+
     def serving_replicas(self):
         address = compose("port", "frontend", "8080")
         replicas = set()
@@ -45,14 +50,25 @@ class Startup(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("CHECKERS_HOST_TEST") == "1", "set CHECKERS_HOST_TEST=1")
     def test_frontend_from_host(self):
-        self.assertEqual(self.serving_replicas(), {"frontend-a", "frontend-b"})
+        self.assertEqual(self.serving_replicas(), {"frontend-0", "frontend-1"})
 
     @DISRUPTIVE
     def test_replica_recovery(self):
-        with stopped("frontend-a"):
-            self.assertEqual(self.serving_replicas(), {"frontend-b"})
-        wait_for(lambda: healthy("frontend-a"), seconds=30)
-        self.assertEqual(self.serving_replicas(), {"frontend-a", "frontend-b"})
+        def scale(count):
+            compose("exec", "-T", "k3s", "kubectl", "scale", "statefulset/frontend", f"--replicas={count}")
+            # HAProxy checks the pod independently of Kubernetes readiness.
+            state = "UP" if count == 2 else "DOWN"
+            metric = 'haproxy_server_status{proxy="replicas",server="frontend-1",state="' + state + '"} 1'
+            wait_for(lambda: metric in compose(
+                "exec", "-T", "prometheus", "wget", "-qO-", "http://10.10.1.8:8405/metrics"
+            ).splitlines(), seconds=60)
+
+        try:
+            scale(1)
+            self.assertEqual(self.serving_replicas(), {"frontend-0"})
+        finally:
+            scale(2)
+        self.assertEqual(self.serving_replicas(), {"frontend-0", "frontend-1"})
 
 
 if __name__ == "__main__":

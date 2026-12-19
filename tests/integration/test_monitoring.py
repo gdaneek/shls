@@ -17,7 +17,7 @@ class Monitoring(unittest.TestCase):
     def test_grafana_reads_metrics_from_all_services(self):
         targets = {"prometheus": 1, "grafana": 1, "linux": 1, "nginx": 1,
                    "postgres": 2, "redis": 1, "rabbitmq": 3, "game-api": 1,
-                   "haproxy": 1, "frontend": 2}
+                   "haproxy": 1, "frontend": 2, "k3s": 1}
         series = {
             ("linux", "node_memory_MemTotal_bytes"): 1,
             ("rabbitmq", "rabbitmq_process_resident_memory_bytes"): 3,
