@@ -77,8 +77,9 @@ socat TCP-LISTEN:13000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -
 `pg_up` и `redis_up` показывают, смог ли экспортёр прочитать статистику
 своего сервиса. По `up` видно, успешно ли Prometheus опросил саму цель.
 
-Создайте партию через интерфейс. После следующего сбора счётчик созданных
-партий вырастет на единицу. История хранится в томе Prometheus семь дней.
+Войдите с [ключом игрока](../development/api.md#вход-на-сайте) и создайте
+партию. После следующего сбора счётчик созданных партий вырастет на единицу.
+История хранится в томе Prometheus семь дней.
 Для автоматической проверки базовых целей через Grafana выполните после первого сбора
 `CHECKERS_MONITORING=1 python3 -B tests/integration/test_monitoring.py -v`.
 Если порт или пароль администратора менялись, передайте тесту действующие
@@ -86,8 +87,8 @@ socat TCP-LISTEN:13000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -
 
 ## Стенд с балансировкой
 
-На стенде T6 доступны также статистика HAProxy, метрики K3s и счётчики каждого
-frontend-пода. Запустите стенд и подключите его к Prometheus из корня проекта.
+На стенде с балансировкой доступны статистика HAProxy, метрики K3s и счётчики
+каждого frontend-пода. Подключите их к запущенному Prometheus из корня проекта.
 
 ```bash
 export COMPOSE_FILE=docker-compose.yml:infra/monitoring/compose.yaml:infra/balancing/ingress.yaml

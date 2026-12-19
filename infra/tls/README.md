@@ -18,7 +18,11 @@ infra/tls/pki.sh rotate
 docker compose up -d --no-deps --force-recreate frontend
 ```
 
-При включённой балансировке `infra/balancing/start.sh` обновляет сертификат HAProxy и перезапускает входной Nginx. Если включён мониторинг, выполните также `docker compose -f docker-compose.yml -f infra/monitoring/compose.yaml up -d --no-deps --force-recreate grafana`. Сверьте номер сертификата Nginx со значением `Active certificate` из вывода `rotate`. Ответ `ready` от `https://localhost:18080/health/ready` подтверждает TLS-соединение от Nginx до HAProxy.
+При включённой балансировке вместо пересоздания `frontend` запустите `infra/balancing/start.sh`. Он обновит сертификат HAProxy и перезапустит входной Nginx. С Graylog добавьте перед командой `CHECKERS_SECURITY_MONITORING=1`.
+
+На [стенде мониторинга](../../docs/guide/architecture/monitoring.md) с тем же `COMPOSE_FILE` выполните `docker compose up -d --no-deps --force-recreate grafana`. Если подключён [Graylog](../../docs/guide/architecture/security-monitoring.md), добавьте `graylog` в конец команды.
+
+Сверьте номер сертификата Nginx со значением `Active certificate` из вывода `rotate`. Ответ `ready` от `https://localhost:18080/health/ready` подтверждает TLS-соединение от Nginx до HAProxy.
 
 ```bash
 openssl s_client -connect localhost:8000 -servername localhost -verify_hostname localhost \

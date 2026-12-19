@@ -11,7 +11,7 @@ digraph Context {
   system [label="Mini Checkers\nигровой сервис", fillcolor="#dfeffa"];
   white -> system [label="создание / ход"];
   black -> system [label="присоединение / ход"];
-  observer -> system [label="просмотр партии и чата"];
+  observer -> system [label="доска, история ходов и чат"];
   registrar -> system [label="регистрация игроков"];
   moderator -> system [label="блокировка участника"];
   admin -> system [label="учётные записи и решения по банам"];
