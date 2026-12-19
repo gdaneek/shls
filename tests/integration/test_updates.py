@@ -56,7 +56,7 @@ class Updates(unittest.TestCase):
         first = time.monotonic()
         self.assertLess(first - start, 4)
         self.assert_snapshot(stream, white["game"])
-        self.assertAlmostEqual(time.monotonic() - first, 5, delta=1.5)
+        self.assertAlmostEqual(time.monotonic() - first, 3, delta=1)
 
         status, _, black = request("POST", path + "/join")
         self.assertEqual(status, 200)
