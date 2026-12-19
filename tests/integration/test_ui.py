@@ -471,6 +471,16 @@ def browser_checks(browser, url, screenshot):
     b.wait("document.querySelector('#turn-badge').textContent === 'Ваш ход'")
     print("PASS stream: join and moves arrive automatically, hidden tab pauses, return refreshes; reload preserves white")
 
+    assert b.js("return location.hash") == "#" + game
+    b.click(".brand")
+    b.wait("!location.hash && document.querySelector('#create')?.getClientRects().length && !document.querySelector('#create').disabled")
+    assert b.js(position) == preview
+    assert b.js("return document.querySelector('#invite').hidden && document.querySelector('#chat').hidden")
+    b.fill("#connect-id", game)
+    b.click("#open")
+    b.wait("document.querySelector('#player-side').textContent === 'Белые' && document.querySelector('#game-version').textContent === '4'")
+    print("PASS navigation: brand opens the lobby, reopening the ID restores the same account and side")
+
     b.new_tab(url)
     assert b.js("return document.querySelector('#account-token').value === ''")
     b.fill("#connect-id", game)
