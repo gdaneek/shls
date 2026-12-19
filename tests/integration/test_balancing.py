@@ -1,6 +1,7 @@
 """Проверяет раздачу статики или чтение партии через HAProxy и два frontend-пода."""
 
 import argparse
+import base64
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -90,10 +91,14 @@ def measure(port, scenario, paths, validate):
 
 def static(port):
     frontend = Path(__file__).resolve().parents[2] / "frontend"
+    css = (frontend / "style.css").read_bytes()
+    for font in (frontend / "fonts").glob("*.woff2"):
+        data = b"data:font/woff2;base64," + base64.b64encode(font.read_bytes())
+        css = css.replace(f"/fonts/{font.name}".encode(), data)
     expected = {
         "/": (frontend / "index.html").read_bytes(),
         "/app.js": (frontend / "app.js").read_bytes(),
-        "/style.css": (frontend / "style.css").read_bytes(),
+        "/style.css": css,
     }
 
     def validate(path, body):

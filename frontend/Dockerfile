@@ -9,6 +9,10 @@ COPY waf/ /etc/nginx/mini-checkers/waf/
 COPY access/ /etc/nginx/mini-checkers/access/
 COPY index.html style.css app.js staff.js /usr/share/nginx/html/
 COPY fonts/ /usr/share/nginx/html/fonts/
+# Keep the board and the subsequent admin sign-in within the shared WAF quota.
+RUN cd /usr/share/nginx/html && for font in fonts/*.woff2; do \
+      sed -i "s|/$font|data:font/woff2;base64,$(base64 -w0 "$font")|" style.css || exit 1; \
+    done
 
 USER 101:101
 EXPOSE 8080

@@ -158,7 +158,7 @@ def http_checks(url, full, http_only=False):
     assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
     assert "font-src 'self'" in headers["Content-Security-Policy"]
     assert headers["Cache-Control"] == "no-store"
-    # A public browser run uses the last three quota slots for login, create and close.
+    # Reserve three quota slots for login, create and close in the browser.
     if full or http_only:
         status, headers, body = fetch(url + "/api/hello")
         assert status == 200 and json.loads(body) == {"message": "hello-world"}
