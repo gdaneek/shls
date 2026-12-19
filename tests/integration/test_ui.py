@@ -261,17 +261,18 @@ def capture_checks(b, url, screenshot):
     b.click('[data-row="0"][data-col="3"]')
     b.wait("document.querySelector('#turn-badge').textContent === 'Продолжите бой'")
     assert b.js("return document.querySelectorAll('.piece.king').length === 1 && document.querySelectorAll('.cell.captured').length === 1")
+    assert b.js("return !!document.querySelector('.piece.king svg')")
     b.command("POST", "/refresh", {})
     b.wait("document.querySelector('#turn-badge').textContent === 'Продолжите бой'")
     assert b.js("return document.querySelector('.selected').dataset.row === '0' && document.querySelector('.selected').dataset.col === '3'")
     assert b.js("return document.querySelector('[data-row=\"5\"][data-col=\"0\"]').disabled")
     screenshot.write_bytes(base64.b64decode(b.command("GET", "/screenshot")))
     b.click('[data-row="4"][data-col="7"]')
-    b.wait("document.querySelector('#game-status').textContent === 'Завершена'")
+    b.wait("document.querySelector('#game-status').textContent === 'Партия завершена'")
     assert b.js("return document.querySelector('#turn-status').textContent === 'Победили белые' && document.querySelectorAll('.cell.captured').length === 0")
     assert b.js("return document.querySelector('#black-count').textContent === '0' && document.querySelector('#white-count').textContent === '2'")
     b.switch(black)
-    b.wait("document.querySelector('#game-status').textContent === 'Завершена'")
+    b.wait("document.querySelector('#game-status').textContent === 'Партия завершена'")
     print("PASS captures UI: compulsory capture, promotion during chain, forced selection after reload, ghost removal, automatic win")
 
     b.switch(white)
@@ -313,7 +314,7 @@ def browser_smoke(b, url):
         assert b.js("return document.querySelectorAll('.piece').length") == 24
         b.click("#finish")
         b.command("POST", "/alert/accept", {})
-        b.wait("document.querySelector('#game-status').textContent === 'Завершена'")
+        b.wait("document.querySelector('#game-status').textContent === 'Партия завершена'")
     print("PASS Firefox: game board and player controls")
 
 
@@ -360,6 +361,12 @@ def browser_checks(browser, url, screenshot):
     assert b.js("return document.querySelector('#leaderboard').hidden") == (not leaders)
     if not leaders:
         assert b.js("return document.querySelector('#leader-note').textContent.includes('Пока нет')")
+    b.click("#show-leaders")
+    b.wait("document.querySelector('#leaders-dialog[open] #leaderboard')")
+    b.click("#close-leaders")
+    b.wait("!document.querySelector('#leaders-dialog').open")
+    standings = "#leaderboard" if leaders else "#leader-note"
+    assert b.js(f"return document.querySelector('{standings}').getClientRects().length")
     assert b.js("return document.querySelectorAll('.cell:not(:disabled)').length === 0")
     assert b.js("""
         const board = document.querySelector('#board').getBoundingClientRect();
@@ -371,11 +378,19 @@ def browser_checks(browser, url, screenshot):
     preview = b.js(position)
     assert preview[0].startswith("a8:") and preview[-1].startswith("h1:")
     color = "return getComputedStyle(document.querySelector('.cell.dark')).backgroundColor"
-    brown = b.js(color)
-    b.click('input[value="green"]')
-    assert b.js(color) != brown and b.js(position) == preview
-    b.click('input[value="brown"]')
-    assert b.js(color) == brown
+    b.click("#show-settings")
+    b.wait("document.querySelector('#settings').open")
+    assert b.js("return document.querySelector('input[name=theme]:checked').value") == "blue"
+    blue = b.js(color)
+    b.click("input[name=theme][value=green]")
+    green = b.js(color)
+    assert green != blue and b.js(position) == preview
+    b.click("input[name=theme][value=brown]")
+    assert b.js(color) not in (blue, green)
+    b.click("input[name=theme][value=blue]")
+    assert b.js(color) == blue and b.js(position) == preview
+    b.click("#settings button")
+    b.wait("!document.querySelector('#settings').open")
     b.click("#switch-game")
     assert b.js("return document.activeElement.id === 'account-token'")
     b.click("#show-rules")
@@ -394,6 +409,11 @@ def browser_checks(browser, url, screenshot):
     assert b.js("return document.querySelectorAll('.cell:not(:disabled)').length") == 0
     assert b.js("return document.querySelector('#player-side').textContent") == "Белые"
     assert b.js("return !document.body.textContent.includes(JSON.parse(sessionStorage.getItem('mini-checkers:player:' + document.querySelector('#game-id').value)).player_token) && !location.href.includes('token') && localStorage.length === 0")
+    b.js("navigator.clipboard.writeText = async text => { window.__copied = text; }")
+    b.click("#copy-id")
+    b.wait("window.__copied === document.querySelector('#game-id').value")
+    b.click("#copy-link")
+    b.wait("window.__copied === location.origin + '/#' + document.querySelector('#game-id').value")
     print("PASS UI: invalid ID, create, initial board, waiting state, credentials private")
 
     # Use the UI's noopener link: the new tab must not inherit white's key.
@@ -474,10 +494,11 @@ def browser_checks(browser, url, screenshot):
     live = b.js(position)
     b.click("#replay-first")
     assert b.js(position) == preview
+    assert b.js("return document.querySelector('#match').hidden && document.querySelector('#return-live').getClientRects().length")
     assert b.js("return document.querySelector('#finish').disabled && !document.querySelector('.cell:enabled')")
     b.click("#return-live")
     assert b.js(position) == live
-    assert b.js("return !document.querySelector('#finish').disabled && !!document.querySelector('.cell:enabled')")
+    assert b.js("return document.querySelector('#finish:enabled')?.getClientRects().length && !!document.querySelector('.cell:enabled')")
     print("PASS replay: a player cannot move or resign while viewing an earlier position")
 
     assert b.js("return location.hash") == "#" + game
@@ -492,7 +513,7 @@ def browser_checks(browser, url, screenshot):
 
     b.new_tab(url)
     assert b.js("return document.querySelector('#account-token').value === ''")
-    b.fill("#connect-id", game)
+    b.fill("#connect-id", url + "/#" + game)
     b.click("#open")
     b.wait("document.querySelector('#player-side').textContent === 'Зритель'")
     assert b.js("return document.querySelector('#finish').disabled && document.querySelectorAll('.cell:not(:disabled)').length === 0")
@@ -504,15 +525,15 @@ def browser_checks(browser, url, screenshot):
     b.click("#join")
     b.wait("document.querySelector('#message').textContent.includes('нельзя занять место')")
     assert b.js("return document.querySelector('#player-side').textContent") == "Зритель"
-    print("PASS UI: spectator watches without account key; third join fails without changing role")
+    print("PASS UI: spectator opens the shared link without a key; third join fails without changing role")
 
     b.switch(black)
     b.click("#finish")
     b.command("POST", "/alert/accept", {})
-    b.wait("document.querySelector('#game-status').textContent === 'Завершена'")
+    b.wait("document.querySelector('#game-status').textContent === 'Партия завершена'")
     assert b.js("return document.querySelector('#turn-status').textContent") == "Победили белые"
     b.switch(white)
-    b.wait("document.querySelector('#game-status').textContent === 'Завершена'")
+    b.wait("document.querySelector('#game-status').textContent === 'Партия завершена'")
     assert b.js("return document.querySelectorAll('.cell:not(:disabled)').length === 0")
     assert b.js("return document.querySelector('#chat-form').hidden && document.querySelectorAll('#chat-log p').length === 1")
     trace_requests(b)

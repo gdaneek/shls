@@ -55,6 +55,13 @@ def replay_checks(b, url, _):
         b.click("#replay-prev")
         check_board(b, boards[1])
         b.wait("document.querySelector('#return-live')?.getClientRects().length")
+        assert b.js("return document.querySelector('#match').hidden")
+        b.click("#show-leaders")
+        b.wait("document.querySelector('#leaders-dialog[open] #leaderboard')")
+        b.click("#close-leaders")
+        b.wait("!document.querySelector('#leaders-dialog').open")
+        assert b.js("""return !document.querySelector('#leaderboard').getClientRects().length
+            && !document.querySelector('#reload-leaders').getClientRects().length""")
         play(3)
         b.wait("""document.querySelector('#move-list button[data-turn="3"]')""")
         check_board(b, boards[1])
@@ -62,13 +69,14 @@ def replay_checks(b, url, _):
         assert b.js(f"return document.querySelector('{current}')?.textContent.trim()") == "c3-d4"
         b.click("#return-live")
         check_board(b, boards[3])
+        assert b.js("return document.querySelector('#match #refresh:enabled')?.getClientRects().length")
 
         for turn in range(4, len(TURNS) + 1):
             play(turn)
-        b.wait("document.querySelector('#game-status').textContent === 'Завершена'")
+        b.wait("document.querySelector('#game-status').textContent === 'Партия завершена'")
         check_board(b, boards[-1])
         b.new_tab(link)
-        b.wait("document.querySelector('#game-status').textContent === 'Завершена'")
+        b.wait("document.querySelector('#game-status').textContent === 'Партия завершена'")
         b.wait(f"document.querySelectorAll('#move-list button').length === {len(TURNS)}")
         reads = "return performance.getEntriesByType('resource').filter(e => e.name.includes('/moves')).length"
         assert b.js(reads) == 1
@@ -81,6 +89,9 @@ def replay_checks(b, url, _):
         b.wait(f"document.querySelector('{series}')?.textContent.trim() === 'h4:f6:d8:a5'")
         b.click(series)
         check_board(b, boards[19])
+        assert b.js("""return document.querySelector('.piece.king svg') &&
+            document.querySelectorAll('.cell.played').length === 2 &&
+            document.querySelector('#replay-controls').getBoundingClientRect().bottom <= innerHeight""")
         key(b, "ArrowLeft")
         check_board(b, boards[18])
         key(b, "ArrowRight")
