@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.1.0
+
+### Added
+
+- Move-by-move replay with a shortcut back to the live position.
+- Shareable game links that spectators can open directly or paste into the lobby.
+- C++ HTTP tests for account permissions, move history and bans using a temporary PostgreSQL database in CI.
+
+### Changed
+
+- A lighter board and simpler game and replay panels. Board settings and the leaderboard are now in the header.
+- Expanded C++ tests for captures, promotion, game state and event processing. Consolidated overlapping Python integration checks.
+
+### Fixed
+
+- Clicking the Mini Checkers logo now returns to the lobby. Reopening a game link restores the player's seat when the tab still has its key.
+
 ## 3.0.0
 
 ### Added
