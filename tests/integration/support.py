@@ -2,9 +2,11 @@
 Помогают создавать тестовые партии, ждать восстановления и возвращать остановленные контейнеры.
 """
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from functools import lru_cache
+from http.client import HTTPSConnection, HTTPException
 import json
+from math import ceil
 import os
 from pathlib import Path
 import signal
@@ -12,6 +14,8 @@ import ssl
 import subprocess
 import time
 import unittest
+from urllib.parse import urlsplit
+from uuid import UUID
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVICES = (
@@ -21,6 +25,48 @@ SERVICES = (
 BROKERS = ("rabbitmq", "rabbitmq-2", "rabbitmq-3")
 DISRUPTIVE = unittest.skipUnless(
     os.environ.get("CHECKERS_DISRUPTIVE") == "1", "set CHECKERS_DISRUPTIVE=1 on a demo stack")
+
+
+def is_initial_game(state, game_id):
+    expected = dict(game_id=game_id, status="waiting", version=1, current_turn="white", winner=None,
+                    board=[".b.b.b.b", "b.b.b.b.", ".b.b.b.b", "........",
+                           "........", "w.w.w.w.", ".w.w.w.w", "w.w.w.w."])
+    return isinstance(state, dict) and all(k in state and state[k] == v for k, v in expected.items())
+
+
+def p95(samples):
+    return sorted(samples)[ceil(len(samples) * 0.95) - 1] if samples else None
+
+
+def measure_request(url, method="GET", token=None, timeout=2):
+    """Direct HTTPS only. No environment proxies or redirects with credentials."""
+    target = urlsplit(url)
+    if target.scheme != "https" or not target.hostname or target.username is not None:
+        raise RuntimeError("Expected an HTTPS URL without credentials")
+    headers = {"Authorization": f"Bearer {player_access_key()}"} if method == "POST" else {}
+    if token:
+        headers["X-Player-Token"] = token
+    try:
+        with closing(HTTPSConnection(target.netloc, timeout=timeout, context=client_tls())) as conn:
+            conn.request(method, target.path, headers=headers)
+            response = conn.getresponse()
+            return response.status, response.read(), response.getheader("X-Frontend-Pod", "")
+    except (OSError, HTTPException, ValueError) as error:
+        raise RuntimeError(f"{method} failed ({type(error).__name__})") from None
+
+
+def create_probe_game(url, timeout=2):
+    status, body, _ = measure_request(url, "POST", timeout=timeout)
+    if status != 201:
+        raise RuntimeError(f"Cannot create game: HTTP {status}")
+    try:
+        created = json.loads(body)
+        game_id, token = str(UUID(created["game_id"])), created["player_token"]
+        if not isinstance(token, str) or not token:
+            raise ValueError
+        return game_id, token
+    except (AttributeError, KeyError, TypeError, ValueError):
+        raise RuntimeError("Invalid game credentials") from None
 
 
 def run(*args, input_text=None, timeout=30, check=True, env=None):
@@ -137,17 +183,6 @@ def joined_game():
     if status != 200:
         raise AssertionError(f"joining test game returned HTTP {status}")
     return game, white["player_token"], black["player_token"]
-
-
-def seed_position(game, pieces, turn="white"):
-    board = ["."] * 64
-    assert turn in {"white", "black"}
-    for row, col, piece in pieces:
-        assert 0 <= row < 8 and 0 <= col < 8 and (row + col) % 2 and piece in "wbWB"
-        board[row * 8 + col] = piece
-    sql(f"UPDATE games SET board = '{''.join(board)}', current_turn = '{turn}', "
-        f"version = version + 1 WHERE id = '{game}'")
-    redis("DEL", f"game:{game}")
 
 
 def outbox_empty(game):
