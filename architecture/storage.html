@@ -48,8 +48,9 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Меню навигации">
-              <p class="caption" role="heading"><span class="caption-text">Архитектура проекта</span></p>
+              <p class="caption" role="heading"><span class="caption-text">Документация проекта</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../development/setup.html">Локальный запуск на Linux</a></li>
 <li class="toctree-l1"><a class="reference internal" href="overview.html">Архитектура и компоненты</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../development/api.html">Игра и HTTP API</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">PostgreSQL и кеш</a><ul>
@@ -151,7 +152,7 @@
 и закрытыми комментариями. Представление <code class="docutils literal notranslate"><span class="pre">ban_history</span></code> вычисляет статус
 при чтении. Проверка доступа <code class="docutils literal notranslate"><span class="pre">is_banned</span></code> учитывает только действующие
 блокировки, поэтому для истечения срока не нужен фоновый процесс.</p>
-<p>Для <a class="reference internal" href="../development/api.html#id11"><span class="std std-ref">таблицы лидеров</span></a> API
+<p>Для <a class="reference internal" href="../development/api.html#id13"><span class="std std-ref">таблицы лидеров</span></a> API
 группирует завершённые партии по имени игрока одним запросом к PostgreSQL.
 Проверка имён обеих сторон исключает игры с самим собой и записи
 с неизвестным участником.</p>

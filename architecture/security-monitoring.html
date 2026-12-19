@@ -48,8 +48,9 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Меню навигации">
-              <p class="caption" role="heading"><span class="caption-text">Архитектура проекта</span></p>
+              <p class="caption" role="heading"><span class="caption-text">Документация проекта</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../development/setup.html">Локальный запуск на Linux</a></li>
 <li class="toctree-l1"><a class="reference internal" href="overview.html">Архитектура и компоненты</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../development/api.html">Игра и HTTP API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="storage.html">PostgreSQL и кеш</a></li>
@@ -59,9 +60,9 @@
 <li class="toctree-l1"><a class="reference internal" href="service-levels.html">Уровень обслуживания и наблюдаемость</a></li>
 <li class="toctree-l1"><a class="reference internal" href="monitoring.html">Технический мониторинг</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Журналы и уведомления в Graylog</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="#linux">Первый запуск на Linux</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id1">Что видно на стенде</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id2">Откуда приходят записи</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id1">Вход в Graylog</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id2">Что видно на стенде</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id3">Откуда приходят записи</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../api/library_root.html">Документация API</a></li>
@@ -97,50 +98,34 @@
 можно найти записи конкретного контейнера, в <strong>Alerts</strong> — сбои на входе
 в игру и срабатывания ограничения запросов. MongoDB хранит настройки Graylog,
 OpenSearch — индексы. Их порты доступны только внутри подсистемы мониторинга.</p>
-<section id="linux">
-<h2>Первый запуск на Linux<a class="headerlink" href="#linux" title="Ссылка на этот заголовок"></a></h2>
-<p>Заполните корневой <code class="docutils literal notranslate"><span class="pre">.env</span></code> для <a class="reference internal" href="monitoring.html"><span class="std std-doc">стенда мониторинга</span></a>. Добавьте
-<code class="docutils literal notranslate"><span class="pre">GRAYLOG_PASSWORD_SECRET</span></code> из вывода <code class="docutils literal notranslate"><span class="pre">openssl</span> <span class="pre">rand</span> <span class="pre">-hex</span> <span class="pre">48</span></code> и сохраните это
-значение для следующих запусков. Выберите пароль пользователя <code class="docutils literal notranslate"><span class="pre">admin</span></code>.
-Следующая команда читает его без вывода на экран. Запишите полученный
-хеш из первого столбца в <code class="docutils literal notranslate"><span class="pre">GRAYLOG_ROOT_PASSWORD_SHA2</span></code> в том же <code class="docutils literal notranslate"><span class="pre">.env</span></code>.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">read</span><span class="w"> </span>-rsp<span class="w"> </span><span class="s1">'Пароль Graylog: '</span><span class="w"> </span>GRAYLOG_ADMIN_PASSWORD<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">echo</span>
-<span class="nb">printf</span><span class="w"> </span><span class="s1">'%s'</span><span class="w"> </span><span class="s2">"</span><span class="nv">$GRAYLOG_ADMIN_PASSWORD</span><span class="s2">"</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>sha256sum
-<span class="nb">export</span><span class="w"> </span>GRAYLOG_ADMIN_PASSWORD
-</pre></div>
-</div>
-<p>Из корня проекта выполните:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>infra/tls/pki.sh<span class="w"> </span>init
-install<span class="w"> </span>-d<span class="w"> </span>-m<span class="w"> </span><span class="m">0700</span><span class="w"> </span>.local/security<span class="w"> </span>build/monitoring
-install<span class="w"> </span>-d<span class="w"> </span>-m<span class="w"> </span><span class="m">0733</span><span class="w"> </span>.local/security/syslog
-install<span class="w"> </span>-d<span class="w"> </span>-m<span class="w"> </span><span class="m">0755</span><span class="w"> </span>build/monitoring/balancing
-<span class="nb">export</span><span class="w"> </span><span class="nv">COMPOSE_FILE</span><span class="o">=</span>docker-compose.yml:infra/monitoring/compose.yaml:infra/security/compose.yaml:infra/security/logging.yaml
-docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--wait<span class="w"> </span>notifications<span class="w"> </span>mongodb<span class="w"> </span>opensearch<span class="w"> </span>graylog
-python3<span class="w"> </span>infra/security/configure.py
-docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build<span class="w"> </span>--wait
-infra/postgres/configure-monitoring.sh
-</pre></div>
-</div>
+<section id="id1">
+<h2>Вход в Graylog<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h2>
+<p>После <a class="reference internal" href="../development/setup.html"><span class="std std-doc">запуска игры</span></a> откройте
+<a class="reference external" href="https://localhost:9000">Graylog</a> с доверенным проектным CA.
+Логин <code class="docutils literal notranslate"><span class="pre">admin</span></code>, пароль хранится в <code class="docutils literal notranslate"><span class="pre">.local/security/graylog.password</span></code>.
+Если в <code class="docutils literal notranslate"><span class="pre">.env</span></code> задан <code class="docutils literal notranslate"><span class="pre">GRAYLOG_ROOT_PASSWORD_SHA2</span></code>, перед вызовом <code class="docutils literal notranslate"><span class="pre">infra/init.sh</span></code>
+проверьте, что в файле с правами <code class="docutils literal notranslate"><span class="pre">600</span></code> сохранён соответствующий пароль.
+Сам хеш для входа в веб-интерфейс не подходит.</p>
+<p>Контейнер <code class="docutils literal notranslate"><span class="pre">graylog-setup</span></code> дожидается HTTPS-интерфейса, настраивает вход
+syslog, извлечение полей Nginx и два правила уведомлений. Код выхода 0
+означает успешную настройку. После этого Compose запускает приложение.
+Журнал настройки доступен по команде <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">logs</span> <span class="pre">graylog-setup</span></code>.
+Настройки и индексы сохраняются в именованных томах.</p>
 <p>Если OpenSearch сообщит о низком <code class="docutils literal notranslate"><span class="pre">vm.max_map_count</span></code>, проверьте параметр
 командой <code class="docutils literal notranslate"><span class="pre">sysctl</span> <span class="pre">vm.max_map_count</span></code>. Документация OpenSearch указывает
 значение 262144 или выше. <a class="reference external" href="https://docs.opensearch.org/2.19/install-and-configure/install-opensearch/index/#important-settings">Настройки OpenSearch</a></p>
-<p>Порядок важен при первом запуске. После настройки входа Graylog сможет
-принять и стартовые журналы приложения. Настройки и индексы сохраняются
-в именованных томах. Повторный запуск <code class="docutils literal notranslate"><span class="pre">configure.py</span></code> обновляет правила.
-Веб-интерфейс доступен на <code class="docutils literal notranslate"><span class="pre">https://localhost:9000</span></code> с проектным CA.
-Если порт изменён в <code class="docutils literal notranslate"><span class="pre">.env</span></code>, укажите фактический адрес в <code class="docutils literal notranslate"><span class="pre">GRAYLOG_URL</span></code>
-перед запуском скрипта настройки или теста.</p>
 <p>Если VPN блокирует опубликованный порт Docker, задайте в <code class="docutils literal notranslate"><span class="pre">.env</span></code>
 <code class="docutils literal notranslate"><span class="pre">GRAYLOG_HTTP_EXTERNAL_URI=https://localhost:19000/</span></code> до запуска Graylog.
-В отдельном терминале с тем же <code class="docutils literal notranslate"><span class="pre">COMPOSE_FILE</span></code> откройте локальный TLS-туннель:</p>
+После изменения параметра выполните <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span> <span class="pre">-d</span> <span class="pre">--wait</span> <span class="pre">--wait-timeout</span> <span class="pre">300</span></code>.
+В отдельном терминале с установленным <code class="docutils literal notranslate"><span class="pre">socat</span></code> откройте локальный TLS-туннель.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>socat<span class="w"> </span>TCP-LISTEN:19000,bind<span class="o">=</span><span class="m">127</span>.0.0.1,reuseaddr,fork<span class="w"> </span><span class="s1">'EXEC:docker compose exec -T notifications nc graylog 9000'</span>
 </pre></div>
 </div>
 <p>Для браузера используйте <code class="docutils literal notranslate"><span class="pre">https://localhost:19000</span></code>, а в терминале настройки
-и проверок экспортируйте <code class="docutils literal notranslate"><span class="pre">GRAYLOG_URL=https://localhost:19000</span></code>.</p>
+и проверок задайте <code class="docutils literal notranslate"><span class="pre">GRAYLOG_URL=https://localhost:19000</span></code> и <code class="docutils literal notranslate"><span class="pre">GRAYLOG_ADMIN_PASSWORD</span></code>.</p>
 </section>
-<section id="id1">
-<h2>Что видно на стенде<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h2>
+<section id="id2">
+<h2>Что видно на стенде<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
 <p>У строки Nginx Graylog сначала отделяет JSON от префикса syslog, затем
 извлекает поля <code class="docutils literal notranslate"><span class="pre">http_method</span></code>, <code class="docutils literal notranslate"><span class="pre">http_path</span></code> и числовой <code class="docutils literal notranslate"><span class="pre">http_status</span></code>.</p>
 <table class="docutils align-default">
@@ -150,21 +135,25 @@ infra/postgres/configure-monitoring.sh
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">application_name:&quot;mini-checkers-event-worker-1&quot;</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">application_name:&quot;mini-checkers-frontend-1&quot;</span> <span class="pre">AND</span> <span class="pre">http_event:http_access</span></code></p></td>
+<td><p>Только запросы на входе. У реплик собственные журналы, включая проверки HAProxy.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">application_name:&quot;mini-checkers-event-worker-1&quot;</span></code></p></td>
 <td><p>Сообщения обработчика игровых событий. При другом имени проекта подставьте имя контейнера из <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">ps</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">http_event:http_access</span> <span class="pre">AND</span> <span class="pre">http_status:(502</span> <span class="pre">OR</span> <span class="pre">504)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">http_event:http_access</span> <span class="pre">AND</span> <span class="pre">http_status:(502</span> <span class="pre">OR</span> <span class="pre">504)</span></code></p></td>
 <td><p>Nginx получил ошибку шлюза при обращении к приложению. Правило <strong>Mini Checkers: upstream failure</strong> отправляет POST на <code class="docutils literal notranslate"><span class="pre">/alert</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">http_event:http_access</span> <span class="pre">AND</span> <span class="pre">http_status:429</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">http_event:http_access</span> <span class="pre">AND</span> <span class="pre">http_status:429</span></code></p></td>
 <td><p>WAF ограничил запрос клиента. Правило <strong>Mini Checkers: WAF rate limit</strong> отправляет POST на <code class="docutils literal notranslate"><span class="pre">/warning</span></code>.</p></td>
 </tr>
 </tbody>
 </table>
 <p>Graylog проверяет последнюю минуту раз в минуту. Получатель работает
 внутри стенда. Время и результат обработки POST видны в его журнале.
-Для проверки в новой оболочке снова задайте <code class="docutils literal notranslate"><span class="pre">COMPOSE_FILE</span></code> и экспортируйте
-<code class="docutils literal notranslate"><span class="pre">GRAYLOG_ADMIN_PASSWORD</span></code> с паролем администратора, как при первом запуске.</p>
+При смене локального порта передайте тесту <code class="docutils literal notranslate"><span class="pre">GRAYLOG_PORT</span></code>. Для локального
+адреса тест читает пароль из <code class="docutils literal notranslate"><span class="pre">.local/security/graylog.password</span></code>.
+При явном <code class="docutils literal notranslate"><span class="pre">GRAYLOG_URL</span></code> нужна переменная <code class="docutils literal notranslate"><span class="pre">GRAYLOG_ADMIN_PASSWORD</span></code>.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>docker<span class="w"> </span>compose<span class="w"> </span>logs<span class="w"> </span>--since<span class="w"> </span>10m<span class="w"> </span>notifications
 <span class="nv">CHECKERS_SECURITY_MONITORING</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/test_security_monitoring.py<span class="w"> </span>-v
 </pre></div>
@@ -173,28 +162,25 @@ infra/postgres/configure-monitoring.sh
 чтобы воспроизвести оба условия. Тест останавливает и возвращает Game API,
 вызывает лимит WAF и дожидается ответов <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/alert</span> <span class="pre">204</span></code> и <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/warning</span> <span class="pre">204</span></code>.</p>
 </section>
-<section id="id2">
-<h2>Откуда приходят записи<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
-<p>Драйвер Docker syslog передаёт записи через Unix-сокет в
-<code class="docutils literal notranslate"><span class="pre">.local/security/syslog</span></code>. Nginx в сервисе <code class="docutils literal notranslate"><span class="pre">notifications</span></code> пересылает их на
-внутренний UDP-вход Graylog и принимает HTTP-уведомления. Внешнего порта syslog
-нет. Недоступность входа Graylog может привести к потере датаграмм.
-Доступ к каталогу сокета на хосте ограничен владельцем <code class="docutils literal notranslate"><span class="pre">.local/security</span></code>.
-Сам Nginx отправляет в Graylog копию журнала доставки. Его диагностические
-ошибки доступны через <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">logs</span> <span class="pre">notifications</span></code>.</p>
-<p>Для дополнительного стенда с балансировкой выполните
-<code class="docutils literal notranslate"><span class="pre">CHECKERS_SECURITY_MONITORING=1</span> <span class="pre">infra/balancing/start.sh</span></code> после основного запуска.
-Узел K3s пишет через тот же сокет. Fluent Bit читает файлы подов frontend,
-его экспортёра и HAProxy из тома узла. В поле <code class="docutils literal notranslate"><span class="pre">message</span></code> сохраняется путь
-к файлу с именами пода и контейнера.</p>
+<section id="id3">
+<h2>Откуда приходят записи<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
+<p>Драйвер Docker syslog передаёт записи на <code class="docutils literal notranslate"><span class="pre">10.10.5.2:1514/udp</span></code> в сети
+<code class="docutils literal notranslate"><span class="pre">security</span></code>. Порт syslog не публикуется на хосте. При недоступности
+Graylog возможна потеря датаграмм. Nginx в сервисе <code class="docutils literal notranslate"><span class="pre">notifications</span></code>
+принимает уведомления по HTTP и отправляет копию журнала доставки в Graylog.
+Диагностика доступна через <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">logs</span> <span class="pre">notifications</span></code>.</p>
+<p>Fluent Bit в контейнере <code class="docutils literal notranslate"><span class="pre">pod-logs</span></code> читает журналы двух подов Nginx
+из тома <code class="docutils literal notranslate"><span class="pre">/var/log/pods</span></code>. Docker передаёт их в Graylog через syslog.
+Для поиска используйте <code class="docutils literal notranslate"><span class="pre">application_name:&quot;mini-checkers-pod-logs-1&quot;</span></code>.
+Путь <code class="docutils literal notranslate"><span class="pre">pod_log</span></code> в сообщении содержит имя пода.</p>
 <p>Если на машине включены таймер бэкапов или проектный firewall, их сообщения
 пишутся в systemd journal. Чтобы передавать новые записи при демонстрации,
 запустите соответствующую команду на хосте. Для чтения журнала ядра нужны
 права на этот журнал.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>journalctl<span class="w"> </span>--user<span class="w"> </span>-fu<span class="w"> </span>mini-checkers-backup.service<span class="w"> </span>-n<span class="w"> </span><span class="m">0</span><span class="w"> </span>-o<span class="w"> </span>cat<span class="w"> </span><span class="p">|</span>
-<span class="w">  </span>logger<span class="w"> </span>--rfc5424<span class="w"> </span>--socket<span class="w"> </span>.local/security/syslog/input.sock<span class="w"> </span>--tag<span class="w"> </span>checkers-backup
+<span class="w">  </span>logger<span class="w"> </span>--rfc5424<span class="w"> </span>--udp<span class="w"> </span>--server<span class="w"> </span><span class="m">10</span>.10.5.2<span class="w"> </span>--port<span class="w"> </span><span class="m">1514</span><span class="w"> </span>--tag<span class="w"> </span>checkers-backup
 journalctl<span class="w"> </span>-kf<span class="w"> </span>-n<span class="w"> </span><span class="m">0</span><span class="w"> </span>-o<span class="w"> </span>cat<span class="w"> </span>--grep<span class="o">=</span><span class="s1">'mc-fw-drop:'</span><span class="w"> </span><span class="p">|</span>
-<span class="w">  </span>logger<span class="w"> </span>--rfc5424<span class="w"> </span>--socket<span class="w"> </span>.local/security/syslog/input.sock<span class="w"> </span>--tag<span class="w"> </span>checkers-firewall
+<span class="w">  </span>logger<span class="w"> </span>--rfc5424<span class="w"> </span>--udp<span class="w"> </span>--server<span class="w"> </span><span class="m">10</span>.10.5.2<span class="w"> </span>--port<span class="w"> </span><span class="m">1514</span><span class="w"> </span>--tag<span class="w"> </span>checkers-firewall
 </pre></div>
 </div>
 </section>

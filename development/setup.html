@@ -1,0 +1,192 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="ru" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Локальный запуск на Linux &mdash; Mini Checkers — документация</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=e59714d7" />
+      <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="../_static/collapsible-lists/css/tree_view.css?v=a885cde7" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=f5f217e7" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=372fde1a"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/translations.js?v=cd1d70c9"></script>
+      <script src="../_static/collapsible-lists/js/CollapsibleLists.compressed.js?v=73120307"></script>
+      <script src="../_static/collapsible-lists/js/apply-collapsible-lists.js?v=660e4f45"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Алфавитный указатель" href="../genindex.html" />
+    <link rel="search" title="Поиск" href="../search.html" />
+    <link rel="next" title="Архитектура и компоненты" href="../architecture/overview.html" />
+    <link rel="prev" title="Mini Checkers" href="../index.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            Mini Checkers
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Поиск в документации" aria-label="Поиск в документации" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Меню навигации">
+              <p class="caption" role="heading"><span class="caption-text">Документация проекта</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Локальный запуск на Linux</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#id1">Запуск и проверка</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id2">Доступ</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id3">Остановка и повторный запуск</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/overview.html">Архитектура и компоненты</a></li>
+<li class="toctree-l1"><a class="reference internal" href="api.html">Игра и HTTP API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/storage.html">PostgreSQL и кеш</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/events.html">События, outbox и worker</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/security.html">Сегментация и firewall</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/reliability.html">Надёжность и резервные копии</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/service-levels.html">Уровень обслуживания и наблюдаемость</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/monitoring.html">Технический мониторинг</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/security-monitoring.html">Журналы и уведомления в Graylog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../api/library_root.html">Документация API</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Меню навигации для мобильных устройств" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">Mini Checkers</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content style-external-links">
+          <div role="navigation" aria-label="Навигация по страницам">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Локальный запуск на Linux</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/development/setup.md.txt" rel="nofollow"> Просмотреть исходный код страницы</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="linux">
+<h1>Локальный запуск на Linux<a class="headerlink" href="#linux" title="Ссылка на этот заголовок"></a></h1>
+<p>Нужны Docker Engine, Docker Compose с поддержкой <code class="docutils literal notranslate"><span class="pre">include</span></code>, <code class="docutils literal notranslate"><span class="pre">post_start</span></code> и <code class="docutils literal notranslate"><span class="pre">gw_priority</span></code>,
+<code class="docutils literal notranslate"><span class="pre">nftables</span></code>, <code class="docutils literal notranslate"><span class="pre">sudo</span></code>, <code class="docutils literal notranslate"><span class="pre">flock</span></code> и <code class="docutils literal notranslate"><span class="pre">openssl</span></code>. Узел K3s работает в привилегированном
+контейнере. Устанавливать Kubernetes или <code class="docutils literal notranslate"><span class="pre">kubectl</span></code> на хосте не требуется.
+Все команды выполняются из корня проекта.</p>
+<section id="id1">
+<h2>Запуск и проверка<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>infra/init.sh
+infra/firewall/firewall.sh<span class="w"> </span>apply
+docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>--build<span class="w"> </span>-d<span class="w"> </span>--wait<span class="w"> </span>--wait-timeout<span class="w"> </span><span class="m">300</span>
+docker<span class="w"> </span>compose<span class="w"> </span>ps<span class="w"> </span>--all
+docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-T<span class="w"> </span>k3s<span class="w"> </span>kubectl<span class="w"> </span>get<span class="w"> </span>pods
+infra/firewall/firewall.sh<span class="w"> </span>status
+curl<span class="w"> </span>-fsS<span class="w"> </span>--cacert<span class="w"> </span>.local/tls/ca.crt<span class="w"> </span>https://localhost:8000/api/hello
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">infra/init.sh</span></code> готовит сертификаты, заполняет недостающие пароли и сохраняет
+образы для K3s в <code class="docutils literal notranslate"><span class="pre">build/k3s/images/</span></code>. Оба пода Nginx работают от непривилегированного пользователя.
+В выводе <code class="docutils literal notranslate"><span class="pre">kubectl</span></code> у <code class="docutils literal notranslate"><span class="pre">frontend-0</span></code> и <code class="docutils literal notranslate"><span class="pre">frontend-1</span></code> ожидается <code class="docutils literal notranslate"><span class="pre">1/1</span> <span class="pre">Running</span></code>.
+Команда <code class="docutils literal notranslate"><span class="pre">firewall.sh</span> <span class="pre">status</span></code> должна показать таблицу <code class="docutils literal notranslate"><span class="pre">bridge</span> <span class="pre">mini_checkers</span></code>.
+После перезагрузки компьютера повторно примените <a class="reference internal" href="../architecture/security.html"><span class="std std-doc">правила firewall</span></a>.</p>
+<p>Вместе с игрой запускаются балансировщик, две реплики сайта, сбор метрик
+и журналов. В списке контейнеров должны работать 25 сервисов.
+Одноразовый <code class="docutils literal notranslate"><span class="pre">graylog-setup</span></code> завершает работу с кодом 0.
+Ожидаемый ответ на запрос — <code class="docutils literal notranslate"><span class="pre">{&quot;message&quot;:&quot;hello-world&quot;}</span></code>.
+Для <a class="reference internal" href="../architecture/monitoring.html#id2"><span class="std std-ref">проверки распределения запросов</span></a>
+выполните <code class="docutils literal notranslate"><span class="pre">python3</span> <span class="pre">-B</span> <span class="pre">tests/integration/test_balancing.py</span></code>.</p>
+<p>Импортируйте <code class="docutils literal notranslate"><span class="pre">.local/tls/ca.crt</span></code> как доверенный центр сертификации для сайтов
+в тестовом профиле браузера. Откройте <a class="reference external" href="https://localhost:8000/">Mini Checkers</a>.
+По умолчанию сайт доступен только на этом компьютере. Если вы меняли
+<code class="docutils literal notranslate"><span class="pre">API_PORT</span></code> в <code class="docutils literal notranslate"><span class="pre">.env</span></code>, подставьте свой порт вместо 8000.</p>
+</section>
+<section id="id2">
+<h2>Доступ<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
+<ul class="simple">
+<li><p><a class="reference external" href="https://localhost:8000/admin">Управление игрой</a> открывается по ключу
+администратора или регистратора. Порядок создания администратора и выдачи
+ключей игрокам описан в разделе <a class="reference internal" href="api.html#id4"><span class="std std-ref">«Вход на сайте»</span></a>.</p></li>
+<li><p>Для <a class="reference internal" href="api.html#id5"><span class="std std-ref">партии на одном компьютере</span></a> нужны два
+ключа игроков. После создания игры откройте «Вторую вкладку» рядом с ID
+партии и войдите в ней со вторым ключом.</p></li>
+<li><p>В <a class="reference external" href="https://localhost:3000/d/mini-checkers/mini-checkers">Grafana</a> и
+<a class="reference external" href="https://localhost:9000/">Graylog</a> войдите как <code class="docutils literal notranslate"><span class="pre">admin</span></code>. Начальный пароль
+Grafana указан в <code class="docutils literal notranslate"><span class="pre">GRAFANA_ADMIN_PASSWORD</span></code> в <code class="docutils literal notranslate"><span class="pre">.env</span></code>, пароль Graylog хранится
+в <code class="docutils literal notranslate"><span class="pre">.local/security/graylog.password</span></code>. Проверка <a class="reference internal" href="../architecture/monitoring.html"><span class="std std-doc">метрик</span></a>
+и <a class="reference internal" href="../architecture/security-monitoring.html"><span class="std std-doc">журналов</span></a> описана отдельно.</p></li>
+</ul>
+</section>
+<section id="id3">
+<h2>Остановка и повторный запуск<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>docker<span class="w"> </span>compose<span class="w"> </span>logs<span class="w"> </span>-f<span class="w">     </span><span class="c1"># просмотр журналов до Ctrl+C</span>
+docker<span class="w"> </span>compose<span class="w"> </span>down<span class="w">        </span><span class="c1"># остановка с сохранением именованных томов</span>
+docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--wait<span class="w"> </span>--wait-timeout<span class="w"> </span><span class="m">300</span>
+</pre></div>
+</div>
+<p>После правок сайта обновите образ и пересоздайте контейнеры веб-интерфейса.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>infra/init.sh
+docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--no-deps<span class="w"> </span>--force-recreate<span class="w"> </span>--wait<span class="w"> </span>--wait-timeout<span class="w"> </span><span class="m">180</span><span class="w"> </span>k3s<span class="w"> </span>haproxy<span class="w"> </span>frontend
+</pre></div>
+</div>
+<p><a class="reference internal" href="../architecture/reliability.html#id3"><span class="std std-ref">Резервное копирование PostgreSQL</span></a>
+по расписанию включается отдельно.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Нижняя область">
+        <a href="../index.html" class="btn btn-neutral float-left" title="Mini Checkers" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Предыдущая</a>
+        <a href="../architecture/overview.html" class="btn btn-neutral float-right" title="Архитектура и компоненты" accesskey="n" rel="next">Следующая <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Авторские права . </p>
+  </div>
+
+  Собрано при помощи <a href="https://www.sphinx-doc.org/">Sphinx</a> с использованием
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">темы,</a>
+    предоставленной <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

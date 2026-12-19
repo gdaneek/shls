@@ -48,8 +48,9 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Меню навигации">
-              <p class="caption" role="heading"><span class="caption-text">Архитектура проекта</span></p>
+              <p class="caption" role="heading"><span class="caption-text">Документация проекта</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../development/setup.html">Локальный запуск на Linux</a></li>
 <li class="toctree-l1"><a class="reference internal" href="overview.html">Архитектура и компоненты</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../development/api.html">Игра и HTTP API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="storage.html">PostgreSQL и кеш</a></li>
@@ -105,6 +106,8 @@
 корректность ответа, задержка, время доставки события.
 <strong>SLO (Service Level Objective)</strong> — целевое значение SLI с определёнными
 условиями и окном оценки. Ниже заданы внутренние цели проекта.</p>
+<p>В формулировке задания 5 использовано обозначение <code class="docutils literal notranslate"><span class="pre">CLI</span></code> без расшифровки.
+В проекте показатели и цели качества описаны отдельно как SLI и SLO.</p>
 </section>
 <section id="waf">
 <h2>Результаты измерений до включения WAF<a class="headerlink" href="#waf" title="Ссылка на этот заголовок"></a></h2>
@@ -140,7 +143,8 @@
 </table>
 <p>Чтения выполнялись примерно раз в секунду с хоста через HTTP-вход frontend
 (<code class="docutils literal notranslate"><span class="pre">/api</span></code>) с проверкой состояния одной неизменяемой партии. Задержка включает
-прохождение Nginx. Сейчас внешний вход работает по HTTPS и <a class="reference internal" href="security.html"><span class="std std-doc">WAF</span></a>
+прохождение Nginx. Сейчас маршрут включает входной Nginx, HAProxy и реплику
+сайта. Внешний вход работает по HTTPS, а <a class="reference internal" href="security.html"><span class="std std-doc">WAF</span></a>
 пропускает до 20 запросов в минуту с одного IP. При повторе с той же частотой
 часть запросов получит HTTP 429.</p>
 <p>Для восстановления процесс API завершался сигналом SIGTERM. Измерялось время

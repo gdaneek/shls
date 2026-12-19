@@ -26,7 +26,7 @@
     <link rel="index" title="Алфавитный указатель" href="../genindex.html" />
     <link rel="search" title="Поиск" href="../search.html" />
     <link rel="next" title="Игра и HTTP API" href="../development/api.html" />
-    <link rel="prev" title="Mini Checkers" href="../index.html" /> 
+    <link rel="prev" title="Локальный запуск на Linux" href="../development/setup.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -48,11 +48,13 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Меню навигации">
-              <p class="caption" role="heading"><span class="caption-text">Архитектура проекта</span></p>
+              <p class="caption" role="heading"><span class="caption-text">Документация проекта</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../development/setup.html">Локальный запуск на Linux</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Архитектура и компоненты</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#c1">C1: контекст</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#c2">C2: контейнеры</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#kubernetes">Балансировка в Kubernetes</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#id2">Где реализовано</a></li>
 </ul>
 </li>
@@ -109,8 +111,8 @@ API подключаются по HTTPS.</p>
 </section>
 <section id="c2">
 <h2>C2: контейнеры<a class="headerlink" href="#c2" title="Ссылка на этот заголовок"></a></h2>
-<div class="graphviz"><object data="../_images/graphviz-9758d0d51fb606f506bbff89c5e9c14d015442d5.svg" type="image/svg+xml" class="graphviz">
-<p class="warning">Frontend, Game API, PostgreSQL, Redis, RabbitMQ и Event Worker в трёх сетях</p></object></div>
+<div class="graphviz"><object data="../_images/graphviz-c7743e417ce4fbca857e2aaa5b632e4d07c174b0.svg" type="image/svg+xml" class="graphviz">
+<p class="warning">Входной Nginx, HAProxy, два пода Nginx в K3s, API, данные, очередь и мониторинг</p></object></div>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Компонент</p></th>
@@ -119,7 +121,13 @@ API подключаются по HTTPS.</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">frontend</span></code></p></td>
-<td><p>Nginx отдаёт HTML/CSS/JS и проксирует <code class="docutils literal notranslate"><span class="pre">/api/</span></code> в Game API. Вход в игру доступен на <code class="docutils literal notranslate"><span class="pre">127.0.0.1:${API_PORT:-8000}</span></code>.</p></td>
+<td><p>Nginx принимает HTTPS на <code class="docutils literal notranslate"><span class="pre">127.0.0.1:${API_PORT:-8000}</span></code>, проверяет адрес клиента и правила WAF, затем передаёт запрос в HAProxy по TLS.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">haproxy</span></code></p></td>
+<td><p>Распределяет запросы по кругу между двумя подами Nginx и проверяет их работоспособность.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">frontend-0</span></code>, <code class="docutils literal notranslate"><span class="pre">frontend-1</span></code></p></td>
+<td><p>В каждом поде Kubernetes Nginx отдаёт HTML, CSS и JavaScript. Запросы к <code class="docutils literal notranslate"><span class="pre">/api/</span></code> и <code class="docutils literal notranslate"><span class="pre">/hello</span></code> направляет в Game API.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">game-api</span></code></p></td>
 <td><p>C++20/Drogon: правила, авторизация, SQL, Redis и фоновая публикация событий. Единственный прикладной владелец игровых таблиц.</p></td>
@@ -144,13 +152,30 @@ API подключаются по HTTPS.</p>
 </tr>
 </tbody>
 </table>
-<p>В обычном стеке девять контейнеров. <code class="docutils literal notranslate"><span class="pre">postgres-maintenance</span></code> из профиля <code class="docutils literal notranslate"><span class="pre">tools</span></code>
-запускается отдельно для обслуживания БД. API подключается только к выбранному
-primary; после переключения роли узлов могут поменяться.</p>
-<p>Frontend, API и worker запускаются независимо. Обработка события отделена
-от игрового запроса: остановка worker задерживает логирование, но не запись
-партии. Общей транзакции между PostgreSQL, Redis и RabbitMQ нет — для доставки
-используется <a class="reference internal" href="events.html"><span class="std std-doc">outbox</span></a>.</p>
+<p>После <a class="reference internal" href="../development/setup.html"><span class="std std-doc">подготовки окружения</span></a> команда
+<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span></code> запускает 25 постоянных контейнеров.
+Сначала поднимаются получатель уведомлений, MongoDB, OpenSearch и Graylog.
+Одноразовый <code class="docutils literal notranslate"><span class="pre">graylog-setup</span></code> настраивает приём журналов и два правила
+уведомлений. После его выхода с кодом 0 стартуют остальные сервисы.
+<code class="docutils literal notranslate"><span class="pre">postgres-maintenance</span></code> из профиля <code class="docutils literal notranslate"><span class="pre">tools</span></code> запускается отдельно для обслуживания БД.
+API подключается к текущему primary. Узлы PostgreSQL могут меняться ролями.</p>
+<p>Балансировка охватывает сайт. При отказе одной реплики HAProxy отправляет
+новые запросы второй. Входной Nginx, сам HAProxy и Game API работают в одном
+экземпляре каждый.</p>
+</section>
+<section id="kubernetes">
+<h2>Балансировка в Kubernetes<a class="headerlink" href="#kubernetes" title="Ссылка на этот заголовок"></a></h2>
+<p>Compose запускает один узел K3s. Внутри него StatefulSet поддерживает два
+пода Nginx с постоянными именами. Сервис <code class="docutils literal notranslate"><span class="pre">frontend-0</span></code> направляет запросы
+на порт 30080 узла в первый под, <code class="docutils literal notranslate"><span class="pre">frontend-1</span></code> на порту 30081 — во второй.
+HAProxy чередует поды по алгоритму <code class="docutils literal notranslate"><span class="pre">static-rr</span></code> и проверяет каждый запросом <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/</span></code>.
+Порты доступны внутри сети проекта. Оба пода зависят от одного узла K3s.</p>
+<p><a class="reference internal" href="monitoring.html#id2"><span class="std std-ref">Нагрузочная проверка</span></a> считает ответы
+каждого пода по заголовку <code class="docutils literal notranslate"><span class="pre">X-Frontend-Pod</span></code>.</p>
+<p>При старте входной Nginx ждёт готовности HAProxy и Game API.
+Worker зависит от брокеров. Если worker остановится, API продолжит сохранять
+партии, а обработка событий задержится. За доставку из PostgreSQL
+в RabbitMQ отвечает <a class="reference internal" href="events.html"><span class="std std-doc">outbox</span></a>.</p>
 </section>
 <section id="id2">
 <h2>Где реализовано<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
@@ -210,7 +235,7 @@ primary; после переключения роли узлов могут по
 <td><p>Публичные заголовки C++.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">infra/</span></code></p></td>
-<td><p>Схема, firewall, репликация и backup.</p></td>
+<td><p>Запуск Compose, балансировка, схема БД, firewall, репликация, резервные копии, метрики и журналы.</p></td>
 </tr>
 </tbody>
 </table>
@@ -225,7 +250,7 @@ primary; после переключения роли узлов могут по
            </div>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Нижняя область">
-        <a href="../index.html" class="btn btn-neutral float-left" title="Mini Checkers" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Предыдущая</a>
+        <a href="../development/setup.html" class="btn btn-neutral float-left" title="Локальный запуск на Linux" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Предыдущая</a>
         <a href="../development/api.html" class="btn btn-neutral float-right" title="Игра и HTTP API" accesskey="n" rel="next">Следующая <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 

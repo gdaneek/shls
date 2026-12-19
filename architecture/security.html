@@ -48,8 +48,9 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Меню навигации">
-              <p class="caption" role="heading"><span class="caption-text">Архитектура проекта</span></p>
+              <p class="caption" role="heading"><span class="caption-text">Документация проекта</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../development/setup.html">Локальный запуск на Linux</a></li>
 <li class="toctree-l1"><a class="reference internal" href="overview.html">Архитектура и компоненты</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../development/api.html">Игра и HTTP API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="storage.html">PostgreSQL и кеш</a></li>
@@ -96,8 +97,8 @@
 <h1>Сегментация и firewall<a class="headerlink" href="#firewall" title="Ссылка на этот заголовок"></a></h1>
 <section id="id1">
 <h2>Сети и правила<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h2>
-<p>Адреса заданы в <code class="docutils literal notranslate"><span class="pre">docker-compose.yml</span></code>, <code class="docutils literal notranslate"><span class="pre">infra/balancing/compose.yaml</span></code> и
-<code class="docutils literal notranslate"><span class="pre">infra/monitoring/compose.yaml</span></code>. Правила для этих четырёх мостов находятся
+<p>Корневой <code class="docutils literal notranslate"><span class="pre">docker-compose.yml</span></code> подключает файлы игры, балансировки, метрик
+и журналов из <code class="docutils literal notranslate"><span class="pre">infra/</span></code>. Правила для четырёх мостов находятся
 в <code class="docutils literal notranslate"><span class="pre">infra/firewall/mini-checkers.nft</span></code> (таблица <code class="docutils literal notranslate"><span class="pre">bridge</span> <span class="pre">mini_checkers</span></code>).</p>
 <table class="docutils align-default">
 <thead>
@@ -109,7 +110,7 @@
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">public</span></code> / <code class="docutils literal notranslate"><span class="pre">mc-public</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">10.10.1.0/24</span></code></p></td>
-<td><p>API <code class="docutils literal notranslate"><span class="pre">.2</span></code>, frontend <code class="docutils literal notranslate"><span class="pre">.3</span></code>, K3s <code class="docutils literal notranslate"><span class="pre">.4</span></code>, Prometheus <code class="docutils literal notranslate"><span class="pre">.5</span></code>, Nginx Exporter <code class="docutils literal notranslate"><span class="pre">.6</span></code>, Grafana <code class="docutils literal notranslate"><span class="pre">.7</span></code></p></td>
+<td><p>API <code class="docutils literal notranslate"><span class="pre">.2</span></code>, frontend <code class="docutils literal notranslate"><span class="pre">.3</span></code>, K3s <code class="docutils literal notranslate"><span class="pre">.4</span></code>, Prometheus <code class="docutils literal notranslate"><span class="pre">.5</span></code>, Nginx Exporter <code class="docutils literal notranslate"><span class="pre">.6</span></code>, Grafana <code class="docutils literal notranslate"><span class="pre">.7</span></code>, HAProxy <code class="docutils literal notranslate"><span class="pre">.8</span></code>, экспортёры подов <code class="docutils literal notranslate"><span class="pre">.11</span></code> и <code class="docutils literal notranslate"><span class="pre">.12</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">data</span></code> / <code class="docutils literal notranslate"><span class="pre">mc-data</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">10.10.2.0/24</span></code></p></td>
@@ -126,8 +127,7 @@
 </tbody>
 </table>
 <p><code class="docutils literal notranslate"><span class="pre">data</span></code>, <code class="docutils literal notranslate"><span class="pre">messaging</span></code> и <code class="docutils literal notranslate"><span class="pre">monitoring</span></code> — внутренние Docker-сети. По умолчанию
-игра доступна на <code class="docutils literal notranslate"><span class="pre">https://localhost:8000</span></code>, с балансировкой добавляется
-<code class="docutils literal notranslate"><span class="pre">https://localhost:18080</span></code>. <a class="reference internal" href="monitoring.html"><span class="std std-doc">Grafana</span></a> использует
+игра с балансировкой доступна на <code class="docutils literal notranslate"><span class="pre">https://localhost:8000</span></code>. <a class="reference internal" href="monitoring.html"><span class="std std-doc">Grafana</span></a> использует
 <code class="docutils literal notranslate"><span class="pre">https://localhost:3000</span></code>, <a class="reference internal" href="security-monitoring.html"><span class="std std-doc">Graylog</span></a> —
 <code class="docutils literal notranslate"><span class="pre">https://localhost:9000</span></code>. Все эти порты привязаны к <code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code> хоста.</p>
 <table class="docutils align-default">
@@ -138,80 +138,97 @@
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>frontend → API</p></td>
+<tr class="row-even"><td><p>frontend → HAProxy</p></td>
+<td><p>8080</p></td>
+<td><p>ALLOW для HTTPS</p></td>
+</tr>
+<tr class="row-odd"><td><p>HAProxy → K3s</p></td>
+<td><p>30080, 30081</p></td>
+<td><p>ALLOW</p></td>
+</tr>
+<tr class="row-even"><td><p>K3s → API</p></td>
 <td><p>8000</p></td>
 <td><p>ALLOW</p></td>
 </tr>
-<tr class="row-odd"><td><p>frontend → K3s</p></td>
-<td><p>30080</p></td>
-<td><p>ALLOW для HTTPS к HAProxy</p></td>
+<tr class="row-odd"><td><p>frontend → API или напрямую на поды</p></td>
+<td><p>8000, 30080, 30081</p></td>
+<td><p>DROP</p></td>
 </tr>
-<tr class="row-even"><td><p>Узел K3s → API</p></td>
-<td><p>8000</p></td>
-<td><p>ALLOW для запросов от подов frontend</p></td>
+<tr class="row-even"><td><p>Prometheus → K3s</p></td>
+<td><p>6443</p></td>
+<td><p>ALLOW для метрик по HTTPS</p></td>
 </tr>
-<tr class="row-odd"><td><p>API → оба PostgreSQL</p></td>
+<tr class="row-odd"><td><p>Prometheus → HAProxy</p></td>
+<td><p>8405</p></td>
+<td><p>ALLOW</p></td>
+</tr>
+<tr class="row-even"><td><p>API → оба PostgreSQL</p></td>
 <td><p>5432</p></td>
 <td><p>ALLOW</p></td>
 </tr>
-<tr class="row-even"><td><p>PostgreSQL ↔ PostgreSQL</p></td>
+<tr class="row-odd"><td><p>PostgreSQL ↔ PostgreSQL</p></td>
 <td><p>5432</p></td>
 <td><p>ALLOW: репликация/rejoin</p></td>
 </tr>
-<tr class="row-odd"><td><p>maintenance → оба PostgreSQL</p></td>
+<tr class="row-even"><td><p>maintenance → оба PostgreSQL</p></td>
 <td><p>5432</p></td>
 <td><p>ALLOW: обслуживание</p></td>
 </tr>
-<tr class="row-even"><td><p>API → Redis</p></td>
+<tr class="row-odd"><td><p>API → Redis</p></td>
 <td><p>6379</p></td>
 <td><p>ALLOW</p></td>
 </tr>
-<tr class="row-odd"><td><p>API / worker → все RabbitMQ</p></td>
+<tr class="row-even"><td><p>API / worker → все RabbitMQ</p></td>
 <td><p>5672</p></td>
 <td><p>ALLOW</p></td>
 </tr>
-<tr class="row-even"><td><p>RabbitMQ ↔ RabbitMQ</p></td>
+<tr class="row-odd"><td><p>RabbitMQ ↔ RabbitMQ</p></td>
 <td><p>4369, 25672, 35672–35682</p></td>
 <td><p>ALLOW: cluster и CLI</p></td>
 </tr>
-<tr class="row-odd"><td><p>Grafana → Prometheus</p></td>
+<tr class="row-even"><td><p>Grafana → Prometheus</p></td>
 <td><p>9090</p></td>
 <td><p>ALLOW</p></td>
 </tr>
-<tr class="row-even"><td><p>Prometheus → API, K3s, RabbitMQ</p></td>
-<td><p>8000, 6443, 15692 соответственно</p></td>
+<tr class="row-odd"><td><p>Prometheus → API, RabbitMQ</p></td>
+<td><p>8000, 15692 соответственно</p></td>
 <td><p>ALLOW</p></td>
 </tr>
-<tr class="row-odd"><td><p>Prometheus → Grafana, Node Exporter</p></td>
+<tr class="row-even"><td><p>Prometheus → Grafana, Node Exporter</p></td>
 <td><p>3000, 9100 соответственно</p></td>
 <td><p>ALLOW</p></td>
 </tr>
-<tr class="row-even"><td><p>Prometheus → экспортёры Nginx, PostgreSQL, Redis</p></td>
+<tr class="row-odd"><td><p>Prometheus → экспортёры Nginx, PostgreSQL, Redis</p></td>
 <td><p>9113, 9187, 9121 соответственно</p></td>
 <td><p>ALLOW</p></td>
 </tr>
-<tr class="row-odd"><td><p>Экспортёры → свои сервисы</p></td>
-<td><p>Nginx 8082, PostgreSQL 5432, Redis 6379</p></td>
+<tr class="row-even"><td><p>Экспортёры → свои сервисы</p></td>
+<td><p>Nginx 8082, поды 30090 и 30091, PostgreSQL 5432, Redis 6379</p></td>
 <td><p>ALLOW</p></td>
 </tr>
-<tr class="row-even"><td><p>Остальные связи внутри проектных мостов</p></td>
+<tr class="row-odd"><td><p>Остальные связи на четырёх мостах из таблицы выше</p></td>
 <td><p>любые</p></td>
 <td><p>DROP</p></td>
 </tr>
 </tbody>
 </table>
-<p>ARP и ответы установленных соединений разрешены. Чужие мосты пропускаются
+<p>Матрица описывает действующую политику после <code class="docutils literal notranslate"><span class="pre">infra/firewall/firewall.sh</span> <span class="pre">apply</span></code>.
+Проверить её наличие и счётчики можно командой <code class="docutils literal notranslate"><span class="pre">infra/firewall/firewall.sh</span> <span class="pre">status</span></code>.
+ARP и ответы установленных соединений разрешены. Чужие мосты пропускаются
 без фильтрации этой таблицей. Остальной трафик проектных мостов учитывается
 DROP-счётчиком и логируется с ограничением частоты. Worker → PostgreSQL/Redis
 не имеет прямого маршрута: это сегментация, а не доказательство срабатывания DROP.</p>
 <p>В <code class="docutils literal notranslate"><span class="pre">infra/security/compose.yaml</span></code> для Graylog выделены отдельные сети.
-В <code class="docutils literal notranslate"><span class="pre">security</span></code> он связан с получателем уведомлений, во внутренней
-<code class="docutils literal notranslate"><span class="pre">security-data</span></code> — с MongoDB и OpenSearch. Таблица <code class="docutils literal notranslate"><span class="pre">bridge</span> <span class="pre">mini_checkers</span></code>
+В <code class="docutils literal notranslate"><span class="pre">security</span></code> (<code class="docutils literal notranslate"><span class="pre">10.10.5.0/24</span></code>) Graylog <code class="docutils literal notranslate"><span class="pre">.2</span></code> принимает syslog от Docker на UDP 1514
+и отправляет уведомления в <code class="docutils literal notranslate"><span class="pre">notifications</span></code> <code class="docutils literal notranslate"><span class="pre">.3</span></code> по HTTP на порт 8080. Во внутренней сети
+<code class="docutils literal notranslate"><span class="pre">security-data</span></code> Graylog связан с MongoDB и OpenSearch. Таблица <code class="docutils literal notranslate"><span class="pre">bridge</span> <span class="pre">mini_checkers</span></code>
 на эти две сети не распространяется.</p>
 </section>
 <section id="id2">
 <h2>Границы доверия и потеря связи<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
-<p>Frontend принимает внешние запросы по HTTPS и обращается к Game API через внутреннюю сеть.
+<p>Входной Nginx передаёт запрос по HTTPS в HAProxy. В сети <code class="docutils literal notranslate"><span class="pre">public</span></code> HAProxy
+обращается по HTTP к репликам сайта, а они по HTTP к Game API.
+Прямых портов реплик и API на хосте нет.
 API проверяет доменные права и обращается к хранилищам; worker получает только
 события. Сетевая доступность не заменяет авторизацию конкретного игрового действия.</p>
 <p>Если firewall блокирует API → PostgreSQL, процесс API остаётся живым, но
@@ -228,12 +245,21 @@ readiness и запросы, которым нужна БД, возвращаю�
 доступность разрешённых портов, таймауты запрещённых соединений и отсутствие
 маршрутов между сегментами. Если доступен <code class="docutils literal notranslate"><span class="pre">sudo</span> <span class="pre">-n</span> <span class="pre">nft</span></code>, он дополнительно
 проверяет рост DROP-счётчика.</p>
+<p>Чтобы проверить отказ нужного соединения, на отдельном тестовом стенде
+задайте <code class="docutils literal notranslate"><span class="pre">CHECKERS_ACCESS_TOKEN</span></code> с ключом игрока. Тесту нужны права на
+изменение правил через <code class="docutils literal notranslate"><span class="pre">sudo</span> <span class="pre">-n</span> <span class="pre">nft</span></code>. Во время проверки Game API временно
+теряет доступ к PostgreSQL.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">CHECKERS_DISRUPTIVE</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/test_firewall_failure.py<span class="w"> </span>-v
+</pre></div>
+</div>
+<p>Пока соединение заблокировано, проверка готовности Game API возвращает 503.
+Тест удаляет временное правило, дожидается ответа 200 и сверяет исходную политику.</p>
 </section>
 <section id="id3">
 <h2>Прикладные ограничения доступа<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
 <p>На входе Nginx проверяет IP TCP-соединения по <code class="docutils literal notranslate"><span class="pre">frontend/access/clients.conf</span></code>.
-При включённой балансировке тот же Nginx проверяет запрос и передаёт его в HAProxy по TLS.
-Клиенты за NAT видны под адресом трансляции. Оба входа принимают TLS 1.2/1.3.
+После проверок WAF он передаёт запрос в HAProxy по TLS.
+Клиенты за NAT видны под адресом трансляции. Входной Nginx принимает TLS 1.2/1.3.
 Выпуск, замена и отзыв сертификатов описаны в <code class="docutils literal notranslate"><span class="pre">infra/tls/README.md</span></code>.</p>
 <p>При входе и перезагрузке страницы браузер запрашивает <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/me</span></code>
 и показывает доступные действия. Game API заново проверяет ключ и права
@@ -257,7 +283,8 @@ readiness и запросы, которым нужна БД, возвращаю�
 </section>
 <section id="waf">
 <h2>Правила WAF<a class="headerlink" href="#waf" title="Ссылка на этот заголовок"></a></h2>
-<p>Оба входа используют политику из <code class="docutils literal notranslate"><span class="pre">frontend/waf/</span></code>. Квота общая для статики и API.</p>
+<p>Входной Nginx проверяет запросы на порту 8000 по правилам из <code class="docutils literal notranslate"><span class="pre">frontend/waf/</span></code>.
+Статика и API делят одну квоту на IP независимо от выбранного пода.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Условие</p></th>
@@ -276,7 +303,10 @@ readiness и запросы, которым нужна БД, возвращаю�
 </tr>
 </tbody>
 </table>
-<p>Проверка живости frontend выполняется на внутреннем порту 8081. Пользователи за одним NAT делят квоту.</p>
+<p>Квота хранится в общей памяти входного Nginx. Каждый принятый запрос занимает
+одно место на 60 секунд. Перезапуск контейнера сбрасывает счётчик.
+Внутренняя проверка живости frontend на порту 8081 и проверки HAProxy
+на репликах проходят вне этой квоты.</p>
 <p>Открытие потока <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/games/{id}/updates</span></code> расходует один запрос.
 Снимки доски и чата приходят в теле этого ответа. Переподключение,
 ручное обновление, каждый ход и отправка сообщения расходуют по запросу.</p>

@@ -48,8 +48,9 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Меню навигации">
-              <p class="caption" role="heading"><span class="caption-text">Архитектура проекта</span></p>
+              <p class="caption" role="heading"><span class="caption-text">Документация проекта</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../development/setup.html">Локальный запуск на Linux</a></li>
 <li class="toctree-l1"><a class="reference internal" href="overview.html">Архитектура и компоненты</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../development/api.html">Игра и HTTP API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="storage.html">PostgreSQL и кеш</a></li>
@@ -95,7 +96,7 @@
 <h1>События, outbox и worker<a class="headerlink" href="#outbox-worker" title="Ссылка на этот заголовок"></a></h1>
 <section id="id1">
 <h2>Путь события<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h2>
-<div class="graphviz"><object data="../_images/graphviz-63ff7dbb9d144f45e35131caeff9dc9293974313.svg" type="image/svg+xml" class="graphviz">
+<div class="graphviz"><object data="../_images/graphviz-96dfaa7226977ae815589064d5019357d9aa7ad3.svg" type="image/svg+xml" class="graphviz">
 <p class="warning">SQL-коммит, инвалидация Redis, публикация события и обработка worker</p></object></div>
 <ol class="arabic simple">
 <li><p>API фиксирует изменение игры и outbox-событие в одной транзакции.</p></li>
