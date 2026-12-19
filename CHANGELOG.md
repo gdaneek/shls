@@ -16,6 +16,7 @@
 ### Fixed
 
 - Clicking the Mini Checkers logo now returns to the lobby. Reopening a game link restores the player's seat when the tab still has its key.
+- Corrected the first-run instructions for HTTPS, administrator setup and player sign-in. Updated the API and deployment guides.
 
 ## 3.0.0
 
