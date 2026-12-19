@@ -19,6 +19,25 @@
 опубликованную сборку. Создание GitHub Release для существующего тега
 само по себе сайт не обновляет.
 
+## Сборка через Docker
+
+Из корня репозитория выполните команды ниже. Для первой сборки образа нужен
+доступ к репозиториям пакетов Debian и PyPI. Сам сайт собирается без сети.
+
+```bash
+docker build -t mini-checkers-docs:local docs/guide
+mkdir -p build/docs
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  -v "$PWD/docs:/project/docs:ro" \
+  -v "$PWD/README.md:/project/README.md:ro" \
+  -v "$PWD/shls:/project/shls:ro" \
+  -v "$PWD/build/docs:/project/build/docs" \
+  mini-checkers-docs:local
+```
+
+Откройте `build/docs/html/index.html`. Публикация на GitHub Pages при
+локальной сборке не запускается.
+
 ## Сборка через Python
 
 Нужны Python 3.10–3.13 с `venv`, Graphviz (`dot`) и Doxygen (`doxygen`);
@@ -37,5 +56,8 @@ XML сохраняется в `build/docs/doxygen/xml/`, главная стра
 репозитория: `doxygen docs/Doxyfile`. Недокументированные объявления в заголовках
 и ошибки Doxygen останавливают сборку.
 
-Состав сайта задают `docs/guide/index.md` и исключения в `docs/guide/conf.py`.
+Главная страница включает корневой README. Состав сайта задают
+`docs/guide/index.md` и исключения в `docs/guide/conf.py`. В сборку входят
+страницы из оглавления и сгенерированный справочник C++. Локальные отчёты
+`results/` и заметки из `docs/*.md` в сайт не включаются.
 Результат сборки находится в игнорируемом Git каталоге `build/`.

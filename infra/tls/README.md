@@ -4,7 +4,7 @@
 
 ## Первый запуск
 
-До запуска Compose выполните `infra/init.sh`. Для браузера импортируйте `.local/tls/ca.crt` в доверенные центры сертификации тестового профиля. После запуска проверьте HTTPS.
+Выполните `infra/init.sh` до [запуска Compose](../../README.md#первый-запуск-на-своём-компьютере). Для браузера импортируйте `.local/tls/ca.crt` в доверенные центры сертификации тестового профиля. После запуска проверьте HTTPS.
 
 ```bash
 curl --fail --cacert .local/tls/ca.crt --crlfile .local/tls/ca.crl https://localhost:8000/hello
@@ -20,13 +20,17 @@ docker compose up -d --no-deps --force-recreate --wait haproxy frontend grafana 
 
 Если дополнительно запущен K3s, обновите его TLS Secret через `infra/balancing/start.sh`.
 
-Сверьте номер сертификата с `Active certificate` из вывода `rotate`.
-Ответ `ready` подтверждает TLS-соединение от входного Nginx до HAProxy.
+Входной Nginx, HAProxy, Grafana и Graylog используют один сертификат.
+Ответ `ready` подтверждает TLS-соединение от входного Nginx до HAProxy
+и доступность как минимум одной реплики. Сверьте номера сертификатов
+трёх опубликованных портов с `Active certificate` из вывода `rotate`.
 
 ```bash
 curl --fail --cacert .local/tls/ca.crt https://localhost:8000/health/ready
-openssl s_client -connect localhost:8000 -servername localhost -verify_hostname localhost \
-  -CAfile .local/tls/ca.crt -verify_return_error </dev/null | openssl x509 -noout -serial
+for port in 8000 3000 9000; do
+  openssl s_client -connect "localhost:$port" -servername localhost -verify_hostname localhost \
+    -CAfile .local/tls/ca.crt -verify_return_error </dev/null | openssl x509 -noout -serial
+done
 ```
 
 ## Отзыв
