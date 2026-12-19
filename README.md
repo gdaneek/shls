@@ -16,7 +16,10 @@ Mini Checkers — шашки для двоих в браузере. Можно �
 ## Быстрый старт
 
 Для локального запуска нужны Linux, Docker Engine с Compose, `nftables`,
-`sudo`, `flock` и `openssl`. Запустите игру из корня проекта.
+`sudo`, `flock` и `openssl`. Compose запускает узел K3s в привилегированном
+контейнере. [Требования и проверка запуска](https://gdaneek.github.io/shls/development/setup.html).
+
+Запустите игру из корня проекта.
 
 ```bash
 infra/init.sh

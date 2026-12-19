@@ -1,7 +1,9 @@
 # Локальный запуск на Linux
 
 Нужны Docker Engine, Docker Compose с поддержкой `include`, `post_start` и `gw_priority`,
-`nftables`, `sudo`, `flock` и `openssl`. Все команды выполняются из корня проекта.
+`nftables`, `sudo`, `flock` и `openssl`. Узел K3s работает в привилегированном
+контейнере. Устанавливать Kubernetes или `kubectl` на хосте не требуется.
+Все команды выполняются из корня проекта.
 
 ## Запуск и проверка
 
@@ -11,19 +13,22 @@ infra/firewall/firewall.sh apply
 docker compose up --build -d --wait --wait-timeout 300
 docker compose ps --all
 docker compose exec -T k3s kubectl get pods
+infra/firewall/firewall.sh status
 curl -fsS --cacert .local/tls/ca.crt https://localhost:8000/api/hello
 ```
 
 `infra/init.sh` готовит сертификаты, заполняет недостающие пароли и сохраняет
-образы для K3s в `build/k3s/images/`. Compose запускает узел K3s с правами
-`privileged`. Оба пода Nginx работают от непривилегированного пользователя.
+образы для K3s в `build/k3s/images/`. Оба пода Nginx работают от непривилегированного пользователя.
 В выводе `kubectl` у `frontend-0` и `frontend-1` ожидается `1/1 Running`.
-После перезагрузки компьютера повторно примените правила firewall.
+Команда `firewall.sh status` должна показать таблицу `bridge mini_checkers`.
+После перезагрузки компьютера повторно примените [правила firewall](../architecture/security.md).
 
 Вместе с игрой запускаются балансировщик, две реплики сайта, сбор метрик
 и журналов. В списке контейнеров должны работать 25 сервисов.
 Одноразовый `graylog-setup` завершает работу с кодом 0.
 Ожидаемый ответ на запрос — `{"message":"hello-world"}`.
+Для [проверки распределения запросов](../architecture/monitoring.md#проверка-балансировки)
+выполните `python3 -B tests/integration/test_balancing.py`.
 
 Импортируйте `.local/tls/ca.crt` как доверенный центр сертификации для сайтов
 в тестовом профиле браузера. Откройте [Mini Checkers](https://localhost:8000/).
