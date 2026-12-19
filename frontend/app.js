@@ -9,7 +9,8 @@ const preview = [
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const sideName = { white: "Белые", black: "Чёрные" };
 const roleName = { player: "Игрок", registrar: "Регистратор", moderator: "Модератор", admin: "Администратор" };
-const statusName = { waiting: "Ожидание игрока", active: "Идёт игра", finished: "Завершена" };
+const statusName = { waiting: "Ожидание игрока", active: "Идёт игра", finished: "Партия завершена" };
+const gameLink = location.origin + "/#";
 const errors = {
   "a valid bearer access token is required": "Проверьте ключ учётной записи.",
   "insufficient access role": "У этой учётной записи нет прав на действие.",
@@ -275,6 +276,7 @@ function setGame(value) {
     if (value.recent_moves?.length === 0) replay.initial = value.board;
     $("move-list").replaceChildren();
     $("connect-id").value = value.game_id;
+    $("id-details").open = value.status === "waiting";
     $("chat-text").value = "";
   } else if ((game.messages.at(-1)?.id ?? 0) > (value.messages.at(-1)?.id ?? 0)) {
     // Chat advances independently of the board version.
@@ -338,8 +340,7 @@ function legalTarget(row, col) {
 
 function showLobby(visible) {
   $("lobby").hidden = !visible;
-  $("match").hidden = visible;
-  $("switch-game").textContent = !game ? "Партии" : visible ? "Вернуться к партии" : "Другая партия";
+  $("switch-game").textContent = visible && game ? "К партии" : "Партии";
   renderReplay();
   renderChat();
 }
@@ -411,7 +412,7 @@ function renderControls() {
   }
   $("invite").hidden = !game;
   $("refresh").disabled = busy || !game;
-  $("copy-id").disabled = busy || !game;
+  $("copy-id").disabled = $("copy-link").disabled = busy || !game;
   $("finish").hidden = !player;
   $("finish").disabled = busy || !game || !player || stale || game.status === "finished" || replay?.reviewing;
   $("finish").textContent = game?.status === "waiting" ? "Закрыть игру" : "Сдаться";
@@ -422,7 +423,6 @@ function renderControls() {
 }
 
 function moveHint(myTurn) {
-  if (replay?.reviewing) return "";
   if (stale) return "Состояние не подтверждено сервером. Нажмите «Обновить».";
   if (myTurn && game.capture_from) return "Бейте дальше той же шашкой.";
   if (selected) return "Нажмите на подсвеченную клетку.";
@@ -435,11 +435,7 @@ function moveHint(myTurn) {
 function renderTurn(myTurn) {
   let heading = stale ? "Партия недоступна" : "Загружаем партию";
   let badge = "";
-  if (replay?.reviewing) {
-    heading = "Просмотр ходов";
-    const turn = replay.current;
-    badge = turn ? `${sideName[turn.side]} · ${turn.notation}` : "Начальная позиция";
-  } else if (game?.status === "waiting") {
+  if (game?.status === "waiting") {
     heading = "Ждём соперника";
     badge = player ? "Партия создана" : "Просмотр";
   } else if (game?.status === "active" && game.capture_from) {
@@ -450,7 +446,7 @@ function renderTurn(myTurn) {
     badge = myTurn ? "Ваш ход" : (player ? "Ход соперника" : "Просмотр");
   } else if (game?.status === "finished") {
     heading = game.winner ? `Победили ${sideName[game.winner].toLowerCase()}` : "Игра закрыта";
-    badge = game.finish_reason === "ban" ? "Блокировка игрока" : "Завершена";
+    if (game.finish_reason === "ban") badge = "Блокировка игрока";
   }
   $("turn-status").textContent = heading;
   $("turn-badge").textContent = stale ? "Обновите доску" : badge;
@@ -497,7 +493,7 @@ function createCell(row, col, piece, myTurn) {
     if (captured) description += ", побита";
     const disc = document.createElement("span");
     disc.className = `piece ${white ? "white" : "black"}${king ? " king" : ""}`;
-    if (king) disc.textContent = "Д";
+    if (king) disc.append($("crown").content.cloneNode(true));
     disc.setAttribute("aria-hidden", "true");
     cell.append(disc);
   }
@@ -525,8 +521,7 @@ function renderBoard(myTurn) {
     const name = $(side + "-name");
     name.textContent = game?.players?.[side] || sideName[side];
     name.title = name.textContent;
-    const active = replay?.reviewing ? (replay.current?.side ?? "black") !== side :
-      game?.status === "active" && game.current_turn === side;
+    const active = !replay?.reviewing && game?.status === "active" && game.current_turn === side;
     $(side + "-side").classList.toggle("to-move", active);
   }
 }
@@ -536,7 +531,7 @@ function render() {
   renderControls();
   renderReplay();
   renderChat();
-  if (game) renderTurn(myTurn);
+  if (game && !replay?.reviewing) renderTurn(myTurn);
   renderBoard(myTurn);
   syncStatus();
 }
@@ -627,11 +622,18 @@ $("logout").addEventListener("click", () => {
   $("account-token").focus();
 });
 $("reload-leaders").addEventListener("click", loadLeaderboard);
+$("show-leaders").onclick = () => {
+  $("leaders-dialog").append($("leaders"));
+  $("leaders-dialog").showModal();
+};
+$("close-leaders").onclick = () => $("leaders-dialog").close();
+$("leaders-dialog").onclose = () => document.querySelector("aside").append($("leaders"));
+$("show-settings").onclick = () => $("settings").showModal();
 $("show-rules").addEventListener("click", () => $("rules").showModal());
 $("switch-game").addEventListener("click", () => {
   if (game) showLobby($("lobby").hidden);
   message("");
-  ($("lobby").hidden ? $("copy-id") : account ? $("connect-id") : $("account-token")).focus();
+  ($("lobby").hidden ? $("copy-link") : account ? $("connect-id") : $("account-token")).focus();
 });
 
 $("create").addEventListener("click", () => run(async () => {
@@ -640,8 +642,9 @@ $("create").addEventListener("click", () => run(async () => {
 
 $("connect-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const id = $("connect-id").value.trim().toLowerCase();
-  if (!uuid.test(id)) { message("Введите полный ID игры в формате UUID.", "error"); return; }
+  const input = $("connect-id").value.trim();
+  const id = (input.startsWith(gameLink) ? input.slice(gameLink.length) : input).toLowerCase();
+  if (!uuid.test(id)) { message("Введите ID партии или ссылку с этого сайта.", "error"); return; }
   const joining = event.submitter?.id === "join";
   run(async () => {
     const credential = storedPlayer(id);
@@ -750,6 +753,16 @@ $("finish").addEventListener("click", () => {
     message(closing ? "" : "Вы сдались.");
   });
 });
+
+$("copy-link").onclick = async () => {
+  if (!game) return;
+  try {
+    await navigator.clipboard.writeText(gameLink + game.game_id);
+    message("Ссылка скопирована.");
+  } catch {
+    message("Скопируйте ссылку из адресной строки браузера.");
+  }
+};
 
 $("copy-id").addEventListener("click", async () => {
   if (!game) return;
