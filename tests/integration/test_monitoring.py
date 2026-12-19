@@ -1,4 +1,4 @@
-"""Проверяет базовый стенд T9 через источник данных Prometheus в Grafana."""
+"""Проверяет метрики всего стенда через источник данных Prometheus в Grafana."""
 
 import base64
 from collections import defaultdict
@@ -16,7 +16,8 @@ from support import client_tls, compose
 class Monitoring(unittest.TestCase):
     def test_grafana_reads_metrics_from_all_services(self):
         targets = {"prometheus": 1, "grafana": 1, "linux": 1, "nginx": 1,
-                   "postgres": 2, "redis": 1, "rabbitmq": 3, "game-api": 1}
+                   "postgres": 2, "redis": 1, "rabbitmq": 3, "game-api": 1,
+                   "haproxy": 1, "frontend": 2}
         series = {
             ("linux", "node_memory_MemTotal_bytes"): 1,
             ("rabbitmq", "rabbitmq_process_resident_memory_bytes"): 3,
@@ -26,13 +27,18 @@ class Monitoring(unittest.TestCase):
         }
         names = [name for _, name in series]
         names += ["up", "pg_up", "pg_replication_is_replica", "redis_up", "nginx_up"]
-        query = '{__name__=~"' + "|".join(names) + '"}'
+        query = ('{__name__=~"' + "|".join(names) + '"} or '
+                 'haproxy_server_status{proxy="replicas",state="UP"}')
         path = "/api/datasources/proxy/uid/prometheus/api/v1/query?" + urlencode({"query": query})
         password = os.getenv("GRAFANA_ADMIN_PASSWORD") or compose(
             "exec", "-T", "grafana", "printenv", "GF_SECURITY_ADMIN_PASSWORD")
         auth = base64.b64encode(("admin:" + password).encode()).decode()
         port = int(os.getenv("GRAFANA_PORT", 3000))
         with closing(http.client.HTTPSConnection("127.0.0.1", port, timeout=10, context=client_tls())) as conn:
+            conn.request("GET", "/api/dashboards/uid/mini-checkers", headers={"Authorization": "Basic " + auth})
+            dashboard = conn.getresponse()
+            self.assertEqual(dashboard.status, 200, dashboard.reason)
+            self.assertEqual(json.load(dashboard)["dashboard"]["time"]["from"], "now-7d")
             conn.request("GET", path, headers={"Authorization": "Basic " + auth})
             response = conn.getresponse()
             self.assertEqual(response.status, 200, response.reason)
@@ -48,6 +54,8 @@ class Monitoring(unittest.TestCase):
         for job, metric in [("postgres", "pg_up"), ("redis", "redis_up"), ("nginx", "nginx_up")]:
             self.assertEqual(samples[job, metric], [1] * targets[job], metric)
         self.assertEqual(sorted(samples["postgres", "pg_replication_is_replica"]), [0, 1])
+        self.assertEqual(samples["frontend", "nginx_up"], [1, 1])
+        self.assertEqual(samples["haproxy", "haproxy_server_status"], [1, 1])
         for key, count in series.items():
             self.assertEqual(len(samples[key]), count, key)
             self.assertTrue(all(value >= 0 for value in samples[key]), key)
