@@ -379,7 +379,7 @@ drogon::AsyncTask GameApi::SendUpdates(std::string game_id, Response snapshot,
           (*game)["status"] == "finished" || std::chrono::steady_clock::now() >= deadline) {
         co_return;
       }
-      co_await drogon::sleepCoro(loop, std::chrono::seconds(5));
+      co_await drogon::sleepCoro(loop, std::chrono::seconds(3));
       if (connection.expired()) co_return;
       snapshot = co_await GetGame(game_id);
       // Redis and PostgreSQL may resume the coroutine on their own thread.

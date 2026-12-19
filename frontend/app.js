@@ -37,7 +37,7 @@ let player = null;
 let selected = null;
 let busy = false;
 let stale = false;
-const updateInterval = 5000;
+const updateInterval = 3000;
 let retryAt = 0;
 let retryTimer;
 let updates = null;

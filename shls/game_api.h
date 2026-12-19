@@ -169,7 +169,7 @@ class GameApi {
   drogon::Task<Response> GetGame(std::string game_id);
 
   /**
-   * @brief Передаёт состояние партии с чатом по одной строке JSON каждые пять секунд.
+   * @brief Передаёт состояние партии с чатом по одной строке JSON каждые три секунды.
    * @param[in] game_id UUID партии.
    * @param[in] snapshot Первый успешный ответ GetGame.
    * @param[in] stream Поток HTTP-ответа.
