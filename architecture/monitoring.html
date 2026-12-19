@@ -59,6 +59,7 @@
 <li class="toctree-l1"><a class="reference internal" href="service-levels.html">Уровень обслуживания и наблюдаемость</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Технический мониторинг</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#linux">Запуск на Linux</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#mini-checkers">Дашборд Mini Checkers</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#explore">Что посмотреть в Explore</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#id2">Стенд с балансировкой</a></li>
 </ul>
@@ -128,6 +129,21 @@ loopback хоста. Команда <code class="docutils literal notranslate"><
 </div>
 <p>Откройте <code class="docutils literal notranslate"><span class="pre">https://localhost:13000</span></code> с тем же CA. Для проверки через этот адрес
 передайте тесту <code class="docutils literal notranslate"><span class="pre">GRAFANA_PORT=13000</span></code>. Туннель работает до Ctrl+C.</p>
+</section>
+<section id="mini-checkers">
+<h2>Дашборд Mini Checkers<a class="headerlink" href="#mini-checkers" title="Ссылка на этот заголовок"></a></h2>
+<p>На новом стенде откройте <strong>Dashboards → Import</strong> и загрузите
+<code class="docutils literal notranslate"><span class="pre">infra/monitoring/mini-checkers.json</span></code>. Источник Prometheus уже настроен в Compose.</p>
+<p><a class="reference external" href="https://localhost:3000/d/mini-checkers/mini-checkers">Mini Checkers</a> открывается
+за последние 7 дней и обновляется раз в 15 секунд. Для наблюдения за одной
+партией выберите в правом верхнем углу последние 15 минут.</p>
+<p>Карточки «Партии за период» и «Ходы за период» показывают прирост счётчиков
+за выбранное время. В расчёт входят и партии, у которых ещё нет соперника.
+Каждое взятие в серии считается отдельным шагом. Функция <code class="docutils literal notranslate"><span class="pre">increase</span></code> учитывает
+видимые сбросы счётчиков после перезапуска API. Итоги приблизительные,
+поскольку Prometheus опрашивает API с интервалом в 15 секунд.</p>
+<p>На графике «Чтения партий в секунду» отдельные линии показывают частоту
+успешных чтений из Redis и PostgreSQL. В неё входят и обновления доски зрителя.</p>
 </section>
 <section id="explore">
 <h2>Что посмотреть в Explore<a class="headerlink" href="#explore" title="Ссылка на этот заголовок"></a></h2>

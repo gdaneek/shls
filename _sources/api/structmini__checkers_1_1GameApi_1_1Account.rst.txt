@@ -1,0 +1,22 @@
+.. _exhale_struct_structmini__checkers_1_1GameApi_1_1Account:
+
+Struct GameApi::Account
+=======================
+
+- Defined in :ref:`file_shls_game_api.h`
+
+
+Nested Relationships
+--------------------
+
+This struct is a nested type of :ref:`exhale_class_classmini__checkers_1_1GameApi`.
+
+
+Struct Documentation
+--------------------
+
+
+.. doxygenstruct:: mini_checkers::GameApi::Account
+   :project: Mini Checkers
+   :members:
+   :private-members:

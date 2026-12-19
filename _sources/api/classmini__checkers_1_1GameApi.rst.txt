@@ -6,6 +6,16 @@ Class GameApi
 - Defined in :ref:`file_shls_game_api.h`
 
 
+Nested Relationships
+--------------------
+
+
+Nested Types
+************
+
+- :ref:`exhale_struct_structmini__checkers_1_1GameApi_1_1Account`
+
+
 Class Documentation
 -------------------
 

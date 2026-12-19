@@ -29,6 +29,7 @@ Program Listing for File game_state.h
      std::string status;  
      Position position;   
      std::string winner;  
+     std::string finish_reason;  
      int version = 0;     
      std::string white_username;  
      std::string black_username;  
@@ -37,6 +38,7 @@ Program Listing for File game_state.h
    Json::Value ParseJson(const std::string& text);
    std::string Serialize(const Json::Value& value);
    Json::Value CellJson(int index);
+   bool ValidMessageText(const std::string& text);
    std::optional<Cell> ParseCell(const Json::Value& value);
    Json::Value ToJson(const GameState& game);
    Json::Value PlayerJoined(const GameState& game, Side side, const std::string& token);

@@ -98,7 +98,7 @@
 <p>Game API применяет <code class="docutils literal notranslate"><span class="pre">infra/postgres/schema.sql</span></code> при запуске. Один <code class="docutils literal notranslate"><span class="pre">DO</span></code>-блок
 атомарно создаёт таблицы и обновляет старую схему; повторное применение
 допустимо. В образе путь задан через <code class="docutils literal notranslate"><span class="pre">POSTGRES_SCHEMA_FILE</span></code>.</p>
-<div class="graphviz"><object data="../_images/graphviz-c3935637060d550805f89aaa8bf3ec42e4389e16.svg" type="image/svg+xml" class="graphviz">
+<div class="graphviz"><object data="../_images/graphviz-dc22aba28bc2674e6e0cc35e4d9ba97c2606cd84.svg" type="image/svg+xml" class="graphviz">
 <p class="warning">Учётные записи, партии, участники, ходы и события outbox</p></object></div>
 <table class="docutils align-default">
 <thead>
@@ -110,11 +110,17 @@
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">app_users</span></code></p></td>
 <td><p>Уникальное имя, роль и SHA-256 ключа учётной записи. Права этой записи действуют на уровне приложения.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">games</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">user_bans</span></code></p></td>
+<td><p>Игрок, автор, исходная партия, публичная причина, срок и решения администратора.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">games</span></code></p></td>
 <td><p>Доска, статус, очередь, победитель, версия и незаконченная цепочка взятий.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">game_players</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">game_players</span></code></p></td>
 <td><p>Сторона, имя учётной записи и SHA-256 токена. На каждую сторону приходится одна запись.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">game_messages</span></code></p></td>
+<td><p>Сообщения партии с автором, временем отправки и типом. У системных сообщений нет автора.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">moves</span></code></p></td>
 <td><p>История участков хода: координаты 0–63, жертва, превращение.</p></td>
@@ -131,7 +137,20 @@
 учётной записи. Внешний ключ <code class="docutils literal notranslate"><span class="pre">game_players.username</span></code> допускает <code class="docutils literal notranslate"><span class="pre">NULL</span></code>
 для партий, сыгранных до обновления. Восстановить имя по токену
 стороны нельзя.</p>
-<p>Для <a class="reference internal" href="../development/api.html#id2"><span class="std std-ref">таблицы лидеров</span></a> API
+<p>Перед обновлением старой базы завершите партии, в которых ещё играют
+администраторы или бывшие зрители. После обновления играть сможет только
+<code class="docutils literal notranslate"><span class="pre">player</span></code>, а смена роли в открытой партии запрещена.</p>
+<p>Функция <code class="docutils literal notranslate"><span class="pre">issue_ban</span></code> блокирует строку аккаунта, затем строки открытых партий
+в порядке UUID. Создание партии и вход берут совместную блокировку аккаунта.
+В одной транзакции PostgreSQL сохраняет бан и для каждой партии фиксирует
+итог, системное сообщение и событие <code class="docutils literal notranslate"><span class="pre">game.finished</span></code>. После фиксации Game API
+удаляет ключи затронутых партий из Redis.</p>
+<p>При разборе дела <code class="docutils literal notranslate"><span class="pre">review_ban</span></code> блокирует строку дела и ещё раз проверяет срок.
+Первое решение и досрочное снятие сохраняются с раздельными датами, именами
+и закрытыми комментариями. Представление <code class="docutils literal notranslate"><span class="pre">ban_history</span></code> вычисляет статус
+при чтении. Проверка доступа <code class="docutils literal notranslate"><span class="pre">is_banned</span></code> учитывает только действующие
+блокировки, поэтому для истечения срока не нужен фоновый процесс.</p>
+<p>Для <a class="reference internal" href="../development/api.html#id10"><span class="std std-ref">таблицы лидеров</span></a> API
 группирует завершённые партии по имени игрока одним запросом к PostgreSQL.
 Проверка имён обеих сторон исключает игры с самим собой и записи
 с неизвестным участником.</p>
@@ -151,7 +170,7 @@ outbox-события. Удаление партии через публичны
 </section>
 <section id="cache-aside">
 <h2>Cache-aside<a class="headerlink" href="#cache-aside" title="Ссылка на этот заголовок"></a></h2>
-<div class="graphviz"><object data="../_images/graphviz-c45f7918201f03b3bee8a47ed43e62aba5fa2c48.svg" type="image/svg+xml" class="graphviz">
+<div class="graphviz"><object data="../_images/graphviz-ee42fbe825a4c4e8aac6fd46fead78728e5c6c3c.svg" type="image/svg+xml" class="graphviz">
 <p class="warning">Попадание в Redis, заполнение при промахе и обход недоступного кеша</p></object></div>
 <p>Ключ — <code class="docutils literal notranslate"><span class="pre">game:{uuid}</span></code> в нижнем регистре, TTL в Compose — <strong>60 с</strong>.
 <code class="docutils literal notranslate"><span class="pre">X-Cache</span></code> показывает путь чтения:</p>
@@ -163,7 +182,7 @@ outbox-события. Удаление партии через публичны
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">HIT</span></code></p></td>
-<td><p>В кеше есть позиция с <code class="docutils literal notranslate"><span class="pre">rules_version=2</span></code> и полем <code class="docutils literal notranslate"><span class="pre">players</span></code>.</p></td>
+<td><p>В кеше есть позиция с <code class="docutils literal notranslate"><span class="pre">rules_version=2</span></code>, именами игроков и последней страницей чата.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MISS</span></code></p></td>
 <td><p>Нет актуальной записи: чтение PostgreSQL и попытка заполнить Redis.</p></td>
@@ -173,10 +192,16 @@ outbox-события. Удаление партии через публичны
 </tr>
 </tbody>
 </table>
-<p>Redis не сохраняется на диск. Ошибка заполнения/инвалидации не откатывает
-успешную запись БД. TTL и повторная инвалидация publisher уменьшают устаревание,
-но гонка чтения и записи всё ещё возможна. PostgreSQL остаётся источником истины;
-при <a class="reference internal" href="reliability.html"><span class="std std-doc">promotion</span></a> очищаются только ключи <code class="docutils literal notranslate"><span class="pre">game:*</span></code>.</p>
+<p>При промахе API оставляет в Redis уникальную метку на пять секунд.
+Один SQL-запрос читает позицию и чат. Короткий скрипт Lua заменяет метку
+ответом, только если она ещё на месте. Параллельное чтение может вернуть
+более раннее состояние, но после успешного <code class="docutils literal notranslate"><span class="pre">DEL</span></code> уже не запишет его в кеш.</p>
+<p>Новое сообщение сбрасывает кеш без изменения версии доски. Ранние страницы
+чата API читает по индексу <code class="docutils literal notranslate"><span class="pre">game_messages</span> <span class="pre">(game_id,</span> <span class="pre">id)</span></code>.</p>
+<p>Сбой Redis не откатывает запись в PostgreSQL. Если удалить ключ не удалось,
+старый ответ может оставаться в кеше до истечения TTL. Для игровых событий
+publisher повторяет инвалидацию. При <a class="reference internal" href="reliability.html"><span class="std std-doc">promotion</span></a> очищаются
+только ключи <code class="docutils literal notranslate"><span class="pre">game:*</span></code>.</p>
 </section>
 </section>
 

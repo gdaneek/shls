@@ -98,10 +98,12 @@
 игровые события асинхронно.</p>
 <section id="c1">
 <h2>C1: контекст<a class="headerlink" href="#c1" title="Ссылка на этот заголовок"></a></h2>
-<div class="graphviz"><object data="../_images/graphviz-211beb8337d4e7ce187b84bb8f29d1b44d52998d.svg" type="image/svg+xml" class="graphviz">
-<p class="warning">Два игрока и зритель взаимодействуют с Mini Checkers</p></object></div>
-<p>Игрок получает секретный токен своей стороны; зритель читает партию по ID.
-Учётные записи для игры выдаёт администратор. Браузер и клиенты API подключаются через HTTPS.</p>
+<div class="graphviz"><object data="../_images/graphviz-5bcff759b8a2675df1a140ff656b6d03eda3d342.svg" type="image/svg+xml" class="graphviz">
+<p class="warning">Игроки, зритель и служебные роли в Mini Checkers</p></object></div>
+<p>Игрок получает ключ учётной записи от администратора или регистратора.
+При входе в партию API выдаёт отдельный токен стороны. Зритель читает
+партию и чат по ID. Модератор блокирует нарушителя, администратор
+разбирает дело. Браузер и клиенты API подключаются по HTTPS.</p>
 </section>
 <section id="c2">
 <h2>C2: контейнеры<a class="headerlink" href="#c2" title="Ссылка на этот заголовок"></a></h2>
@@ -158,7 +160,7 @@ primary; после переключения роли узлов могут по
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">frontend/</span></code></p></td>
-<td><p>Интерфейс и Nginx; WAF и опрос API раз в 20 с. Скрытая вкладка приостанавливает опрос, при 429 клиент соблюдает <code class="docutils literal notranslate"><span class="pre">Retry-After</span></code>.</p></td>
+<td><p>Интерфейс и Nginx с WAF. Видимая вкладка получает доску и чат каждые 3 секунды по одному HTTP-соединению.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/main.cc</span></code></p></td>
 <td><p>Клиенты БД/кеша, применение схемы, health, запуск HTTP и publisher.</p></td>

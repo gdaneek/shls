@@ -1,0 +1,14 @@
+.. _exhale_function_namespacemini__checkers_1a054a47486abd6496a55c02483bff58e2:
+
+Function mini_checkers::ValidMessageText
+========================================
+
+- Defined in :ref:`file_shls_game_state.h`
+
+
+Function Documentation
+----------------------
+
+
+.. doxygenfunction:: mini_checkers::ValidMessageText(const std::string&)
+   :project: Mini Checkers

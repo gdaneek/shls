@@ -57,6 +57,8 @@ Includes
 
 - ``json/value.h``
 
+- ``memory``
+
 - ``optional``
 
 - ``shls/game_state.h`` (:ref:`file_shls_game_state.h`)
@@ -80,6 +82,8 @@ Namespaces
 Classes
 -------
 
+
+- :ref:`exhale_struct_structmini__checkers_1_1GameApi_1_1Account`
 
 - :ref:`exhale_class_classmini__checkers_1_1GameApi`
 

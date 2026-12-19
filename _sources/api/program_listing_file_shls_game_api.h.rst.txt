@@ -22,6 +22,7 @@ Program Listing for File game_api.h
    
    #include <atomic>
    #include <cstdint>
+   #include <memory>
    #include <optional>
    #include <string>
    #include <string_view>
@@ -47,6 +48,7 @@ Program Listing for File game_api.h
    
      static Response JsonResponse(drogon::HttpStatusCode code, const Json::Value& body);
      static Response ErrorResponse(drogon::HttpStatusCode code, std::string_view message);
+     static std::optional<std::string> NormalizeGameId(std::string id);
      static Response GameNotFound();
      static Response GameChanged();
      static Response ServiceUnavailable(const std::string& reason);
@@ -55,26 +57,55 @@ Program Listing for File game_api.h
      static std::string HashToken(const std::string& token);
      static std::string BearerHash(const Request& request);
      static Response BearerRequired();
+     static bool ValidUsername(const std::string& name);
+   
+     struct Account {
+       std::string username;             
+       std::optional<std::string> role;  
+       bool banned = false;              
+     };
+   
+     drogon::Task<Response> Authenticate(const std::string& token_hash, Account& account);
    
      enum class Access {
-       kPlay,        
-       kManageUsers  
+       kPlay,      
+       kRegister,  
+       kModerate,  
+       kAdmin      
      };
    
      drogon::Task<Response> CheckAccess(std::string token_hash, Access access,
                                         std::string* username = nullptr);
+     drogon::Task<Response> ListUsers(Request request);
      drogon::Task<Response> CreateUser(Request request);
      drogon::Task<Response> ChangeRole(Request request, std::string username);
+   
+     static std::string RequestId(const Request& request);
+     drogon::Task<Response> BanPlayer(Request request, std::string game_id);
+     drogon::Task<Response> BanResponse(Json::Value ban);
+     drogon::Task<Response> ListBans(Request request);
+     drogon::Task<Response> CreateBan(Request request);
+     drogon::Task<Response> ReviewBan(Request request, std::string id);
    
      drogon::Task<Response> CreateGame(Request request);
    
      drogon::Task<Response> JoinGame(Request request, std::string game_id);
    
-     drogon::Task<Response> GetGame(Request request, std::string game_id);
+     drogon::Task<Response> GetGame(std::string game_id);
+   
+     drogon::AsyncTask SendUpdates(std::string game_id, Response snapshot,
+                                   drogon::ResponseStreamPtr stream,
+                                   std::weak_ptr<trantor::TcpConnection> connection);
    
      drogon::Task<Response> MakeMove(Request request, std::string game_id);
    
      drogon::Task<Response> FinishGame(Request request, std::string game_id);
+   
+     drogon::Task<Response> PostMessage(Request request, std::string game_id);
+   
+     enum class History { kMessages, kMoves };
+     drogon::Task<Response> GetHistory(Request request, std::string game_id, History history);
+     drogon::Task<> AttachHistory(Json::Value& state, int last_move = -1);
    
      enum class JoinResult {
        kJoined,     
@@ -82,10 +113,11 @@ Program Listing for File game_api.h
        kNotWaiting  
      };
    
-     drogon::Task<GameState> InsertGame(const std::string& username, const std::string& token,
-                                        const std::string& request_id);
+     drogon::Task<std::optional<GameState>> InsertGame(
+         const std::string& username, const std::string& token, const std::string& request_id);
      drogon::Task<JoinResult> AddOpponent(GameState& game, const std::string& username,
                                           const std::string& token, const std::string& request_id);
+     drogon::Task<bool> LoadSnapshot(const std::string& game_id, Json::Value& body);
      drogon::Task<bool> LoadGame(const std::string& game_id, GameState& game);
      drogon::Task<Json::Value> LoadLeaderboard();
      drogon::Task<std::optional<int>> SaveMove(const GameState& game, Side mover, Move move,
