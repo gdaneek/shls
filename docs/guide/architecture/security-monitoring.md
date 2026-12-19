@@ -18,7 +18,10 @@ docker compose logs graylog-setup
 
 Откройте [Graylog](https://localhost:9000) с доверенным проектным CA.
 Логин `admin`, пароль хранится в `.local/security/graylog.password`.
-При обновлении сохраните этот файл и `.env`.
+При обновлении сохраните этот файл и `.env`. Если в старой установке уже
+задан `GRAYLOG_ROOT_PASSWORD_SHA2`, перед первым вызовом `infra/init.sh`
+поместите соответствующий пароль в этот файл с правами `600`. Хеш
+в `.env` нельзя использовать для входа в веб-интерфейс.
 
 Контейнер `graylog-setup` дожидается HTTPS-интерфейса, настраивает вход
 syslog, извлечение полей Nginx и два правила уведомлений. Код выхода 0
@@ -31,7 +34,8 @@ syslog, извлечение полей Nginx и два правила увед�
 
 Если VPN блокирует опубликованный порт Docker, задайте в `.env`
 `GRAYLOG_HTTP_EXTERNAL_URI=https://localhost:19000/` до запуска Graylog.
-В отдельном терминале откройте локальный TLS-туннель.
+После изменения параметра выполните `docker compose up -d --wait --wait-timeout 300`.
+В отдельном терминале с установленным `socat` откройте локальный TLS-туннель.
 
 ```bash
 socat TCP-LISTEN:19000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -T notifications nc graylog 9000'
@@ -47,13 +51,16 @@ socat TCP-LISTEN:19000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -
 
 | Что искать в Graylog | Как интерпретировать |
 |---|---|
+| `application_name:"mini-checkers-frontend-1" AND http_event:http_access` | Только запросы на входе. У реплик собственные журналы, включая проверки HAProxy. |
 | `application_name:"mini-checkers-event-worker-1"` | Сообщения обработчика игровых событий. При другом имени проекта подставьте имя контейнера из `docker compose ps`. |
 | `http_event:http_access AND http_status:(502 OR 504)` | Nginx получил ошибку шлюза при обращении к приложению. Правило **Mini Checkers: upstream failure** отправляет POST на `/alert`. |
 | `http_event:http_access AND http_status:429` | WAF ограничил запрос клиента. Правило **Mini Checkers: WAF rate limit** отправляет POST на `/warning`. |
 
 Graylog проверяет последнюю минуту раз в минуту. Получатель работает
 внутри стенда. Время и результат обработки POST видны в его журнале.
-При смене локального порта передайте тесту `GRAYLOG_PORT`.
+При смене локального порта передайте тесту `GRAYLOG_PORT`. Для локального
+адреса тест читает пароль из `.local/security/graylog.password`.
+При явном `GRAYLOG_URL` нужна переменная `GRAYLOG_ADMIN_PASSWORD`.
 
 ```bash
 docker compose logs --since 10m notifications

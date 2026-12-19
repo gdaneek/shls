@@ -18,7 +18,8 @@ docker compose up -d --build --wait --wait-timeout 300
 Значение `GRAFANA_ADMIN_PASSWORD` задаёт пароль пользователя `admin`
 при создании тома. Позднее его можно сменить через профиль в Grafana.
 
-Откройте `https://localhost:3000` с доверенным проектным CA и войдите как `admin`.
+Откройте [Grafana](https://localhost:3000) с доверенным проектным CA и войдите как `admin`.
+При изменении `GRAFANA_PORT` в `.env` подставьте новый порт в адрес.
 В **Explore** уже выбран источник **Prometheus**. Интерфейс Grafana привязан к
 loopback хоста. Команда `curl --fail --cacert .local/tls/ca.crt https://localhost:3000/api/health`
 показывает версию Grafana и состояние её базы. Prometheus и экспортёры обслуживают внутренние адреса. При ротации
@@ -37,9 +38,12 @@ socat TCP-LISTEN:13000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -
 
 ## Дашборд Mini Checkers
 
-Источник Prometheus и [дашборд](https://localhost:3000/d/mini-checkers/mini-checkers)
-загружаются автоматически из `infra/monitoring/`. График запросов показывает
-входной Nginx и ответы каждой реплики за секунду.
+Grafana автоматически загружает источник Prometheus и
+[дашборд Mini Checkers](https://localhost:3000/d/mini-checkers/mini-checkers)
+из `infra/monitoring/`. График запросов показывает входной Nginx и ответы
+каждой реплики за секунду. Счётчик входа включает запросы, которые WAF
+отклонил до HAProxy, и служебные обращения к Nginx. Поэтому сумма ответов
+реплик может отличаться от числа входящих запросов.
 
 По умолчанию видны последние 7 дней. Данные обновляются раз в 15 секунд. Для наблюдения за одной
 партией выберите в правом верхнем углу последние 15 минут.
@@ -57,7 +61,8 @@ socat TCP-LISTEN:13000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -
 
 | Запрос PromQL | Что показывает |
 |---|---|
-| `count by (job) (up == 1)` | Число доступных целей. При обычном запуске их 14, включая HAProxy, три Nginx, два PostgreSQL и три RabbitMQ. |
+| `sum(up)` | Число доступных целей. В штатной конфигурации ожидается 14. |
+| `count by (job) (up == 1)` | Доступные цели по группам. По три для Nginx и RabbitMQ, две для PostgreSQL, по одной для Linux, HAProxy, Game API, Prometheus, Grafana и Redis. |
 | `haproxy_server_status{proxy="replicas", state="UP"}` | По одной единице для каждой работающей реплики. |
 | `node_memory_MemAvailable_bytes` | Доступная память Linux-хоста. Node Exporter читает хостовые файловые системы и `/proc/1/net` только для чтения. Его HTTP-порт доступен внутри сети мониторинга. |
 | `pg_replication_is_replica` | Текущий primary возвращает 0, standby — 1. |
@@ -67,8 +72,18 @@ socat TCP-LISTEN:13000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -
 | `mini_checkers_games_created_total`, `mini_checkers_moves_total` | Созданные партии и сохранённые ходы с момента запуска Game API. |
 | `mini_checkers_game_reads_total` | Успешные чтения партии по источнику, `postgres` или `redis`. |
 
-`pg_up` и `redis_up` показывают, смог ли экспортёр прочитать статистику
-своего сервиса. По `up` видно, успешно ли Prometheus опросил саму цель.
+`up` показывает, получил ли Prometheus метрики. Значения `pg_up`, `redis_up`
+и `nginx_up` показывают, смог ли экспортёр опросить свой сервис. У Nginx
+отдельные группы для входа (`nginx`) и реплик (`frontend`). После смены
+адресов старые ряды могут оставаться на графике несколько минут. Текущий
+список целей можно проверить напрямую из контейнера Prometheus.
+
+```bash
+docker compose exec -T prometheus wget -qO- 'http://10.10.4.2:9090/api/v1/targets?state=active' |
+  jq -r '.data.activeTargets[] | [.labels.job, .labels.instance, .health] | @tsv'
+```
+
+Команда использует `jq` на хосте. Прямой порт Prometheus на хосте закрыт.
 
 Войдите с [ключом игрока](../development/api.md#вход-на-сайте) и создайте
 партию. После следующего сбора счётчик созданных партий вырастет на единицу.
@@ -85,7 +100,7 @@ python3 -B tests/integration/test_balancing.py
 ```
 
 Проверка отправляет 12 запросов через входной Nginx на порту 8000.
-В `reads_by_pod` видны обе реплики по заголовку `X-Frontend-Pod`.
+В `reads_by_pod` видны `frontend-a` и `frontend-b` по заголовку `X-Frontend-Pod`.
 Проверка делит с браузером лимит в 20 запросов за минуту на один IP.
 
 ## Дополнительный сценарий с подами K3s
