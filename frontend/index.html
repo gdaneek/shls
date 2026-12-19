@@ -116,23 +116,21 @@
       </section>
     </aside>
 
-    <div class="board-area">
-      <div id="board" role="group"></div>
-      <div id="replay-controls" role="group" aria-label="Просмотр ходов" hidden>
-        <button id="replay-first" type="button" title="Начальная позиция (Home)" aria-label="Начальная позиция">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14m13-14-7 7 7 7"/></svg>
-        </button>
-        <button id="replay-prev" type="button" title="Предыдущий ход (←)" aria-label="Предыдущий ход">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
-        </button>
-        <span id="replay-index"></span>
-        <button id="replay-next" type="button" title="Следующий ход (→)" aria-label="Следующий ход">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
-        </button>
-        <button id="replay-last" type="button" title="Последний ход (End)" aria-label="Последний ход">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M6 5l7 7-7 7"/></svg>
-        </button>
-      </div>
+    <div id="board" role="group"></div>
+    <div id="replay-controls" role="group" aria-label="Просмотр ходов" hidden>
+      <button id="replay-first" type="button" title="Начальная позиция (Home)" aria-label="Начальная позиция">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14m13-14-7 7 7 7"/></svg>
+      </button>
+      <button id="replay-prev" type="button" title="Предыдущий ход (←)" aria-label="Предыдущий ход">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+      </button>
+      <span id="replay-index" aria-live="polite"></span>
+      <button id="replay-next" type="button" title="Следующий ход (→)" aria-label="Следующий ход">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+      <button id="replay-last" type="button" title="Последний ход (End)" aria-label="Последний ход">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M6 5l7 7-7 7"/></svg>
+      </button>
     </div>
 
     <section class="controls panel" aria-label="Управление игрой">
@@ -179,7 +177,6 @@
           <p id="move-hint"></p>
         </div>
         <div class="controls-row">
-          <button id="return-live" type="button" hidden>Вернуться к игре</button>
           <button id="refresh" type="button">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M20 4v6h-6M4 20v-6h6M20 10a8.3 8.3 0 0 0-15-3M4 14a8.3 8.3 0 0 0 15 3"/>
@@ -198,14 +195,15 @@
 
       <section id="history" aria-labelledby="history-title" hidden>
         <div class="chat-heading">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l4 2"/>
-          </svg>
           <h2 id="history-title">Ходы</h2>
           <button id="retry-history" type="button" hidden>Загрузить ещё раз</button>
         </div>
         <p id="history-note" role="status"></p>
         <div id="move-list"></div>
+        <button id="return-live" type="button" hidden>
+          <span id="return-label"></span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-7-7 7 7-7 7"/></svg>
+        </button>
       </section>
 
       <section id="chat" aria-labelledby="chat-title" hidden>
@@ -230,6 +228,12 @@
       </section>
     </section>
   </main>
+
+  <template id="crown">
+    <svg viewBox="0 0 24 24" class="icon" aria-hidden="true">
+      <path d="M4 18 2 6l5 5 5-7 5 7 5-5-2 12Z"/>
+    </svg>
+  </template>
 
   <dialog id="leaders-dialog" aria-labelledby="leaders-title"></dialog>
 
@@ -276,7 +280,7 @@
     </form>
     <p><strong>Ход.</strong> Белые начинают. Шашка ходит на одну клетку вперёд по диагонали. Выберите шашку, затем одну из подсвеченных клеток.</p>
     <p><strong>Взятие.</strong> Бить обязательно. Можно бить и назад. Если после взятия есть ещё бой, продолжайте той же шашкой. Побитые шашки отмечены крестиком и снимаются в конце хода.</p>
-    <p><strong>Дамка.</strong> На последнем ряду шашка становится дамкой (Д), даже во время боя. Дамка ходит и бьёт по всей диагонали.</p>
+    <p><strong>Дамка.</strong> На последнем ряду шашка становится дамкой даже во время боя. Дамка отмечена короной. Она ходит и бьёт по всей диагонали.</p>
     <p class="note">Оба игрока видят доску с одной стороны. Ключ игрока хранится в этой вкладке до её закрытия.</p>
   </dialog>
 </body>

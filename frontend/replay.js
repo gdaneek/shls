@@ -85,7 +85,11 @@ function drawMoves(turns) {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.turn = index + 1;
-    button.textContent = turn.notation;
+    // Wrap long captures between jumps so each square stays readable.
+    for (const square of turn.notation.split(":")) {
+      if (button.hasChildNodes()) button.append(":", document.createElement("wbr"));
+      button.append(square);
+    }
     button.setAttribute("aria-label", `${sideName[turn.side]}, ${turn.notation}`);
     list.append(button);
   });
@@ -98,9 +102,11 @@ function renderReplay() {
   $("retry-history").hidden = !replay?.failed;
   $("history-note").textContent = replay?.failed ? "Не удалось загрузить ходы." :
     replay?.loading ? "Загружаем ходы…" : "";
+  $("match").hidden = !$("lobby").hidden || Boolean(replay?.reviewing);
+  $("id-details").hidden = Boolean(replay?.reviewing);
   $("return-live").hidden = !replay?.reviewing;
   $("return-live").disabled = busy;
-  $("return-live").textContent = game?.status === "finished" ? "К финальной позиции" : "Вернуться к игре";
+  $("return-label").textContent = game?.status === "finished" ? "К финальной позиции" : "Вернуться к игре";
   $("replay-controls").hidden = !visible || !total;
   if ($("replay-controls").hidden) return;
   const index = replay.index;
@@ -115,9 +121,7 @@ function renderReplay() {
     return;
   }
   current.setAttribute("aria-current", "step");
-  const bottom = current.offsetTop + current.offsetHeight;
-  if (current.offsetTop < list.scrollTop) list.scrollTop = current.offsetTop;
-  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+  list.scrollTop = current.offsetTop - (list.clientHeight - current.offsetHeight) / 2;
 }
 
 function browse(index) {

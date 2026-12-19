@@ -340,7 +340,6 @@ function legalTarget(row, col) {
 
 function showLobby(visible) {
   $("lobby").hidden = !visible;
-  $("match").hidden = visible;
   $("switch-game").textContent = visible && game ? "К партии" : "Партии";
   renderReplay();
   renderChat();
@@ -424,7 +423,6 @@ function renderControls() {
 }
 
 function moveHint(myTurn) {
-  if (replay?.reviewing) return "";
   if (stale) return "Состояние не подтверждено сервером. Нажмите «Обновить».";
   if (myTurn && game.capture_from) return "Бейте дальше той же шашкой.";
   if (selected) return "Нажмите на подсвеченную клетку.";
@@ -437,11 +435,7 @@ function moveHint(myTurn) {
 function renderTurn(myTurn) {
   let heading = stale ? "Партия недоступна" : "Загружаем партию";
   let badge = "";
-  if (replay?.reviewing) {
-    heading = "Просмотр ходов";
-    const turn = replay.current;
-    badge = turn ? `${sideName[turn.side]} · ${turn.notation}` : "Начальная позиция";
-  } else if (game?.status === "waiting") {
+  if (game?.status === "waiting") {
     heading = "Ждём соперника";
     badge = player ? "Партия создана" : "Просмотр";
   } else if (game?.status === "active" && game.capture_from) {
@@ -452,7 +446,7 @@ function renderTurn(myTurn) {
     badge = myTurn ? "Ваш ход" : (player ? "Ход соперника" : "Просмотр");
   } else if (game?.status === "finished") {
     heading = game.winner ? `Победили ${sideName[game.winner].toLowerCase()}` : "Игра закрыта";
-    badge = game.finish_reason === "ban" ? "Блокировка игрока" : "Завершена";
+    if (game.finish_reason === "ban") badge = "Блокировка игрока";
   }
   $("turn-status").textContent = heading;
   $("turn-badge").textContent = stale ? "Обновите доску" : badge;
@@ -499,7 +493,7 @@ function createCell(row, col, piece, myTurn) {
     if (captured) description += ", побита";
     const disc = document.createElement("span");
     disc.className = `piece ${white ? "white" : "black"}${king ? " king" : ""}`;
-    if (king) disc.textContent = "Д";
+    if (king) disc.append($("crown").content.cloneNode(true));
     disc.setAttribute("aria-hidden", "true");
     cell.append(disc);
   }
@@ -527,8 +521,7 @@ function renderBoard(myTurn) {
     const name = $(side + "-name");
     name.textContent = game?.players?.[side] || sideName[side];
     name.title = name.textContent;
-    const active = replay?.reviewing ? (replay.current?.side ?? "black") !== side :
-      game?.status === "active" && game.current_turn === side;
+    const active = !replay?.reviewing && game?.status === "active" && game.current_turn === side;
     $(side + "-side").classList.toggle("to-move", active);
   }
 }
@@ -538,7 +531,7 @@ function render() {
   renderControls();
   renderReplay();
   renderChat();
-  if (game) renderTurn(myTurn);
+  if (game && !replay?.reviewing) renderTurn(myTurn);
   renderBoard(myTurn);
   syncStatus();
 }
@@ -640,7 +633,7 @@ $("show-rules").addEventListener("click", () => $("rules").showModal());
 $("switch-game").addEventListener("click", () => {
   if (game) showLobby($("lobby").hidden);
   message("");
-  ($("lobby").hidden ? $("copy-id") : account ? $("connect-id") : $("account-token")).focus();
+  ($("lobby").hidden ? $("copy-link") : account ? $("connect-id") : $("account-token")).focus();
 });
 
 $("create").addEventListener("click", () => run(async () => {
