@@ -339,7 +339,7 @@ function legalTarget(row, col) {
 function showLobby(visible) {
   $("lobby").hidden = !visible;
   $("match").hidden = visible;
-  $("switch-game").textContent = !game ? "Партии" : visible ? "Вернуться к партии" : "Другая партия";
+  $("switch-game").textContent = visible && game ? "К партии" : "Партии";
   renderReplay();
   renderChat();
 }
@@ -627,6 +627,13 @@ $("logout").addEventListener("click", () => {
   $("account-token").focus();
 });
 $("reload-leaders").addEventListener("click", loadLeaderboard);
+$("show-leaders").onclick = () => {
+  $("leaders-dialog").append($("leaders"));
+  $("leaders-dialog").showModal();
+};
+$("close-leaders").onclick = () => $("leaders-dialog").close();
+$("leaders-dialog").onclose = () => document.querySelector("aside").append($("leaders"));
+$("show-settings").onclick = () => $("settings").showModal();
 $("show-rules").addEventListener("click", () => $("rules").showModal());
 $("switch-game").addEventListener("click", () => {
   if (game) showLobby($("lobby").hidden);
