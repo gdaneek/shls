@@ -42,8 +42,9 @@ exercise running services.
 ### Game API with PostgreSQL
 
 Set `-DENABLE_API_TESTS=ON` to build the extra C++ HTTP tests. Run them on
-an isolated Linux runner with port 8000 free. The
-[HTTP test step in CI](../.github/workflows/ci.yml) starts a temporary
+an isolated Linux runner with port 8000 free. On Debian or Ubuntu, install
+`postgresql`, `curl` and `openssl` before running the
+[HTTP test step in CI](../.github/workflows/ci.yml). It starts a temporary
 PostgreSQL cluster with `pg_virtualenv`, creates `mini_checkers_test`, and
 starts the built Game API. Redis and RabbitMQ remain unavailable so the
 tests can check database reads and events awaiting publication.
