@@ -39,6 +39,23 @@ write failures. CTest runs these checks without a Compose stack.
 See [integration checks](../tests/integration/README.md) for tests that
 exercise running services.
 
+### Game API with PostgreSQL
+
+Set `-DENABLE_API_TESTS=ON` to build the extra C++ HTTP tests. Run them on
+an isolated Linux runner with port 8000 free. The
+[HTTP test step in CI](../.github/workflows/ci.yml) starts a temporary
+PostgreSQL cluster with `pg_virtualenv`, creates `mini_checkers_test`, and
+starts the built Game API. Redis and RabbitMQ remain unavailable so the
+tests can check database reads and events awaiting publication.
+
+Use `ctest --test-dir build -LE integration` for the standalone tests and
+`ctest --test-dir build -L integration` inside the temporary environment
+for the HTTP tests. Create a fresh database for each run. The tests create
+accounts, games and bans. Stop the API with SIGTERM and wait for it to
+exit before collecting coverage.
+
+### Offline builds
+
 The first configuration needs network access. For offline builds, prepopulate
 sources and pass standard FetchContent overrides, for example
 `-DFETCHCONTENT_SOURCE_DIR_DROGON=/path/to/drogon` (including its Trantor

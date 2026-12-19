@@ -19,17 +19,37 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential ca-certificates cmake gcovr git \
+            build-essential ca-certificates cmake curl gcovr git openssl postgresql \
             libhiredis-dev libjsoncpp-dev libpq-dev libssl-dev uuid-dev zlib1g-dev
 
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DENABLE_COVERAGE=ON
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
+            -DBUILD_TESTING=ON -DENABLE_COVERAGE=ON -DENABLE_API_TESTS=ON
 
       - name: Build
         run: cmake --build build --parallel 2
 
-      - name: Test
-        run: ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Unit tests
+        run: ctest --test-dir build -LE integration --output-on-failure --no-tests=error
+
+      - name: HTTP tests with a temporary database
+        run: |
+          pg_virtualenv -o listen_addresses=localhost bash -eu <<'EOF'
+          export PGDATABASE=mini_checkers_test
+          createdb "$PGDATABASE"
+          export POSTGRES_DB="$PGDATABASE" POSTGRES_USER="$PGUSER" POSTGRES_PASSWORD="$PGPASSWORD"
+          export POSTGRES_HOST="$PGHOST" POSTGRES_PORT="$PGPORT"
+          # Exercise PostgreSQL fallback and keep events in the outbox.
+          export REDIS_HOST=127.0.0.1 REDIS_PORT=1 RABBITMQ_HOST=127.0.0.1 RABBITMQ_PORT=1
+          export RABBITMQ_PASSWORD="$(openssl rand -hex 32)"
+          build/game-api >build/game-api-test.log 2>&1 &
+          api=$!
+          trap 'kill -TERM "$api" && wait "$api"' EXIT
+          curl -fs --retry 10 --retry-connrefused --retry-delay 1 --max-time 5 \
+            -o /dev/null http://127.0.0.1:8000/health/ready
+          ctest --test-dir build -L integration --output-on-failure --no-tests=error
+          EOF
 
       - name: Coverage report
         run: |
