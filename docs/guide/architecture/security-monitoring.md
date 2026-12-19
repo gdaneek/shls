@@ -5,27 +5,19 @@ Graylog Open собирает stdout и stderr сервисов Mini Checkers. �
 в игру и срабатывания ограничения запросов. MongoDB хранит настройки Graylog,
 OpenSearch — индексы. Их порты доступны только внутри подсистемы мониторинга.
 
-## Первый запуск на Linux
+## Вход в Graylog
 
-Graylog запускается вместе с игрой. Из корня проекта выполните
-
-```bash
-infra/init.sh
-infra/firewall/firewall.sh apply
-docker compose up -d --build --wait --wait-timeout 300
-docker compose logs graylog-setup
-```
-
-Откройте [Graylog](https://localhost:9000) с доверенным проектным CA.
+После [запуска игры](../development/setup.md) откройте
+[Graylog](https://localhost:9000) с доверенным проектным CA.
 Логин `admin`, пароль хранится в `.local/security/graylog.password`.
-При обновлении сохраните этот файл и `.env`. Если в старой установке уже
-задан `GRAYLOG_ROOT_PASSWORD_SHA2`, перед первым вызовом `infra/init.sh`
-поместите соответствующий пароль в этот файл с правами `600`. Хеш
-в `.env` нельзя использовать для входа в веб-интерфейс.
+Если в `.env` задан `GRAYLOG_ROOT_PASSWORD_SHA2`, перед вызовом `infra/init.sh`
+проверьте, что в файле с правами `600` сохранён соответствующий пароль.
+Сам хеш для входа в веб-интерфейс не подходит.
 
 Контейнер `graylog-setup` дожидается HTTPS-интерфейса, настраивает вход
 syslog, извлечение полей Nginx и два правила уведомлений. Код выхода 0
 означает успешную настройку. После этого Compose запускает приложение.
+Журнал настройки доступен по команде `docker compose logs graylog-setup`.
 Настройки и индексы сохраняются в именованных томах.
 
 Если OpenSearch сообщит о низком `vm.max_map_count`, проверьте параметр

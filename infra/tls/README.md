@@ -4,7 +4,7 @@
 
 ## Первый запуск
 
-Выполните `infra/init.sh` до [запуска Compose](../../README.md#первый-запуск-на-своём-компьютере). Для браузера импортируйте `.local/tls/ca.crt` в доверенные центры сертификации тестового профиля. После запуска проверьте HTTPS.
+Выполните `infra/init.sh` до [запуска Compose](../../docs/guide/development/setup.md). Для браузера импортируйте `.local/tls/ca.crt` в доверенные центры сертификации тестового профиля. После запуска проверьте HTTPS.
 
 ```bash
 curl --fail --cacert .local/tls/ca.crt --crlfile .local/tls/ca.crl https://localhost:8000/hello

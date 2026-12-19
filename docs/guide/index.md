@@ -3,8 +3,9 @@
 
 ```{toctree}
 :maxdepth: 2
-:caption: Архитектура проекта
+:caption: Документация проекта
 
+development/setup
 architecture/overview
 development/api
 architecture/storage

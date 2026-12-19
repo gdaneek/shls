@@ -3,18 +3,12 @@
 Prometheus раз в 15 секунд собирает метрики приложения и инфраструктуры.
 Grafana читает их из Prometheus. Оба сервиса входят в обычный запуск игры.
 
-## Запуск на Linux
+## Вход в Grafana
 
-```bash
-infra/init.sh
-infra/firewall/firewall.sh apply
-docker compose up -d --build --wait --wait-timeout 300
-```
-
-На новой установке PostgreSQL создаёт роль `mini_checkers_monitor` с правами
-`pg_monitor`. Если том уже существовал до подключения мониторинга, после
-старта выполните `infra/postgres/configure-monitoring.sh`. Снова запустите этот
-скрипт при смене `POSTGRES_EXPORTER_PASSWORD` после обновления контейнеров.
+При [запуске](../development/setup.md) PostgreSQL использует роль
+`mini_checkers_monitor` с правами `pg_monitor` для сбора метрик.
+Если роль отсутствует или изменился `POSTGRES_EXPORTER_PASSWORD`, после
+обновления контейнеров выполните `infra/postgres/configure-monitoring.sh`.
 Значение `GRAFANA_ADMIN_PASSWORD` задаёт пароль пользователя `admin`
 при создании тома. Позднее его можно сменить через профиль в Grafana.
 
