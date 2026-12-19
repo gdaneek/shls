@@ -4,7 +4,7 @@
 
 ### Changed
 
-- The default Compose stack now routes HTTPS requests through the WAF and HAProxy to two Nginx replicas. Game API still runs as a single instance.
+- The default Compose stack routes HTTPS requests through the WAF and HAProxy to two Nginx pods in Kubernetes (K3s). Both use the same Game API.
 - Prometheus, Grafana and Graylog start with the game. Grafana loads the seven-day dashboard with per-replica traffic, and Graylog configures log collection and two alerts.
 - Run `infra/init.sh` before upgrading. Keep the existing `.env`, `.local/` and data volumes. For databases created without monitoring, run `infra/postgres/configure-monitoring.sh` after startup.
 

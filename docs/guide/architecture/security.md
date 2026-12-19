@@ -8,26 +8,24 @@
 
 | Сеть / мост | Подсеть | Узлы: последний октет |
 |---|---|---|
-| `public` / `mc-public` | `10.10.1.0/24` | API `.2`, frontend `.3`, K3s `.4` при отдельном запуске, Prometheus `.5`, Nginx Exporter `.6`, Grafana `.7`, HAProxy `.8`, реплики `.9` и `.10`, их экспортёры `.11` и `.12` |
+| `public` / `mc-public` | `10.10.1.0/24` | API `.2`, frontend `.3`, K3s `.4`, Prometheus `.5`, Nginx Exporter `.6`, Grafana `.7`, HAProxy `.8`, экспортёры подов `.11` и `.12` |
 | `data` / `mc-data` | `10.10.2.0/24` | API `.2`, PostgreSQL `.3` и `.5`, Redis `.4`, maintenance `.6`, экспортёры PostgreSQL `.8` и `.9`, Redis Exporter `.10` |
 | `messaging` / `mc-msg` | `10.10.3.0/24` | API `.2`, RabbitMQ `.3` / `.5` / `.6`, worker `.4`, Prometheus `.7` |
 | `monitoring` / `mc-monitor` | `10.10.4.0/24` | Prometheus `.2`, Grafana `.3`, Node Exporter `.4`, экспортёры PostgreSQL `.10` и `.11`, Redis Exporter `.12` |
 
 `data`, `messaging` и `monitoring` — внутренние Docker-сети. По умолчанию
-игра с балансировкой доступна на `https://localhost:8000`. Сценарий K3s добавляет
-`https://localhost:18080`. [Grafana](monitoring.md) использует
+игра с балансировкой доступна на `https://localhost:8000`. [Grafana](monitoring.md) использует
 `https://localhost:3000`, [Graylog](security-monitoring.md) —
 `https://localhost:9000`. Все эти порты привязаны к `127.0.0.1` хоста.
 
 | Новое соединение | TCP-порт назначения | Решение |
 |---|---|---|
 | frontend → HAProxy | 8080 | ALLOW для HTTPS |
-| HAProxy → обе реплики | 8080 | ALLOW |
-| Обе реплики → API | 8000 | ALLOW |
-| frontend → API или напрямую на реплики | 8000, 8080 | DROP |
+| HAProxy → K3s | 30080, 30081 | ALLOW |
+| K3s → API | 8000 | ALLOW |
+| frontend → API или напрямую на поды | 8000, 30080, 30081 | DROP |
+| Prometheus → K3s | 6443 | ALLOW для метрик по HTTPS |
 | Prometheus → HAProxy | 8405 | ALLOW |
-| frontend → K3s | 30080 | ALLOW для HTTPS к HAProxy |
-| Узел K3s → API | 8000 | ALLOW для запросов от подов frontend |
 | API → оба PostgreSQL | 5432 | ALLOW |
 | PostgreSQL ↔ PostgreSQL | 5432 | ALLOW: репликация/rejoin |
 | maintenance → оба PostgreSQL | 5432 | ALLOW: обслуживание |
@@ -35,10 +33,10 @@
 | API / worker → все RabbitMQ | 5672 | ALLOW |
 | RabbitMQ ↔ RabbitMQ | 4369, 25672, 35672–35682 | ALLOW: cluster и CLI |
 | Grafana → Prometheus | 9090 | ALLOW |
-| Prometheus → API, K3s, RabbitMQ | 8000, 6443, 15692 соответственно | ALLOW |
+| Prometheus → API, RabbitMQ | 8000, 15692 соответственно | ALLOW |
 | Prometheus → Grafana, Node Exporter | 3000, 9100 соответственно | ALLOW |
 | Prometheus → экспортёры Nginx, PostgreSQL, Redis | 9113, 9187, 9121 соответственно | ALLOW |
-| Экспортёры → свои сервисы | Nginx 8082, PostgreSQL 5432, Redis 6379 | ALLOW |
+| Экспортёры → свои сервисы | Nginx 8082, поды 30090 и 30091, PostgreSQL 5432, Redis 6379 | ALLOW |
 | Остальные связи на четырёх мостах из таблицы выше | любые | DROP |
 
 Матрица описывает действующую политику после `infra/firewall/firewall.sh apply`.
@@ -83,7 +81,7 @@ readiness и запросы, которым нужна БД, возвращаю�
 
 На входе Nginx проверяет IP TCP-соединения по `frontend/access/clients.conf`.
 После проверок WAF он передаёт запрос в HAProxy по TLS.
-Клиенты за NAT видны под адресом трансляции. Оба входа принимают TLS 1.2/1.3.
+Клиенты за NAT видны под адресом трансляции. Входной Nginx принимает TLS 1.2/1.3.
 Выпуск, замена и отзыв сертификатов описаны в `infra/tls/README.md`.
 
 При входе и перезагрузке страницы браузер запрашивает `GET /api/me`
@@ -108,9 +106,8 @@ readiness и запросы, которым нужна БД, возвращаю�
 
 ## Правила WAF
 
-Основной порт 8000 и дополнительный порт 18080 сценария K3s обслуживает
-один входной Nginx с правилами из `frontend/waf/`. Квота общая для обоих
-портов, статики и API. Увеличение числа реплик сайта не меняет квоту.
+Входной Nginx проверяет запросы на порту 8000 по правилам из `frontend/waf/`.
+Статика и API делят одну квоту на IP независимо от выбранного пода.
 
 | Условие | Ответ |
 |---|---|

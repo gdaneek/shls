@@ -1,6 +1,6 @@
 # Локальный запуск на Linux
 
-Нужны Docker Engine, Docker Compose с поддержкой `include` и `gw_priority`,
+Нужны Docker Engine, Docker Compose с поддержкой `include`, `post_start` и `gw_priority`,
 `nftables`, `sudo`, `flock` и `openssl`. Все команды выполняются из корня проекта.
 
 ## Запуск и проверка
@@ -10,10 +10,14 @@ infra/init.sh
 infra/firewall/firewall.sh apply
 docker compose up --build -d --wait --wait-timeout 300
 docker compose ps --all
+docker compose exec -T k3s kubectl get pods
 curl -fsS --cacert .local/tls/ca.crt https://localhost:8000/api/hello
 ```
 
-`infra/init.sh` готовит сертификаты и заполняет недостающие пароли.
+`infra/init.sh` готовит сертификаты, заполняет недостающие пароли и сохраняет
+образы для K3s в `build/k3s/images/`. Compose запускает узел K3s с правами
+`privileged`. Оба пода Nginx работают от непривилегированного пользователя.
+В выводе `kubectl` у `frontend-0` и `frontend-1` ожидается `1/1 Running`.
 После перезагрузки компьютера повторно примените правила firewall.
 
 Вместе с игрой запускаются балансировщик, две реплики сайта, сбор метрик
@@ -48,6 +52,12 @@ docker compose down        # остановка с сохранением име
 docker compose up -d --wait --wait-timeout 300
 ```
 
-Для пересборки добавьте `--build` к `docker compose up`.
+После правок сайта обновите образ и пересоздайте контейнеры веб-интерфейса.
+
+```bash
+infra/init.sh
+docker compose up -d --no-deps --force-recreate --wait --wait-timeout 180 k3s haproxy frontend
+```
+
 [Резервное копирование PostgreSQL](../architecture/reliability.md#политика-резервного-копирования)
 по расписанию включается отдельно.

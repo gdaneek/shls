@@ -12,12 +12,13 @@ digraph MiniCheckers {
     color="#a7c1d4"; style="rounded";
     frontend [label="Nginx · WAF\nIP, TLS, квота"];
     haproxy [label="HAProxy\nround robin"];
-    a [label="frontend-a\nNginx"];
-    b [label="frontend-b\nNginx"];
+    a [label="frontend-0\nNginx · K3s"];
+    b [label="frontend-1\nNginx · K3s"];
     api [label="Game API\nC++20 · Drogon", fillcolor="#dfeffa"];
     {rank=same; a; b;}
     frontend -> haproxy [label="HTTPS :8080"];
-    haproxy -> {a b};
+    haproxy -> a [label=":30080"];
+    haproxy -> b [label=":30081"];
     {a b} -> api [label="HTTP :8000"];
   }
 
@@ -44,7 +45,7 @@ digraph MiniCheckers {
     color="#a7c1d4"; style="rounded";
     node [fillcolor="#edf7f5"];
     grafana [label="Grafana"];
-    prom [label="Prometheus\n14 целей · каждые 15 с"];
+    prom [label="Prometheus\n15 целей · каждые 15 с"];
     exporters [label="7 экспортёров\nLinux, 3 Nginx, 2 PostgreSQL, Redis"];
     grafana -> prom [label="PromQL"];
     prom -> exporters [label="метрики"];
