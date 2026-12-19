@@ -33,7 +33,7 @@ body {
 h1, h2, p, fieldset { margin: 0; }
 a { color: var(--link); text-decoration: none; }
 a:hover { color: #a2d6ff; }
-button, input { color: inherit; font: inherit; }
+button, input, select, textarea { color: inherit; font: inherit; }
 button {
   display: inline-flex;
   align-items: center;
@@ -89,6 +89,11 @@ input[type="radio"] {
 }
 input[type="radio"]:checked { box-shadow: 0 0 0 2px #2a2927, 0 0 0 4px #bbb9b4; }
 input[type="radio"]:hover { filter: brightness(1.2); }
+#account { display: flex; align-items: center; gap: 18px; }
+#account-name { display: block; max-width: 18vw; overflow: hidden; text-overflow: ellipsis; }
+#account-role { display: block; font-size: 13px; color: var(--muted); }
+#logout { color: var(--link); font-size: 15px; }
+#logout:hover { color: white; }
 
 /* Game table */
 main {
@@ -113,7 +118,7 @@ aside {
   margin-top: 6vh;
   max-height: calc(90vh - 90px);
 }
-.variant, .players > div, .status, .player, .copy, .controls-row, dialog form {
+.variant, .players > div, .status, .player, .copy, .controls-row, #rules form, .actions {
   display: flex;
   align-items: center;
 }
@@ -238,9 +243,9 @@ aside {
 .controls { align-self: center; }
 h1, h2 { font-weight: 300; font-size: 26px; }
 h1 { padding: 16px; border-bottom: 1px solid var(--edge); text-align: center; }
-.create-game, #connect-form, .turn { padding: 20px 22px; }
+#login-form, #new-game, #connect-form, .turn, #restricted { padding: 20px 22px; }
 label { display: block; font-size: 15px; margin-bottom: 7px; }
-input:not([type="radio"]) {
+input:not([type="radio"]), select, dialog textarea {
   width: 100%;
   min-width: 0;
   height: 40px;
@@ -250,12 +255,12 @@ input:not([type="radio"]) {
   background: #1b1a19;
 }
 input::placeholder { color: #96938e; }
-input:not([type="radio"]):focus { border-color: var(--link); outline: none; }
+input:not([type="radio"]):focus, select:focus, dialog textarea:focus { border-color: var(--link); outline: none; }
 .key { position: relative; }
 .key .icon { position: absolute; top: 10px; left: 11px; color: var(--muted); pointer-events: none; }
 .key #account-token { padding-left: 40px; }
 .controls :is(#lobby, #match) button { width: 100%; min-height: 42px; }
-#create, #join {
+.primary, #join {
   margin-top: 13px;
   background: #454441;
   box-shadow: 0 2px 3px #0003;
@@ -264,8 +269,8 @@ input:not([type="radio"]):focus { border-color: var(--link); outline: none; }
   color: #fff;
 }
 #join:enabled:hover { background: #53524f; }
-#create { background: #548a27; }
-#create:enabled:hover { background: #609d2c; }
+.primary { background: #548a27; }
+.primary:enabled:hover { background: #609d2c; }
 .note { text-align: center; margin-top: 9px; }
 #connect-form { border-top: 1px solid var(--edge); padding-bottom: 12px; }
 #open { color: var(--link); margin-top: 6px; font-size: 15px; }
@@ -320,11 +325,23 @@ dialog {
   color: inherit;
 }
 dialog::backdrop { background: #000a; }
-dialog form { justify-content: space-between; }
-dialog button { width: 36px; height: 36px; }
-dialog button:hover { background: var(--edge); }
+#rules form { justify-content: space-between; }
+#rules button { width: 36px; height: 36px; }
+#rules button:hover { background: var(--edge); }
 dialog p { margin-top: 18px; }
 dialog .note { padding-top: 16px; border-top: 1px solid var(--edge); text-align: left; }
+
+/* Moderation */
+dialog textarea { display: block; height: auto; padding-block: 9px; resize: vertical; }
+.actions { justify-content: flex-end; gap: 12px; margin-top: 20px; }
+.actions button { padding: 10px 15px; margin: 0; text-transform: none; }
+.actions button:not(.primary, .danger):enabled:hover { background: var(--edge); }
+#judge-help { margin: 0; padding: 16px 22px; }
+#moderate { color: #ffab96; }
+dialog label { margin-top: 15px; }
+dialog .feedback:empty { display: none; }
+.actions .danger { color: white; background: #a23e2c; }
+.actions .danger:enabled:hover { background: #b74836; }
 
 @media (min-width: 1051px) and (max-height: 850px) {
   aside { margin-top: 0; max-height: calc(96vh - 84px); }
@@ -342,6 +359,10 @@ dialog .note { padding-top: 16px; border-top: 1px solid var(--edge); text-align:
   aside { margin-top: 0; max-height: none; }
   .controls { align-self: start; }
 }
+@media (max-width: 960px) {
+  header { gap: 16px; flex-wrap: wrap; height: auto; padding-block: 10px; }
+  #account { margin-left: auto; }
+}
 @media (max-width: 740px) {
   header { padding: 0 12px; gap: 14px; height: auto; flex-wrap: wrap; }
   .brand { font-size: 24px; }
@@ -349,7 +370,11 @@ dialog .note { padding-top: 16px; border-top: 1px solid var(--edge); text-align:
   nav { order: 1; height: 38px; width: 100%; }
   fieldset { gap: 9px; }
   input[type="radio"] { width: 18px; height: 18px; }
+  #account { width: 100%; justify-content: space-between; }
+  #account-name { max-width: 70vw; }
   main { margin-top: 15px; grid-template-columns: minmax(0, 560px); }
   #board { grid-area: 1 / 1; }
   .controls { grid-row: 2; }
+  nav { gap: 12px; }
+  nav > * { font-size: 12px; }
 }

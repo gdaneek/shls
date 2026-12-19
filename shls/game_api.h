@@ -94,6 +94,16 @@ class GameApi {
   /// @brief Проверяет формат имени учётной записи.
   static bool ValidUsername(const std::string& name);
 
+  /// @brief Владелец ключа. У бывших зрителей роли нет.
+  struct Account {
+    std::string username;             ///< Имя владельца ключа.
+    std::optional<std::string> role;  ///< Текущая роль, если назначена.
+    bool banned = false;              ///< Действует ли блокировка.
+  };
+
+  /// @brief Находит владельца ключа без проверки прав. Возвращает ошибку или nullptr.
+  drogon::Task<Response> Authenticate(const std::string& token_hash, Account& account);
+
   /// @brief Действие, для которого проверяются права владельца ключа.
   enum class Access {
     kPlay,      ///< Создание и изменение партии.
@@ -105,6 +115,8 @@ class GameApi {
   /// @brief Проверяет ключ и роль. При успехе заполняет запрошенное имя и возвращает nullptr.
   drogon::Task<Response> CheckAccess(std::string token_hash, Access access,
                                      std::string* username = nullptr);
+  /// @brief Возвращает администратору имена пользователей, их роли и статус блокировки.
+  drogon::Task<Response> ListUsers(Request request);
   /// @brief Создаёт пользователя. Регистратор может выдать ключ только новому игроку.
   drogon::Task<Response> CreateUser(Request request);
   /// @brief Изменяет роль пользователя. Администратор сохраняет свою роль.

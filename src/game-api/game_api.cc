@@ -103,6 +103,30 @@ void GameApi::RegisterRoutes() {
       },
       {drogon::Get});
   app.registerHandler(
+      "/me",
+      [this](Request request) -> Task<Response> {
+        Account account;
+        auto response = co_await Authenticate(BearerHash(request), account);
+        if (!response) {
+          Json::Value body;
+          body["username"] = account.username;
+          body["role"] = account.role ? Json::Value(*account.role) : Json::Value();
+          body["banned"] = account.banned;
+          response = JsonResponse(drogon::k200OK, body);
+        }
+        response->addHeader("Cache-Control", "no-store");
+        co_return response;
+      },
+      {drogon::Get});
+  app.registerHandler(
+      "/users",
+      [this](Request request) -> Task<Response> {
+        auto response = co_await ListUsers(std::move(request));
+        response->addHeader("Cache-Control", "no-store");
+        co_return response;
+      },
+      {drogon::Get});
+  app.registerHandler(
       "/users",
       [this](Request request) -> Task<Response> {
         co_return co_await CreateUser(std::move(request));

@@ -8,6 +8,7 @@
 #include <array>
 #include <cctype>
 #include <stdexcept>
+#include <utility>
 
 namespace mini_checkers {
 
@@ -66,27 +67,52 @@ GameApi::Response GameApi::BearerRequired() {
   return response;
 }
 
-Task<GameApi::Response> GameApi::CheckAccess(std::string token_hash, Access access,
-                                            std::string* username) {
+Task<GameApi::Response> GameApi::Authenticate(const std::string& token_hash, Account& account) {
   if (token_hash.empty()) co_return BearerRequired();
   try {
     auto users = co_await db_->execSqlCoro(
         "SELECT username, role, is_banned(username) AS banned "
         "FROM app_users WHERE token_hash = lower($1)", token_hash);
     if (users.empty()) co_return BearerRequired();
-    if (users[0]["banned"].as<bool>()) {
-      co_return ErrorResponse(drogon::k403Forbidden, "account is banned");
-    }
-    const auto role = users[0]["role"].as<std::string>();
-    const bool allowed = (access == Access::kPlay && role == "player") ||
-                         (access == Access::kRegister && (role == "registrar" || role == "admin")) ||
-                         (access == Access::kModerate && (role == "moderator" || role == "admin")) ||
-                         (access == Access::kAdmin && role == "admin");
-    if (!allowed) {
-      co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
-    }
-    if (username) *username = users[0]["username"].as<std::string>();
+    account.username = users[0]["username"].as<std::string>();
+    if (!users[0]["role"].isNull()) account.role = users[0]["role"].as<std::string>();
+    account.banned = users[0]["banned"].as<bool>();
     co_return nullptr;
+  } catch (const drogon::orm::DrogonDbException& error) {
+    co_return ServiceUnavailable(error.base().what());
+  }
+}
+
+Task<GameApi::Response> GameApi::CheckAccess(std::string token_hash, Access access,
+                                            std::string* username) {
+  Account account;
+  if (auto error = co_await Authenticate(token_hash, account)) co_return error;
+  if (account.banned) co_return ErrorResponse(drogon::k403Forbidden, "account is banned");
+  const auto& role = account.role;
+  const bool allowed = (access == Access::kPlay && role == "player") ||
+                       (access == Access::kRegister && (role == "registrar" || role == "admin")) ||
+                       (access == Access::kModerate && (role == "moderator" || role == "admin")) ||
+                       (access == Access::kAdmin && role == "admin");
+  if (!allowed) co_return ErrorResponse(drogon::k403Forbidden, "insufficient access role");
+  if (username) *username = account.username;
+  co_return nullptr;
+}
+
+Task<GameApi::Response> GameApi::ListUsers(Request request) {
+  if (auto denied = co_await CheckAccess(BearerHash(request), Access::kAdmin)) co_return denied;
+  try {
+    const auto rows = co_await db_->execSqlCoro(
+        "SELECT username, role, is_banned(username) AS banned "
+        "FROM app_users ORDER BY username COLLATE \"C\"");
+    Json::Value users(Json::arrayValue);
+    for (const auto& row : rows) {
+      Json::Value user;
+      user["username"] = row["username"].as<std::string>();
+      user["role"] = row["role"].isNull() ? Json::Value() : Json::Value(row["role"].as<std::string>());
+      user["banned"] = row["banned"].as<bool>();
+      users.append(std::move(user));
+    }
+    co_return JsonResponse(drogon::k200OK, users);
   } catch (const drogon::orm::DrogonDbException& error) {
     co_return ServiceUnavailable(error.base().what());
   }

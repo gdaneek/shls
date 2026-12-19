@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Управление · Mini Checkers</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/admin.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <a href="/" class="brand">mini<strong>checkers</strong></a>
+      <span class="section">Управление</span>
+      <div id="account" hidden>
+        <span id="account-name"></span>
+        <span id="account-role"></span>
+        <button id="logout" type="button">Выйти</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <form id="login-form" autocomplete="off" hidden>
+      <h1>Вход в управление</h1>
+      <label for="account-token">Ключ администратора или регистратора</label>
+      <input id="account-token" type="password" autocomplete="off" maxlength="64" required autofocus>
+      <button id="login" type="submit" class="primary">Войти</button>
+    </form>
+    <p id="message" role="status"></p>
+
+    <div id="workspace" hidden>
+      <nav id="sections" aria-label="Управление">
+        <button type="button" id="show-users" aria-pressed="true">Пользователи</button>
+        <button type="button" id="show-bans" aria-pressed="false">Блокировки</button>
+        <button type="button" id="reload">Обновить</button>
+      </nav>
+
+      <section id="users" class="split">
+        <div id="directory">
+          <div class="heading">
+            <h1>Пользователи <span id="user-count"></span></h1>
+            <button type="button" id="create-user">+ Создать</button>
+          </div>
+          <div class="filters">
+            <input type="search" id="user-search" placeholder="Поиск по имени" aria-label="Поиск по имени">
+            <select id="role-filter" aria-label="Фильтр по роли">
+              <option value="">Все роли</option>
+              <option value="player">Игроки</option>
+              <option value="registrar">Регистраторы</option>
+              <option value="moderator">Модераторы</option>
+              <option value="admin">Администраторы</option>
+              <option value="none">Без роли</option>
+            </select>
+          </div>
+          <table aria-label="Учётные записи">
+            <thead><tr><th>Имя</th><th>Роль</th><th>Доступ</th><th></th></tr></thead>
+            <tbody id="user-list"></tbody>
+          </table>
+          <p id="empty-users" class="empty" hidden>Пользователи не найдены</p>
+        </div>
+        <section id="editor">
+          <h2 id="editor-title">Новый пользователь</h2>
+          <form id="user-form" autocomplete="off">
+            <label for="username">Имя пользователя</label>
+            <input id="username" type="text" required maxlength="32" pattern="[a-z][a-z0-9_\-]{0,31}"
+                   placeholder="Например, alex" spellcheck="false" autocapitalize="off"
+                   title="От 1 до 32 латинских строчных букв, цифр, - и _. Начните с буквы.">
+            <div id="role-field" hidden>
+              <label for="user-role">Роль</label>
+              <select id="user-role">
+                <option value="player">Игрок</option>
+                <option value="registrar">Регистратор</option>
+                <option value="moderator">Модератор</option>
+                <option value="admin">Администратор</option>
+              </select>
+            </div>
+            <button id="save-user" class="primary" type="submit">Создать и выдать ключ</button>
+          </form>
+          <button id="cancel-edit" type="button" hidden>Отменить</button>
+          <p class="note" id="key-note">Ключ будет показан один раз после создания учётной записи.</p>
+        </section>
+      </section>
+
+      <section id="bans" class="split" hidden>
+        <div>
+          <div class="heading">
+            <h1>Блокировки <span id="case-count"></span></h1>
+            <button type="button" id="direct-ban">+ Заблокировать</button>
+          </div>
+          <div class="filters">
+            <input id="case-search" type="search" placeholder="Поиск по имени" aria-label="Поиск по имени">
+            <select id="case-filter" aria-label="Статус дела">
+              <option value="pending">На рассмотрении</option>
+              <option value="active">Действующие</option>
+              <option value="all">Вся история</option>
+            </select>
+          </div>
+          <table aria-label="Дела">
+            <thead><tr><th>Игрок</th><th>Статус</th><th>Дата</th><th>Дело</th></tr></thead>
+            <tbody id="case-list"></tbody>
+          </table>
+          <p id="empty-cases" class="empty" hidden></p>
+        </div>
+        <section id="case-panel" aria-label="Решение администратора">
+          <div id="case-details" hidden>
+            <h3 id="case-name"></h3>
+            <p id="case-info"></p>
+            <p id="case-reason"></p>
+            <button id="view-game" type="button">Открыть партию ↗</button>
+            <p id="case-history"></p>
+          </div>
+          <form id="review-form" autocomplete="off" hidden>
+            <div id="direct-fields" hidden>
+              <h3>Новая блокировка</h3>
+              <label for="ban-user">Имя игрока</label>
+              <input id="ban-user" type="text" maxlength="32" pattern="[a-z][a-z0-9_\-]{0,31}"
+                     placeholder="Имя учётной записи" required disabled autocapitalize="off" spellcheck="false">
+            </div>
+            <label for="decision">Решение</label>
+            <select id="decision">
+              <option value="lift">Снять блокировку</option>
+              <option value="temporary">Назначить срок</option>
+              <option value="permanent">Заблокировать бессрочно</option>
+            </select>
+            <div id="deadline-field" hidden>
+              <label for="deadline">До какого момента по местному времени</label>
+              <input id="deadline" type="datetime-local" required disabled>
+            </div>
+            <label id="comment-label" for="comment">Комментарий для администраторов</label>
+            <textarea id="comment" rows="2"></textarea>
+            <div class="actions">
+              <button id="save-review" class="primary" type="submit">Сохранить решение</button>
+            </div>
+          </form>
+        </section>
+      </section>
+    </div>
+  </main>
+  <dialog id="issued-key" aria-labelledby="key-title">
+    <h2 id="key-title">Ключ учётной записи</h2>
+    <p id="key-owner"></p>
+    <textarea id="new-key" rows="2" readonly spellcheck="false" aria-label="Новый ключ"></textarea>
+    <p class="note">Скопируйте ключ и передайте его владельцу лично. После закрытия окна получить ключ повторно нельзя.</p>
+    <div class="actions">
+      <button type="button" id="close-key">Закрыть</button>
+      <button type="button" id="copy-key" class="primary" autofocus>Скопировать</button>
+    </div>
+  </dialog>
+
+</body>
+</html>
