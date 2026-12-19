@@ -1,5 +1,31 @@
 # Changelog
 
+## 3.0.0
+
+### Added
+
+- A separate administration page for managing accounts and reviewing bans.
+- Registrars can create player accounts. Moderators can suspend players from the game board.
+- Game chat with message history and public moderation notices.
+- Administrators can lift bans or set a temporary or permanent ban. Pending bans expire after 30 days without review.
+- Banning a player ends all their open games and awards each opponent a win.
+
+### Changed
+
+- Only accounts with the `player` role can play. Finish any games played as an administrator before upgrading.
+- The board and chat now share a single stream that updates every three seconds.
+- The WAF request limit increased from 10 to 20 requests per minute per IP address.
+- The Grafana dashboard shows game activity for the selected period and defaults to the last seven days.
+
+### Removed
+
+- The `viewer` role. Existing viewer accounts are kept without a role. Anyone can still watch a game without signing in.
+
+### Fixed
+
+- Concurrent reads could restore outdated chat messages and game results in Redis.
+- Duplicate update requests could trigger multiple rate limit warnings.
+
 ## 2.1.0
 
 ### Added
