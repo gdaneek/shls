@@ -5,17 +5,15 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 [[ -f .env ]] || { echo 'Create .env first' >&2; exit 1; }
 chmod 600 .env
-# Compose needs the new variable even for exec against the old container.
-# Reuse that node's secret; changing it would break existing CLI/peer auth.
-if ! grep -q '^RABBITMQ_ERLANG_COOKIE=' .env; then
-  cookie="$(RABBITMQ_ERLANG_COOKIE=temporaryconfigurationvalue docker compose exec -T \
-    rabbitmq cat /var/lib/rabbitmq/.erlang.cookie)"
-  [[ "$cookie" =~ ^[A-Za-z0-9]{20,64}$ ]]
-  umask 077
-  printf '\nRABBITMQ_ERLANG_COOKIE=%s\n' "$cookie" >> .env
-  unset cookie
-  echo 'Existing RabbitMQ cookie preserved in ignored .env (value not displayed).'
-fi
+infra/init.sh
+# A generated cookie cannot replace the existing node's cluster credential.
+cookie="$(docker compose exec -T rabbitmq cat /var/lib/rabbitmq/.erlang.cookie)"
+[[ "$cookie" =~ ^[A-Za-z0-9]{20,64}$ ]]
+umask 077
+sed -i '/^RABBITMQ_ERLANG_COOKIE=/d' .env
+printf '\nRABBITMQ_ERLANG_COOKIE=%s\n' "$cookie" >> .env
+unset cookie
+echo 'Existing RabbitMQ cookie preserved in ignored .env (value not displayed).'
 docker compose config -q
 docker compose stop game-api >/dev/null
 complete=false
@@ -41,6 +39,7 @@ done
 docker compose stop event-worker >/dev/null
 echo 'Old game.events queue drained and retained; pending PostgreSQL outbox rows will use the new quorum queue.'
 infra/firewall/firewall.sh apply
-docker compose up --build -d --wait --wait-timeout 240
+docker compose up --build -d --wait --wait-timeout 300
+infra/postgres/configure-monitoring.sh
 complete=true
 echo 'Upgrade complete. Verify with CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_rabbitmq_failover.py.'
