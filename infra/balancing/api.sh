@@ -13,4 +13,4 @@ printf 'POSTGRES_HOST=%s\nPOSTGRES_PASSWORD=%s\nRABBITMQ_PASSWORD=%s\n' \
     "$primary" "$POSTGRES_API_PASSWORD" "$RABBITMQ_PUBLISHER_PASSWORD" |
     kubectl create secret generic game-api --from-env-file=/dev/stdin --dry-run=client -o yaml |
     kubectl apply --server-side -f -
-kubectl apply -f /opt/workloads.yaml
+kubectl apply -f /opt/checkers/workloads.yaml

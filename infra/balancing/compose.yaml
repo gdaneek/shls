@@ -21,7 +21,7 @@ services:
       - k3s-data:/var/lib/rancher/k3s
       - ./build/k3s/api-images:/var/lib/rancher/k3s/agent/images:ro
       - ./infra/balancing/api.sh:/opt/api.sh:ro
-      - ./infra/balancing/workloads.yaml:/opt/workloads.yaml:ro
+      - ./build/k3s/manifests:/opt/checkers:ro
       - ./infra/balancing/monitoring/access.yaml:/var/lib/rancher/k3s/server/manifests/metrics-reader.yaml:ro
       - ./infra/balancing/monitoring.sh:/opt/monitoring.sh:ro
       - metrics-reader:/metrics-reader
