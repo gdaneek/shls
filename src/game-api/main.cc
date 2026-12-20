@@ -94,8 +94,10 @@ int main() {
         Json::Value body;
         bool ready = false;
         try {
-          co_await db->execSqlCoro("SELECT 1 FROM outbox_events LIMIT 1");
-          ready = true;
+          const auto result = co_await db->execSqlCoro(
+              "SELECT NOT pg_is_in_recovery() AND current_setting('transaction_read_only') = 'off' "
+              "AND to_regclass('public.outbox_events') IS NOT NULL AS writable");
+          ready = result[0]["writable"].as<bool>();
         } catch (const drogon::orm::DrogonDbException&) {
         }
         // Redis is disposable; RabbitMQ can be down while outbox rows wait.

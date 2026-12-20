@@ -57,7 +57,8 @@ const std::string kHistory = std::string(kMessagePage) + ", " + kMoveRows + R"sq
       ) m
     ) AS recent_moves)sql";
 const std::string kReadHistory = "SELECT " + kHistory + " FROM games g WHERE g.id = $1::uuid";
-const std::string kSnapshot = "SELECT g.*, " + kHistory +
+// A promotion changes the WAL timeline even if the game version is reused.
+const std::string kSnapshot = "SELECT g.*, left(pg_walfile_name(pg_current_wal_lsn()), 8) AS timeline, " + kHistory +
                               " FROM (" + kSelectGame + ") g";
 
 // Comparing the names excludes both self-play and games with an unknown account.
@@ -256,10 +257,12 @@ Task<> GameApi::AttachHistory(Json::Value& state, int last_move) {
   state["recent_moves"] = Json::Value(Json::arrayValue);
 }
 
-Task<bool> GameApi::LoadSnapshot(const std::string& game_id, Json::Value& body) {
+Task<bool> GameApi::LoadSnapshot(const std::string& game_id, Json::Value& body,
+                                  std::string& timeline) {
   auto rows = co_await db_->execSqlCoro(kSnapshot, game_id, std::int64_t{0},
                                         kMessagePageSize + 1, -1);
   if (rows.empty()) co_return false;
+  timeline = rows[0]["timeline"].as<std::string>();
   body = ToJson(ReadGameState(rows[0]));
   AddHistory(rows[0], body);
   co_return true;
