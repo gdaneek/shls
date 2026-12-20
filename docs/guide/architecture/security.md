@@ -40,7 +40,8 @@
 | Prometheus → экспортёры Nginx, PostgreSQL, Redis | 9113, 9187, 9121 соответственно | ALLOW |
 | Экспортёры → свои сервисы | Nginx 8082, PostgreSQL 5432, Redis 6379 | ALLOW |
 | Graylog → notifications | 8080 | ALLOW для уведомлений |
-| notifications и Fluent Bit → Graylog | 1514/UDP | ALLOW для syslog |
+| Fluent Bit → Graylog | 1514/TCP | ALLOW для журналов контейнеров Compose |
+| notifications и pod-logs → Graylog | 1514/UDP | ALLOW для квитанций и журналов подов |
 | Graylog → MongoDB | 27017 | ALLOW |
 | Graylog → OpenSearch | 9200 | ALLOW |
 | Остальные связи между контейнерами на шести мостах | любые | DROP |
@@ -154,7 +155,9 @@ CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_firewall_failure.py -v
 На входе Nginx проверяет IP TCP-соединения по `frontend/access/clients.conf`.
 После проверок WAF он передаёт запрос в HAProxy по TLS.
 Клиенты за NAT видны под адресом трансляции. Входной Nginx принимает TLS 1.2/1.3.
-Выпуск, замена и отзыв сертификатов описаны в `infra/tls/README.md`.
+У Nginx, HAProxy, Grafana, Graylog и Game API отдельные ключи и сертификаты
+от общего локального CA. Реплики API используют одну сервисную пару.
+Выпуск, замена и отзыв описаны в `infra/tls/README.md`.
 
 При входе и перезагрузке страницы браузер запрашивает `GET /api/me`
 и показывает доступные действия. Game API заново проверяет ключ и права

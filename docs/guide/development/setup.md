@@ -1,6 +1,6 @@
 # Локальный запуск на Linux
 
-Нужны Docker Engine, Docker Compose с поддержкой `include`, `post_start` и `gw_priority`,
+Нужны Docker Engine с Buildx, Docker Compose с поддержкой `include`, `post_start` и `gw_priority`,
 `nftables`, `sudo`, `flock` и `openssl`. Узел K3s работает в привилегированном
 контейнере. Устанавливать Kubernetes или `kubectl` на хосте не требуется.
 Все команды выполняются из корня проекта.
@@ -22,7 +22,9 @@ curl -fsS --cacert .local/tls/ca.crt https://localhost:8000/api/hello
 В выводе `kubectl` у подов `game-api-0` и `game-api-1` ожидается `1/1 Running`.
 Обе реплики работают от непривилегированного пользователя.
 Команда `firewall.sh status` должна показать таблицу `bridge mini_checkers`.
-После перезагрузки компьютера повторно примените [правила firewall](../architecture/security.md).
+На хосте с systemd команда `apply` включает загрузку [правил firewall](../architecture/security.md)
+перед запуском Docker. В выводе `status` ожидается также `enabled`. Без systemd
+после перезагрузки повторите `apply`.
 
 Вместе с игрой запускаются балансировщик, сбор метрик и журналов.
 В списке Compose ожидаются 22 работающих контейнера. Оба пода Game API
@@ -82,15 +84,17 @@ docker compose up -d --wait --wait-timeout 300
 docker compose up -d --no-deps --build frontend
 ```
 
-После правок Game API заново подготовьте образ и пересоздайте узел K3s.
-На время перезапуска этого узла оба пода недоступны.
+После правок кода Game API обновите поды работающего стенда.
 
 ```bash
-infra/init.sh
-docker compose up -d --no-deps --force-recreate --wait --wait-timeout 180 k3s
-docker compose exec -T k3s kubectl rollout restart statefulset/game-api
-docker compose exec -T k3s kubectl rollout status statefulset/game-api --timeout=90s
+infra/balancing/build-api.sh --deploy
 ```
+
+Скрипт присваивает образу тег по первым 16 символам его идентификатора,
+импортирует образ в containerd узла K3s и применяет манифест. При смене
+тега StatefulSet по очереди обновляет поды. Скрипт ждёт их готовности.
+Замена паролей и [сертификатов](../architecture/security.md#прикладные-ограничения-доступа)
+проводится отдельно.
 
 [Резервное копирование PostgreSQL](../architecture/reliability.md#политика-резервного-копирования)
 по расписанию включается отдельно.

@@ -13,13 +13,13 @@ digraph MiniCheckers {
     frontend [label="Nginx  ·  .3\nСайт, TLS, ACL, WAF"];
     nginx_exporter [label="Nginx Exporter  ·  .6", fillcolor="#edf7f5"];
     haproxy [label="HAProxy  ·  .8\nstatic-rr"];
-    api [shape=Mrecord, label="{K3s  ·  10.10.1.4|{<a>game-api-0|<b>game-api-1}|Drogon  ·  HTTP 8000}", fillcolor="#dfeffa"];
+    api [shape=Mrecord, label="{K3s  ·  10.10.1.4|{<a>game-api-0|<b>game-api-1}|Drogon  ·  HTTPS 8000}", fillcolor="#dfeffa"];
     {rank=same; haproxy; nginx_exporter;}
     haproxy -> nginx_exporter [style=invis];
     frontend -> nginx_exporter [dir=back, label="статус"];
     frontend -> haproxy [label="HTTPS :8080\n/api/* и /hello"];
-    haproxy -> api:a [label=":30080"];
-    haproxy -> api:b [label=":30081"];
+    haproxy -> api:a [label="HTTPS :30080"];
+    haproxy -> api:b [label="HTTPS :30081"];
   }
 
   subgraph cluster_data {
@@ -27,8 +27,8 @@ digraph MiniCheckers {
     color="#a7c1d4"; style="rounded";
     node [fillcolor="#f1f7e8"];
     init [label="postgres-init  ·  .7"];
-    pg [label="PostgreSQL\nprimary"];
-    pg2 [label="PostgreSQL\nstandby"];
+    pg [label="PostgreSQL  ·  .3\nprimary при запуске"];
+    pg2 [label="PostgreSQL  ·  .5\nstandby при запуске"];
     redis [label="Redis  ·  .4\nкеш партий"];
     init -> pg [label="схема и права", style=dashed];
     pg -> pg2 [label="WAL", style=dashed];
@@ -61,14 +61,16 @@ digraph MiniCheckers {
     node [fillcolor="#f3effa"];
     graylog [label="Graylog  ·  .2"];
     notifications [label="Уведомления  ·  .3\n/alert · /warning"];
+    collector [label="Fluent Bit  ·  .4\nDocker :24224 и журналы подов"];
+    collector -> graylog [label="TCP и UDP :1514"];
     graylog -> notifications [label="HTTP"];
   }
   subgraph cluster_logs {
-    label="security-data"; labelloc=b;
+    label="security-data · 10.10.6.0/24"; labelloc=b;
     color="#a7c1d4"; style="rounded";
     node [fillcolor="#f3effa"];
-    mongo [label="MongoDB\nнастройки"];
-    search [label="OpenSearch\nиндексы"];
+    mongo [label="MongoDB  ·  .3\nнастройки"];
+    search [label="OpenSearch  ·  .4\nиндексы"];
     {rank=same; mongo; search;}
   }
 
@@ -78,8 +80,6 @@ digraph MiniCheckers {
   api -> pg [label="SQL :5432"];
   api -> redis [dir=both, label=":6379"];
   api -> mq [label="AMQP :5672"];
-  docker [label="Fluent Bit · 10.10.5.4\nDocker :24224 и журналы подов", fillcolor="#ffffff"];
-  docker -> graylog [label="UDP :1514"];
   graylog -> {mongo search} [minlen=3];
   prom -> nginx_exporter [style=dashed, constraint=false];
   prom:s -> haproxy:e [style=dashed, constraint=false];
