@@ -26,6 +26,13 @@ curl -fsS --cacert .local/tls/ca.crt https://localhost:8000/api/hello
 перед запуском Docker. В выводе `status` ожидается также `enabled`. Без systemd
 после перезагрузки повторите `apply`.
 
+При доступном пользовательском systemd `infra/init.sh` устанавливает
+и запускает `mini-checkers-postgres.service` от имени текущего пользователя.
+Служба следит за [репликацией PostgreSQL](../architecture/reliability.md#postgresql-primary-и-standby)
+на хосте. Ей нужен доступ к Docker. Без пользовательского systemd
+запустите `infra/postgres/watch-postgres.sh` в отдельном терминале
+и оставьте процесс работающим на время демонстрации.
+
 Вместе с игрой запускаются балансировщик, сбор метрик и журналов.
 В списке Compose ожидаются 22 работающих контейнера. Оба пода Game API
 работают внутри контейнера `k3s` и видны через `kubectl`.

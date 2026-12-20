@@ -18,7 +18,7 @@
 - Set `BACKUP_COPY_MOUNT` to copy PostgreSQL dumps to a mounted filesystem. The local dump remains available if the copy fails.
 - Docker buffers startup logs until Fluent Bit can forward them to Graylog over TCP.
 - Nginx serves the site directly. HAProxy balances game requests between two Game API pods in K3s and checks each pod's readiness.
-- PostgreSQL coordinates event publication across replicas. Promotion redirects both pods to the new primary.
+- PostgreSQL coordinates event publication across replicas. A user systemd service installed by `infra/init.sh` can automatically fence a failed primary, promote a caught-up standby and reconnect both API pods. [Rejoining the former primary](docs/guide/architecture/reliability.md) remains a manual operation.
 - Prometheus and Graylog report each API pod separately. Graylog also alerts on HTTP 503 when both pods are unavailable.
 - Game API can start as soon as the primary database is ready and initialized. The replica, cache, broker and logging stack can come online later. Prometheus starts independently of K3s.
 

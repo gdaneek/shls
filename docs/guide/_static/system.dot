@@ -27,8 +27,8 @@ digraph MiniCheckers {
     color="#a7c1d4"; style="rounded";
     node [fillcolor="#f1f7e8"];
     init [label="postgres-init  ·  .7"];
-    pg [label="PostgreSQL  ·  .3\nprimary при запуске"];
-    pg2 [label="PostgreSQL  ·  .5\nstandby при запуске"];
+    pg [label="PostgreSQL  ·  .3\nисходный primary"];
+    pg2 [label="PostgreSQL  ·  .5\nисходный standby"];
     redis [label="Redis  ·  .4\nкеш партий"];
     init -> pg [label="схема и права", style=dashed];
     pg -> pg2 [label="WAL", style=dashed];
@@ -75,6 +75,8 @@ digraph MiniCheckers {
   }
 
   browser -> frontend [label="HTTPS :8000"];
+  supervisor [label="Служба на хосте\nПереключение PostgreSQL", fillcolor="#ffffff"];
+  supervisor -> {pg pg2} [label="docker exec", style=dashed];
   operator -> grafana [label="HTTPS :3000"];
   operator -> graylog [label="HTTPS :9000"];
   api -> pg [label="SQL :5432"];
