@@ -21,6 +21,9 @@ services:
       - k3s-data:/var/lib/rancher/k3s
       - ./build/k3s/api-images:/var/lib/rancher/k3s/agent/images:ro
       - ./infra/balancing/api.sh:/opt/api.sh:ro
+      - ./.local/tls/game-api/server.crt:/opt/game-api-tls/server.crt:ro
+      - ./.local/tls/game-api/server.key:/opt/game-api-tls/server.key:ro
+      - ./.local/tls/ca.crt:/opt/game-api-tls/ca.crt:ro
       - ./infra/balancing/workloads.yaml:/opt/workloads.yaml:ro
       - ./infra/balancing/monitoring/access.yaml:/var/lib/rancher/k3s/server/manifests/metrics-reader.yaml:ro
       - ./infra/balancing/monitoring.sh:/opt/monitoring.sh:ro
@@ -52,6 +55,8 @@ services:
     mem_limit: 64m
     volumes:
       - ./infra/balancing/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./.local/tls/ca.crt:/etc/mini-checkers/ca.crt:ro
+      - ./.local/tls/ca.crl:/etc/mini-checkers/ca.crl:ro
       - ./.local/tls/haproxy/server.pem:/etc/mini-checkers/tls/server.pem:ro
     networks:
       public: {ipv4_address: 10.10.1.8}
