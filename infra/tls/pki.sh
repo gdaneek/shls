@@ -4,7 +4,7 @@ umask 077
 export LC_ALL=C
 
 die() { echo "$*" >&2; exit 1; }
-services=(frontend haproxy grafana graylog game-api)
+services=(frontend grafana graylog game-api)
 ingress_ip=10.10.1.20
 case "${1:-}:$#" in
   init:1|crl:1) ;;
@@ -62,9 +62,6 @@ issue_leaf() {
   openssl ca -batch -config "$config" -extensions server_tls -notext -in "$work/server.csr" -out "$leaf/server.crt"
   openssl verify -CAfile ca.crt -purpose sslserver -verify_hostname "$service" "$leaf/server.crt"
   serial=$(serial_of "$leaf/server.crt")
-  if [[ $service == haproxy ]]; then
-    cat "$leaf/server.crt" "$leaf/server.key" > "$leaf/server.pem"
-  fi
   # Only individual files are mounted in non-root containers. TLS_DIR stays 0700.
   chmod 0444 "$leaf"/server.*
   mv -T -- "$leaf" "versions/$serial"

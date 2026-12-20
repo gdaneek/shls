@@ -29,13 +29,16 @@ class Certificates(unittest.TestCase):
 
     def test_service_identities(self):
         keys = set()
-        for name in ("frontend", "haproxy", "grafana", "graylog", "game-api"):
+        for name in ("frontend", "grafana", "graylog", "game-api"):
             cert = self.tls / name / "server.crt"
             self.verify(name, cert)
             keys.add(run("openssl", "x509", "-in", cert, "-pubkey", "-noout").stdout)
             if name != "game-api":
                 self.verify("game-api", cert, error="hostname mismatch")
-        self.assertEqual(len(keys), 5)
+        self.assertEqual(len(keys), 4)
+        self.assertFalse((self.tls / "haproxy").exists())
+        run("openssl", "verify", "-CAfile", self.tls / "ca.crt", "-verify_ip", "10.10.1.20",
+            self.tls / "frontend/server.crt")
         # A matching name alone is insufficient.
         other = self.tls / "other"
         run(ROOT / "infra/tls/pki.sh", "init", env={"TLS_DIR": str(other)})
