@@ -1,26 +1,38 @@
 # Changelog
 
-## Unreleased
-
-### Security
-
-- Nginx, Game API, Grafana and Graylog have separate TLS keys. Nginx and Prometheus verify the API certificate over HTTPS.
-- Redis requires authentication. Game API, WAF, the metrics exporter and maintenance tools have separate permissions. Both Nginx pods share one rolling quota per client IP and fall back to local counters if Redis is unavailable.
-- The firewall now covers both Graylog networks. On systemd hosts, `infra/firewall/firewall.sh apply` also installs a service that restores the rules before Docker starts.
-- Kubernetes network policies isolate the site, API and event consumers. The host firewall filters access from both worker nodes and limits the cluster tunnel to their private addresses.
-- Game API connects to PostgreSQL with a restricted account. A one-off `postgres-init` job applies the schema and grants access. Follow the [startup guide](docs/guide/development/setup.md) to generate the API password and load the updated firewall rules.
-- Game API and Event Worker use separate RabbitMQ accounts. Only the setup job provisions event routing. The API retries unroutable messages from the PostgreSQL outbox.
+## 3.3.0
 
 ### Changed
 
-- Run `infra/balancing/build-api.sh --deploy` to stage application images on both K3s agents and roll out changed pods.
-- Compose limits CPU and memory per container. Redis uses expiring keys and refuses new allocations at 128 MiB to preserve existing request quotas.
-- Set `BACKUP_COPY_MOUNT` to copy PostgreSQL dumps to a mounted filesystem. The local dump remains available if the copy fails.
-- Docker buffers startup logs until Fluent Bit can forward them to Graylog over TCP.
-- Open the site at `https://10.10.1.20:8000/`. Keepalived transfers the address between two HAProxy instances. Each K3s worker runs one Nginx, Game API and Event Worker pod.
-- PostgreSQL coordinates event publication across replicas. A user systemd service installed by `infra/init.sh` can automatically fence a failed primary, promote a caught-up standby and update the PostgreSQL Service endpoint without stopping API pods. [Rejoining the former primary](docs/guide/architecture/reliability.md) remains a manual operation.
-- Prometheus scrapes both load balancers, web servers and API replicas. Fluent Bit sends pod logs from both workers to Graylog.
-- The first application startup waits for database and broker permissions. The replica, cache and logging stack can come online later. Prometheus starts independently of K3s.
+- The game and admin panel now share `https://10.10.1.20:8000/`. Keepalived moves the address between two HAProxy instances if the active proxy fails.
+- Two K3s workers each run Nginx, Game API and Event Worker. One worker can continue serving games while the other is offline.
+- Prometheus monitors both proxies and both web and API replicas. Fluent Bit forwards logs from both workers to Graylog. Docker buffers startup logs while the collector connects.
+- Compose sets CPU and memory limits. Run `infra/balancing/build-api.sh --deploy` to roll out application updates on both workers.
+
+### Added
+
+- A PostgreSQL supervisor can isolate a failed primary, promote a ready standby and redirect database connections without restarting Game API. [Rejoining the former primary](docs/guide/architecture/reliability.md) remains a manual step.
+- Set `BACKUP_COPY_MOUNT` to save a verified second copy of each PostgreSQL dump on a mounted filesystem. The original archive is retained if copying fails.
+
+### Security
+
+- Nginx, Game API, Grafana and Graylog use separate TLS keys. Nginx and Prometheus verify the Game API certificate.
+- Game API uses a restricted PostgreSQL role. RabbitMQ publishers and consumers have separate accounts. Startup jobs prepare the database and event queue before the application starts.
+- Redis requires authentication and separates cache, WAF, monitoring and maintenance permissions. Both Nginx pods share one rolling request limit per IP. Each enforces its own limit while Redis is unavailable.
+- Kubernetes network policies isolate application pods. The bridge firewall covers the cluster and Graylog networks. On systemd hosts, `infra/firewall/firewall.sh apply` configures the rules to load before Docker.
+
+### Fixed
+
+- API replicas coordinate outbox delivery. Unroutable events remain available for retry, and the winning move is queued before the game result.
+- Game API rejects cached snapshots from a previous PostgreSQL timeline after failover.
+
+### Upgrading from 3.2.0
+
+Finish active games before switching addresses. Browser sessions are tied to the old address.
+Back up PostgreSQL and run `docker compose down` with the 3.2.0 configuration.
+Keep `.env`, `.local/` and the named volumes. Follow the [startup guide](docs/guide/development/setup.md)
+to prepare credentials and images, apply the new firewall rules and start the stack.
+Sign in at the new address with your existing account key.
 
 ## 3.2.0
 
