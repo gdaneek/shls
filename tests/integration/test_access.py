@@ -6,27 +6,35 @@ import os
 import secrets
 import unittest
 
-from support import compose, redis, request, sql
+from support import ROOT, public_url, redis, request, run, sql
 
 
 class Ingress(unittest.TestCase):
-    def status(self, *options, url="https://127.0.0.1:8080/"):
-        return compose("exec", "-T", "frontend", "curl", "--cacert", "/etc/mini-checkers/ca.crt",
-                       "--max-time", "5", "-sS", "-o", "/dev/null", "-w", "%{http_code}", *options, url)
+    def status(self, *options, path="/", scheme="https", check=True):
+        url = public_url().replace("https://", scheme + "://") + path
+        ca = os.environ.get("CHECKERS_CA_FILE", ROOT / ".local/tls/ca.crt")
+        return run("curl", "--noproxy", "*", "--cacert", ca, "--max-time", "5", "-sS",
+                   "-o", "/dev/null", "-w", "%{http_code}", *options, url, check=check)
 
     def test_tls_versions_and_cleartext(self):
         for version in ("1.2", "1.3"):
             with self.subTest(version=version):
-                self.assertEqual(self.status("--tlsv" + version, "--tls-max", version), "200")
-        self.assertEqual(self.status(url="http://127.0.0.1:8080/api/hello"), "400")
+                self.assertEqual(self.status("--tlsv" + version, "--tls-max", version).stdout, "200")
+        self.assertEqual(self.status(path="/api/hello", scheme="http").stdout, "400")
 
-    def test_default_allowlist_on_ui_and_api(self):
-        for path in ("/", "/api/hello", "/api/users"):
-            url = "https://127.0.0.1:8080" + path
+    def test_ignore_forwarded_address_on_ui_and_api(self):
+        for path in ("/", "/api/hello"):
             with self.subTest(path=path):
-                self.assertEqual(self.status("--interface", "127.0.0.2", "-H",
-                                             "X-Forwarded-For: 127.0.0.1", url=url), "403")
-        self.assertEqual(self.status("--interface", "127.0.0.1", url="https://127.0.0.1:8080/api/hello"), "200")
+                response = self.status("-H", "X-Forwarded-For: 192.0.2.9", path=path)
+                self.assertEqual(response.stdout, "200")
+
+    def test_private_proxy_addresses_reject_connections(self):
+        # Меняем только адрес назначения TCP. Проверка TLS остаётся для общего IP.
+        for ip in ("10.10.1.8", "10.10.1.13"):
+            with self.subTest(ip=ip):
+                response = self.status("--connect-to", f"::{ip}:", check=False)
+                self.assertEqual(response.stdout, "000")
+                self.assertIn(response.returncode, (35, 56), response.stderr)
 
     def test_game_write_needs_account_at_ingress(self):
         self.assertEqual(request("POST", "/games", access="", via_frontend=True)[0], 401)
