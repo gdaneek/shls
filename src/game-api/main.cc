@@ -78,6 +78,13 @@ int main() {
                              IntEnv("CACHE_TTL_SECONDS", 60));
   publisher.Start();
   api.RegisterRoutes();
+  const auto pod = Env("POD_NAME", "");
+  if (!pod.empty()) {
+    drogon::app().registerPreSendingAdvice(
+        [pod](const drogon::HttpRequestPtr&, const drogon::HttpResponsePtr& response) {
+          response->addHeader("X-API-Pod", pod);
+        });
+  }
   const auto prometheus_ip = Env("PROMETHEUS_IP", "");
   if (!prometheus_ip.empty()) api.RegisterMetrics(prometheus_ip);
 
