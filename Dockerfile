@@ -14,7 +14,6 @@ COPY third-party ./third-party
 COPY shls ./shls
 COPY src ./src
 COPY tests ./tests
-COPY infra/postgres/schema.sql ./infra/postgres/schema.sql
 
 # Share only dependencies. A different worktree can contain older source
 # timestamps than the last build, which would reuse stale application objects.
@@ -34,8 +33,6 @@ USER 10001:10001
 
 FROM runtime AS game-api
 COPY --from=build /src/build/game-api /usr/local/bin/game-api
-COPY infra/postgres/schema.sql /usr/local/share/mini-checkers/schema.sql
-ENV POSTGRES_SCHEMA_FILE=/usr/local/share/mini-checkers/schema.sql
 EXPOSE 8000
 ENTRYPOINT ["/usr/local/bin/game-api"]
 

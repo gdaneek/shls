@@ -1,6 +1,4 @@
--- The Game API applies this file at startup; it also runs directly via psql.
--- Keep it a single DO statement: all changes are atomic, and Drogon receives
--- one result without needing a SQL statement parser or a migration framework.
+-- postgres-init applies the schema as the database owner before the API starts.
 DO $schema$
 BEGIN
     CREATE TABLE IF NOT EXISTS app_users (

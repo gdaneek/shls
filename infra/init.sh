@@ -23,7 +23,7 @@ set_missing() {
   printf '\n%s=%s\n' "$name" "$secret" >> .env
 }
 
-for name in POSTGRES_PASSWORD POSTGRES_REPLICATION_PASSWORD RABBITMQ_PASSWORD RABBITMQ_ERLANG_COOKIE; do
+for name in POSTGRES_PASSWORD POSTGRES_API_PASSWORD POSTGRES_REPLICATION_PASSWORD RABBITMQ_PASSWORD RABBITMQ_ERLANG_COOKIE; do
   case "$(value "$name")" in
     change-me-*|generate-*)
       echo "Replace the placeholder for $name in .env, or start with an empty .env on a new installation." >&2

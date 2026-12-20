@@ -15,8 +15,10 @@
 
 `restart: unless-stopped` реагирует на завершение процесса. Статус `unhealthy`
 сам по себе не перезапускает контейнер. Readiness API требует PostgreSQL/outbox,
-но допускает отказ Redis и RabbitMQ. Холодный запуск Compose ждёт
-готовности обоих узлов PostgreSQL, Redis и трёх брокеров перед стартом API.
+но допускает отказ Redis и RabbitMQ. При холодном запуске Compose ждёт
+готовности обоих узлов PostgreSQL, Redis и трёх брокеров. Если `postgres-init`
+не смог подготовить БД, Game API не стартует. Причину можно найти в выводе
+`docker compose logs postgres-init`.
 
 На отдельном учебном стенде можно проверить работу с одной репликой сайта.
 

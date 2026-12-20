@@ -5,10 +5,8 @@
 #include <algorithm>
 #include <chrono>
 #include <exception>
-#include <fstream>
 #include <functional>
 #include <future>
-#include <iterator>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -21,13 +19,11 @@
 
 using namespace mini_checkers;
 
-class RecordingDbClient : public drogon::orm::DbClient {
+class FailingDbClient : public drogon::orm::DbClient {
  public:
-  RecordingDbClient() { type_ = drogon::orm::ClientType::PostgreSQL; }
+  FailingDbClient() { type_ = drogon::orm::ClientType::PostgreSQL; }
 
   std::string sql;
-  bool fail = false;
-  bool notify_first_query = false;
   std::promise<void> first_query;
 
   std::shared_ptr<drogon::orm::Transaction> newTransaction(
@@ -41,18 +37,13 @@ class RecordingDbClient : public drogon::orm::DbClient {
  private:
   void execSql(const char* text, size_t length, size_t,
                std::vector<const char*>&&, std::vector<int>&&, std::vector<int>&&,
-               drogon::orm::ResultCallback&& success,
+               drogon::orm::ResultCallback&&,
                std::function<void(const std::exception_ptr&)>&& error) override {
-    sql.assign(text, length);
-    if (notify_first_query) {
-      notify_first_query = false;
+    if (sql.empty()) {
+      sql.assign(text, length);
       first_query.set_value();
     }
-    if (fail) {
-      error(std::make_exception_ptr(std::runtime_error("database unavailable")));
-    } else {
-      success(drogon::orm::Result(nullptr));
-    }
+    error(std::make_exception_ptr(std::runtime_error("database unavailable")));
   }
 };
 
@@ -70,34 +61,11 @@ TEST(GameApi, ValidatesChatLengthAndEncoding) {
   EXPECT_FALSE(ValidMessageText(message + "a"));
 }
 
-TEST(GameApi, RejectsMissingOrEmptySchema) {
-  GameApi api(nullptr, nullptr, 60);
-  EXPECT_THROW(api.CreateSchema("/dev/null/schema.sql"), std::runtime_error);
-  EXPECT_THROW(api.CreateSchema("/dev/null"), std::runtime_error);
-}
-
-TEST(GameApi, LoadsSchemaIntoDatabase) {
-  auto db = std::make_shared<RecordingDbClient>();
-  GameApi api(db, nullptr, 60);
-  std::ifstream file(SHLS_SCHEMA_PATH);
-  ASSERT_TRUE(file);
-  const std::string expected{std::istreambuf_iterator<char>(file), {}};
-  ASSERT_FALSE(expected.empty());
-  api.CreateSchema(SHLS_SCHEMA_PATH);
-  EXPECT_EQ(db->sql, expected);
-}
-
-TEST(GameApi, PropagatesSchemaDatabaseErrors) {
-  auto db = std::make_shared<RecordingDbClient>();
-  db->fail = true;
-  GameApi api(db, nullptr, 60);
-  EXPECT_THROW(api.CreateSchema(SHLS_SCHEMA_PATH), std::runtime_error);
-  EXPECT_FALSE(db->sql.empty());
-}
-
 TEST(GameApi, RegistersGameRoutes) {
-  GameApi api(nullptr, nullptr, 60);
+  auto db = std::make_shared<FailingDbClient>();
+  GameApi api(db, nullptr, 60);
   api.RegisterRoutes();
+  EXPECT_TRUE(db->sql.empty());
   const auto handlers = drogon::app().getHandlersInfo();
   const auto registered = [&handlers](std::string_view path, drogon::HttpMethod method) {
     return std::any_of(handlers.begin(), handlers.end(), [&](const auto& handler) {
@@ -125,9 +93,7 @@ TEST(GameApi, RegistersGameRoutes) {
 }
 
 TEST(EventPublisher, ReadsOutboxAndStopsWhenDatabaseFails) {
-  auto db = std::make_shared<RecordingDbClient>();
-  db->fail = true;
-  db->notify_first_query = true;
+  auto db = std::make_shared<FailingDbClient>();
   auto query = db->first_query.get_future();
   {
     EventPublisher publisher({.host = "rabbitmq", .queue = "events"}, db, nullptr);

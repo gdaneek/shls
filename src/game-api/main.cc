@@ -3,11 +3,9 @@
 #include <sys/socket.h>
 #include <arpa/inet.h>
 
-#include <chrono>
 #include <cstdio>
 #include <functional>
 #include <string>
-#include <thread>
 
 #include "shls/environment.h"
 #include "shls/event_publisher.h"
@@ -39,21 +37,6 @@ std::string ResolveIpv4(const std::string& host) {
   return ip;
 }
 
-void CreateSchemaWithRetry(mini_checkers::GameApi& api, const std::string& path) {
-  constexpr int kAttempts = 10;
-  for (int attempt = 1;; ++attempt) {
-    try {
-      api.CreateSchema(path);
-      return;
-    } catch (const drogon::orm::DrogonDbException& error) {
-      if (attempt == kAttempts) throw;
-      LOG_WARN << "PostgreSQL is not ready (" << error.base().what()
-               << "), retrying";
-      std::this_thread::sleep_for(std::chrono::seconds(2));
-    }
-  }
-}
-
 }  // namespace
 
 int main() {
@@ -68,7 +51,7 @@ int main() {
       "host=" + PgQuote(Env("POSTGRES_HOST", "postgres")) +
       " port=" + PgQuote(Env("POSTGRES_PORT", "5432")) +
       " dbname=" + PgQuote(Env("POSTGRES_DB", "mini_checkers")) +
-      " user=" + PgQuote(Env("POSTGRES_USER", "mini_checkers")) +
+      " user=" + PgQuote(RequiredEnv("POSTGRES_USER")) +
       " password=" + PgQuote(RequiredEnv("POSTGRES_PASSWORD")) +
       " connect_timeout=5 target_session_attrs=read-write application_name=game-api";
   auto db = drogon::orm::DbClient::newPgClient(pg_connection, 2);
@@ -91,7 +74,6 @@ int main() {
 
   mini_checkers::GameApi api(db, redis,
                              IntEnv("CACHE_TTL_SECONDS", 60));
-  CreateSchemaWithRetry(api, Env("POSTGRES_SCHEMA_FILE", "infra/postgres/schema.sql"));
   publisher.Start();
   api.RegisterRoutes();
   const auto prometheus_ip = Env("PROMETHEUS_IP", "");

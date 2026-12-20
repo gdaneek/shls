@@ -32,7 +32,7 @@ ctest --test-dir build --output-on-failure --no-tests=error
 ```
 
 GoogleTest is enabled by default. Use `-DBUILD_TESTING=OFF` to skip it.
-`tests/game-api/` checks game rules, public snapshots, schema loading,
+`tests/game-api/` checks game rules, public snapshots,
 route registration and publisher behavior during a database failure.
 `tests/event-worker/` covers broker rotation, redelivery metadata and log
 write failures. CTest runs these checks without a Compose stack.
@@ -45,8 +45,9 @@ Set `-DENABLE_API_TESTS=ON` to build the extra C++ HTTP tests. Run them on
 an isolated Linux runner with port 8000 free. On Debian or Ubuntu, install
 `postgresql`, `curl` and `openssl` before running the
 [HTTP test step in CI](../.github/workflows/ci.yml). It starts a temporary
-PostgreSQL cluster with `pg_virtualenv`, creates `mini_checkers_test`, and
-starts the built Game API. Redis and RabbitMQ remain unavailable so the
+PostgreSQL cluster with `pg_virtualenv` and prepares `mini_checkers_test` with
+`infra/postgres/init-api.sh`. The API and tests connect as `mini_checkers_api`.
+The tests check the role's permissions. Redis and RabbitMQ remain unavailable so the
 tests can check database reads and events awaiting publication.
 
 Use `ctest --test-dir build -LE integration` for the standalone tests and
