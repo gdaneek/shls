@@ -26,6 +26,11 @@ Confirm подтверждает приём брокером, а не обраб
 `game.events.quorum` по одноимённому ключу. При повторном запуске существующая
 очередь и её сообщения сохраняются.
 
+`rabbitmq-init` работает в сетевом пространстве первого брокера и обращается
+к нему через `rabbitmqctl`. Cookie кластера и файл настроек хранятся
+в памяти контейнера до завершения задачи. Game API и Event Worker
+не получают cookie.
+
 | Кто подключается | Пользователь RabbitMQ | Разрешено |
 |---|---|---|
 | Game API | `publisher` | Публикация в `game.events` |
@@ -41,7 +46,7 @@ Confirm подтверждает приём брокером, а не обраб
 python3 -B tests/integration/test_rabbitmq_failover.py RabbitAccess -v
 ```
 
-Типы: `game.created`, `player.joined`, `move.made`, `game.finished`.
+События партии — `game.created`, `player.joined`, `move.made`, `game.finished`.
 Каждый шаг серии взятий создаёт своё событие `move.made`. Победный ход
 также создаёт `game.finished`. При блокировке игрока это событие
 записывается для каждой закрытой партии. Обычные сообщения чата

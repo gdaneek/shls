@@ -45,7 +45,6 @@ socat TCP-LISTEN:19000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -
 |---|---|
 | `application_name:"mini-checkers-frontend-1" AND http_event:http_access` | Только запросы на входе. У реплик собственные журналы, включая проверки HAProxy. |
 | `application_name:"mini-checkers-event-worker-1"` | Сообщения обработчика игровых событий. При другом имени проекта подставьте имя контейнера из `docker compose ps`. |
-| `application_name:"mini-checkers-postgres-init-1"` | Результат настройки схемы и прав перед запуском Game API. |
 | `http_event:http_access AND http_status:(502 OR 504)` | Nginx получил ошибку шлюза при обращении к приложению. Правило **Mini Checkers: upstream failure** отправляет POST на `/alert`. |
 | `http_event:http_access AND http_status:429` | WAF ограничил запрос клиента. Правило **Mini Checkers: WAF rate limit** отправляет POST на `/warning`. |
 
@@ -69,7 +68,10 @@ CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monito
 Драйвер Docker syslog передаёт записи на `10.10.5.2:1514/udp` в сети
 `security`. Порт syslog не публикуется на хосте. Первые UDP-сообщения
 могут потеряться, если сервисы уже запустились, а Graylog ещё не принимает
-записи. Nginx в сервисе `notifications`
+записи. Для диагностики запуска используйте
+`docker compose logs postgres-init rabbitmq-init graylog-setup`.
+
+Nginx в сервисе `notifications`
 принимает уведомления по HTTP и отправляет копию журнала доставки в Graylog.
 Диагностика доступна через `docker compose logs notifications`.
 
