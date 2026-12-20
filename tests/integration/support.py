@@ -20,7 +20,7 @@ from uuid import UUID
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVICES = (
-    "frontend", "event-worker", "postgres", "postgres-standby",
+    "postgres", "postgres-standby",
     "redis", "rabbitmq", "rabbitmq-2", "rabbitmq-3",
 )
 API_CURL = ("curl", "--cacert", "/etc/mini-checkers/tls/ca.crt", "--resolve", "game-api:8000:127.0.0.1")
@@ -41,7 +41,7 @@ def p95(samples):
     return sorted(samples)[ceil(len(samples) * 0.95) - 1] if samples else None
 
 
-def measure_request(url, method="GET", token=None, timeout=2):
+def measure_request(url, method="GET", token=None, timeout=2, pod_header="X-API-Pod"):
     """Direct HTTPS only. No environment proxies or redirects with credentials."""
     target = urlsplit(url)
     if target.scheme != "https" or not target.hostname or target.username is not None:
@@ -53,7 +53,7 @@ def measure_request(url, method="GET", token=None, timeout=2):
         with closing(HTTPSConnection(target.netloc, timeout=timeout, context=client_tls())) as conn:
             conn.request(method, target.path, headers=headers)
             response = conn.getresponse()
-            return response.status, response.read(), response.getheader("X-API-Pod", "")
+            return response.status, response.read(), response.getheader(pod_header, "")
     except (OSError, HTTPException, ValueError) as error:
         raise RuntimeError(f"{method} failed ({type(error).__name__})") from None
 
@@ -98,15 +98,27 @@ def api_exec(*args, pod="game-api-0", **kwargs):
     return kubectl("exec", "-i", pod, "--", *args, **kwargs)
 
 
-def api_pods():
-    return json.loads(kubectl("get", "pods", "-l", "app=game-api", "-o", "json"))["items"]
+def api_pods(app="game-api"):
+    return json.loads(kubectl("get", "pods", "-l", f"app={app}", "-o", "json"))["items"]
 
 
-def ready_api_uids():
-    return {pod["metadata"]["name"]: pod["metadata"]["uid"] for pod in api_pods()
+def ready_uids(app):
+    return {pod["metadata"]["name"]: pod["metadata"]["uid"] for pod in api_pods(app)
             if "deletionTimestamp" not in pod["metadata"]
             and any(c["type"] == "Ready" and c["status"] == "True"
                     for c in pod["status"].get("conditions", []))}
+
+
+def ready_api_uids():
+    return ready_uids("game-api")
+
+
+def worker_uids():
+    return ready_uids("event-worker")
+
+
+def public_url():
+    return os.getenv("FRONTEND_URL", "https://10.10.1.20:" + os.getenv("API_PORT", "8000")).rstrip("/")
 
 
 def container_id(service):
@@ -149,8 +161,8 @@ def player_access_key():
 
 def request(method, path, token=None, body=None, *, access=None, via_frontend=False, pod="game-api-0"):
     if via_frontend:
-        args = ["exec", "-T", "frontend", "curl", "--cacert", "/etc/mini-checkers/ca.crt",
-                f"https://127.0.0.1:8080/api{path}"]
+        args = ["curl", "--noproxy", "*", "--cacert", os.getenv("CHECKERS_CA_FILE", ROOT / ".local/tls/ca.crt"),
+                f"{public_url()}/api{path}"]
     else:
         args = [*API_CURL, f"https://game-api:8000{path}"]
     args += ["-sS", "--max-time", "8", "-X", method, "-D", "-"]
@@ -166,12 +178,14 @@ def request(method, path, token=None, body=None, *, access=None, via_frontend=Fa
     if body is not None:
         args += ["-H", "Content-Type: application/json", "--data", json.dumps(body)]
     data = "\n".join(headers) + "\n"
-    raw = compose(*args, input_text=data) if via_frontend else api_exec(*args, pod=pod, input_text=data)
+    raw = run(*args, input_text=data).stdout if via_frontend else api_exec(*args, pod=pod, input_text=data)
     raw = raw.replace("\r\n", "\n")
     head, payload = raw.split("\n\n", 1)
     lines = head.splitlines()
     status = int(lines[0].split()[1])
     headers = dict(line.split(":", 1) for line in lines[1:] if ":" in line)
+    if via_frontend and status >= 500:
+        raise RuntimeError(f"Frontend returned HTTP {status}")
     return status, {key.lower(): value.strip() for key, value in headers.items()}, json.loads(payload)
 
 
@@ -191,7 +205,7 @@ def wait_for(predicate, seconds=15, interval=0.5):
 
 
 def worker_events(game, event_type=None):
-    lines = compose("logs", "--no-log-prefix", "event-worker").splitlines()
+    lines = kubectl("logs", "-l", "app=event-worker", "--tail=-1").splitlines()
     events = [json.loads(line) for line in lines if game in line and line.startswith("{")]
     return [event for event in events if event.get("msg") == "event processed"
             and (event_type is None or event.get("event_type") == event_type)]
@@ -232,8 +246,8 @@ def inspect(service):
 
 
 def healthy(service):
-    if service == "game-api":
-        return len(ready_api_uids()) == 2
+    if service in ("game-api", "event-worker", "frontend"):
+        return len(ready_uids(service)) == 2
     state = inspect(service)["State"]
     return state["Running"] and state["Health"]["Status"] == "healthy"
 
@@ -252,15 +266,17 @@ def interruptible():
 
 @contextmanager
 def stopped(*services):
-    if services == ("game-api",):
+    if services in (("game-api",), ("event-worker",)):
+        app = services[0]
+        resource = "statefulset/game-api" if app == "game-api" else "deployment/event-worker"
         with interruptible():
             try:
-                kubectl("scale", "statefulset/game-api", "--replicas=0")
-                wait_for(lambda: not api_pods(), seconds=45)
+                kubectl("scale", resource, "--replicas=0")
+                wait_for(lambda: not api_pods(app), seconds=45)
                 yield
             finally:
-                kubectl("scale", "statefulset/game-api", "--replicas=2")
-                wait_for(lambda: healthy("game-api"), seconds=60)
+                kubectl("scale", resource, "--replicas=2")
+                wait_for(lambda: healthy(app), seconds=60)
         return
     ids = [container_id(service) for service in services]
     with interruptible():

@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from support import (ROOT, create_probe_game, interruptible, is_initial_game, kubectl,
                      measure_request, p95, ready_api_uids)
 
-BASE_URL = os.environ.get("BASE_URL", "https://127.0.0.1:8000/api").rstrip("/")
+BASE_URL = os.environ.get("BASE_URL", "https://10.10.1.20:8000/api").rstrip("/")
 
 
 def probe(game):

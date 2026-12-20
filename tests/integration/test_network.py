@@ -66,7 +66,7 @@ class Network(unittest.TestCase):
             for (service, ip, port), job in jobs:
                 with self.subTest(source=service, destination=f"{ip}:{port}"):
                     actual = job.result()
-                    self.assertEqual(actual, expected)
+                    self.assertIn(actual, expected if isinstance(expected, tuple) else (expected,))
                     print(f"PASS {service} -> {ip}:{port} {actual}", flush=True)
 
     def test_allowed_connections(self):
@@ -108,7 +108,7 @@ class Network(unittest.TestCase):
         for pod in self.workers:
             pairs += [(pod, PG, 5432), (pod, PG2, 5432), (pod, REDIS, 6379),
                       (pod, API, 8000), (pod, BROKERS["rabbitmq"], 25672)]
-        self.check_pairs(pairs, "REFUSED")
+        self.check_pairs(pairs, ("REFUSED", "FILTERED"))
 
     def test_denied_connections(self):
         pairs = [("redis", PG, 5432), ("postgres", REDIS, 6379), ("postgres-standby", REDIS, 6379)]

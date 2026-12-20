@@ -33,7 +33,7 @@ class FirewallFailure(unittest.TestCase):
                 nft("-f", "-", input_text=f'''table bridge {table} {{
                   chain forward {{
                     type filter hook forward priority -10; policy accept;
-                    meta ibrname "mc-data" ip saddr 10.10.2.2 ip daddr {ip} tcp dport 5432 counter drop
+                    meta ibrname "mc-data" ip saddr {{ 10.10.2.2, 10.10.2.11 }} ip daddr {ip} tcp dport 5432 counter drop
                   }}
                 }}''')
                 self.assertEqual(request("GET", "/health/live")[0], 200)

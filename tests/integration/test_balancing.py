@@ -1,4 +1,4 @@
-"""Проверяет балансировку запросов через HAProxy между двумя подами Game API."""
+"""Проверяет балансировку запросов через HAProxy между двумя Nginx."""
 
 import argparse
 from collections import Counter
@@ -7,7 +7,7 @@ import json
 import sys
 import time
 
-from support import client_tls, create_probe_game, is_initial_game, measure_request, p95
+from support import client_tls, create_probe_game, is_initial_game, measure_request, p95, public_url
 
 CLIENTS = 4
 
@@ -20,14 +20,14 @@ def measure(url, scenario, matches, reads):
                 time.sleep(0.2)
             start = time.monotonic()
             try:
-                status, body, pod = measure_request(url, timeout=3)
+                status, body, pod = measure_request(url, timeout=3, pod_header="X-Frontend-Pod")
                 elapsed = time.monotonic() - start
                 if status != 200:
                     raise RuntimeError(f"GET HTTP {status}")
                 if not matches(json.loads(body)):
                     raise RuntimeError(f"unexpected {scenario} response")
-                if pod not in ("game-api-0", "game-api-1"):
-                    raise RuntimeError("missing or invalid X-API-Pod")
+                if not pod.startswith("frontend-"):
+                    raise RuntimeError("missing or invalid X-Frontend-Pod")
                 pods[pod] += 1
                 latencies.append(elapsed)
             except ValueError:
@@ -71,7 +71,7 @@ def game(url, reads):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8000, help="порт HTTPS на 127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000, help="порт HTTPS виртуального адреса")
     parser.add_argument("--reads", type=int, default=3, help="чтений на клиента, учитывайте лимит WAF")
     parser.add_argument("--scenario", choices=("hello", "game"), default="hello")
     args = parser.parse_args()
@@ -82,7 +82,7 @@ def main():
     try:
         client_tls()
         run = hello if args.scenario == "hello" else game
-        return 0 if run(f"https://127.0.0.1:{args.port}", args.reads) else 1
+        return 0 if run(f"{public_url().rsplit(':', 1)[0]}:{args.port}", args.reads) else 1
     except (OSError, RuntimeError, ValueError) as error:
         print(error, file=sys.stderr)
         return 1
