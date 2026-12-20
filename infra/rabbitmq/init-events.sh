@@ -16,7 +16,8 @@ chmod 600 "$HOME/.erlang.cookie"
 # Declare the quorum queue only after all three nodes have joined.
 ctl=(rabbitmqctl -q -n rabbit@rabbitmq)
 "${ctl[@]}" await_online_nodes 3 --timeout 90
-"${ctl[@]}" import_definitions <<JSON
+# HOME is a private tmpfs for this job. Avoid interactive stdin in rabbitmqctl.
+cat > "$HOME/definitions.json" <<JSON
 {
   "users": [
     {"name":"publisher", "password":"$RABBITMQ_PUBLISHER_PASSWORD", "tags":[]},
@@ -40,4 +41,5 @@ ctl=(rabbitmqctl -q -n rabbit@rabbitmq)
   ]
 }
 JSON
+"${ctl[@]}" import_definitions "$HOME/definitions.json" --timeout 30
 echo 'Game event routing and AMQP permissions ready'
