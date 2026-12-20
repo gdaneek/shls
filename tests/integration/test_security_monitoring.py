@@ -10,7 +10,8 @@ import ssl
 import unittest
 from urllib.parse import urlsplit
 
-from support import DISRUPTIVE, ROOT, SERVICES, client_tls, compose, healthy, run, stopped, wait_for
+from support import (DISRUPTIVE, ROOT, SERVICES, client_tls, compose, healthy,
+                     kubectl, measure_request, public_url, run, stopped, wait_for)
 
 
 def indexed_sources(field, query=None):
@@ -42,20 +43,24 @@ def indexed_sources(field, query=None):
 
 
 def hello_status():
-    return int(compose("exec", "-T", "frontend", "curl", "--cacert", "/etc/mini-checkers/ca.crt",
-                       "-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "15",
-                       "https://127.0.0.1:8080/hello"))
+    return measure_request(public_url().rstrip("/") + "/hello", timeout=15)[0]
 
 
 @unittest.skipUnless(os.getenv("CHECKERS_SECURITY_MONITORING") == "1", "set CHECKERS_SECURITY_MONITORING=1")
 class SecurityMonitoring(unittest.TestCase):
     def test_index_contains_logs_from_every_service(self):
-        services = set(SERVICES) | {"prometheus", "grafana", "node-exporter", "nginx-exporter",
+        services = set(SERVICES) | {"prometheus", "grafana", "node-exporter",
                                     "postgres-exporter", "postgres-standby-exporter", "redis-exporter",
                                     "graylog", "mongodb", "opensearch", "notifications",
-                                    "haproxy", "k3s", "pod-logs"}
+                                    "haproxy", "haproxy-backup", "keepalived", "keepalived-backup",
+                                    "k3s", "k3s-a", "k3s-b", "pod-logs"}
         running = dict(line.split() for line in compose("ps", "--format", "{{.Service}} {{.Name}}").splitlines())
         self.assertFalse(services - running.keys(), f"missing running services: {services - running.keys()}")
+        pods = set(kubectl("get", "pods", "-l", "app in (game-api,event-worker,frontend)",
+                           "--field-selector=status.phase=Running", "--no-headers",
+                           "-o", "custom-columns=NAME:.metadata.name").splitlines())
+        for app in ("game-api", "event-worker", "frontend"):
+            self.assertEqual(sum(name.startswith(app + "-") for name in pods), 2, app)
         hello_status()
         # A GET gives the receiver a log entry without creating an alert.
         probe = run("docker", "compose", "exec", "-T", "notifications", "wget", "-S", "-O", "/dev/null",
@@ -63,12 +68,13 @@ class SecurityMonitoring(unittest.TestCase):
         self.assertIn("405", probe.stderr)
 
         def all_sources_present():
-            missing = {running[name] for name in services - {"notifications"}} - indexed_sources("application_name")
+            expected = pods | {running[name] for name in services - {"notifications"}}
+            missing = expected - indexed_sources("application_name")
             # Nginx sends its own receipts as RFC 3164 with its hostname in source.
             if "notifications" not in indexed_sources("source"):
                 missing.add("notifications")
-            pods = indexed_sources("api_pod", f'application_name:"{running["pod-logs"]}" AND _exists_:api_pod')
-            missing.update({"game-api-0", "game-api-1"} - pods)
+            if not pods.intersection(indexed_sources("application_name", "http_event:http_access")):
+                missing.add("Nginx access JSON")
             if missing:
                 raise RuntimeError("no indexed logs for: " + ", ".join(sorted(missing)))
             return True

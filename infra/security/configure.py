@@ -76,9 +76,8 @@ class Graylog:
 
 
 def configure_inputs(api):
-    # Pod stdout and notification receipts use UDP. The Docker startup burst
-    # needs TCP backpressure when Fluent Bit drains the containers' buffers.
-    udp_id = api.save("/system/inputs", "inputs", {
+    # Only collector diagnostics and webhook receipts use UDP.
+    api.save("/system/inputs", "inputs", {
         "title": "Mini Checkers syslog",
         "type": "org.graylog2.inputs.syslog.udp.SyslogUDPInput", "global": True,
         "configuration": {
@@ -112,13 +111,6 @@ def configure_inputs(api):
         "condition_type": "none", "condition_value": "",
         "order": 1, "cursor_strategy": "copy", "converters": [],
     })
-    # Fluent Bit includes the pod directory in its pod_log field.
-    api.save(f"/system/inputs/{udp_id}/extractors", "extractors", {
-        "title": "Game API pod", "extractor_type": "regex", "source_field": "message",
-        "target_field": "api_pod", "extractor_config": {"regex_value": r'default_(game-api-[0-9]+)_'},
-        "condition_type": "string", "condition_value": "default_game-api-",
-        "order": 2, "cursor_strategy": "copy", "converters": [],
-    })
     return tcp_id
 
 
@@ -147,7 +139,8 @@ def configure_rules(api, input_id):
             "title": title, "description": description, "priority": priority, "alert": True,
             "config": {
                 "type": "aggregation-v1", "streams": [DEFAULT_STREAM], "group_by": [],
-                "query": f"gl2_source_input:{input_id} AND http_event:http_access AND http_status:{status}",
+                "query": (f"gl2_source_input:{input_id} AND application_name:frontend* "
+                          f"AND http_event:http_access AND http_status:{status}"),
                 "search_within_ms": 60000, "execute_every_ms": 60000,
                 "series": [{"type": "count", "id": "matches"}],
                 "conditions": {"expression": {
