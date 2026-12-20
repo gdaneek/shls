@@ -7,18 +7,18 @@ import time
 import unittest
 from urllib.parse import urlsplit
 
-from support import TOKEN_PATTERN, client_tls, create_game, redis, request, sql
+from support import TOKEN_PATTERN, client_tls, create_game, public_url, redis, request, sql
 
 
 @unittest.skipUnless(os.environ.get("CHECKERS_HOST_TEST") == "1" or os.environ.get("FRONTEND_URL"),
-                     "set CHECKERS_HOST_TEST=1 or FRONTEND_URL to check the published host port")
+                     "set CHECKERS_HOST_TEST=1 or FRONTEND_URL to check HTTPS through HAProxy")
 class Updates(unittest.TestCase):
     def test_public_game_updates(self):
         white = create_game()
         game = white["game_id"]
         self.addCleanup(redis, "DEL", f"game:{game}")
         self.addCleanup(sql, f"DELETE FROM games WHERE id = '{game}'")
-        url = urlsplit(os.environ.get("FRONTEND_URL", "https://127.0.0.1:8000"))
+        url = urlsplit(public_url())
         self.assertEqual(url.scheme, "https")
         conn = http.client.HTTPSConnection(url.hostname, url.port, context=client_tls(), timeout=10)
         self.addCleanup(conn.close)

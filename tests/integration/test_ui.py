@@ -18,11 +18,11 @@ import urllib.error
 import urllib.request
 import zipfile
 
-from support import ROOT, client_tls, container_id, interruptible, player_access_key, run, wait_for
+from support import ROOT, client_tls, interruptible, kubectl, player_access_key, public_url, run, wait_for
 
 
 class Bridge(socketserver.BaseRequestHandler):
-    """Передаёт TLS без расшифровки в контейнер frontend."""
+    """Передаёт TLS без расшифровки на тестовый вход в поде frontend."""
 
     def handle(self):
         with subprocess.Popen(self.server.forward, stdin=self.request, stdout=self.request,
@@ -33,21 +33,18 @@ class Bridge(socketserver.BaseRequestHandler):
                 process.kill()
 
 
-def bridge_url(cleanup, full):
-    target = container_id("frontend")
-    if full:
-        # У полного сценария отдельный вход, чтобы он не исчерпал квоту публичного WAF.
-        image = run("docker", "inspect", "--format", "{{.Image}}", target).stdout.strip()
-        config = Path(__file__).with_name("ui-origin.conf").resolve()
-        target = run("docker", "run", "-d", "--rm", "--read-only", "--cap-drop", "ALL",
-                     "--security-opt", "no-new-privileges", "--network", "container:" + target,
-                     "--volumes-from", target + ":ro", "--tmpfs", "/tmp", "--tmpfs", "/var/lib/nginx:mode=1777",
-                     "-v", f"{config}:/etc/nginx/ui-origin.conf:ro", "--entrypoint", "nginx", image,
-                     "-c", "/etc/nginx/ui-origin.conf", "-g", "daemon off;").stdout.strip()
-        cleanup.callback(run, "docker", "stop", "-t", "1", target)
+def bridge_url(cleanup):
+    # Длинные проверки запускают второй Nginx на loopback одного пода.
+    pod = kubectl("get", "pods", "-l", "app=frontend", "-o", "jsonpath={.items[0].metadata.name}")
+    config = Path(__file__).with_name("ui-origin.conf").read_text()
+    command = ["exec", "-i", pod, "-c", "nginx", "--"]
+    kubectl(*command, "sh", "-ec", "cat >/tmp/ui-origin.conf; nginx -c /tmp/ui-origin.conf",
+            input_text=config)
+    cleanup.callback(kubectl, *command, "nginx", "-c", "/tmp/ui-origin.conf", "-s", "stop")
     server = cleanup.enter_context(socketserver.ThreadingTCPServer(("127.0.0.1", 0), Bridge))
     server.daemon_threads = True
-    server.forward = ["docker", "exec", "-i", target, "nc", "-w", "15", "127.0.0.1", "18443" if full else "8080"]
+    server.forward = ["docker", "compose", "exec", "-T", "k3s", "kubectl", *command,
+                      "nc", "-w", "15", "127.0.0.1", "18443"]
     threading.Thread(target=server.serve_forever, daemon=True).start()
     cleanup.callback(server.shutdown)
     return f"https://127.0.0.1:{server.server_address[1]}"
@@ -249,10 +246,9 @@ def browser_checks(b, url):
     print("PASS Firefox: separate player sessions, chat, live moves, reload, replay and resignation")
 
 
-def run_browser(scenario=None, *, full=True, docker_bridge=False, http_only=False):
+def run_browser(scenario=None, *, full=True, http_only=False):
     with interruptible(), ExitStack() as cleanup:
-        url = (bridge_url(cleanup, full) if docker_bridge or full else
-               os.environ.get("FRONTEND_URL", "https://127.0.0.1:8000").rstrip("/"))
+        url = bridge_url(cleanup) if full else public_url()
         http_checks(url, http_only)
         if not http_only:
             check = scenario or (browser_checks if full else browser_smoke)
@@ -261,8 +257,6 @@ def run_browser(scenario=None, *, full=True, docker_bridge=False, http_only=Fals
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--docker-bridge", action="store_true", help="проверить WAF через TCP-туннель Docker")
-    mode.add_argument("--full", action="store_true", help="проверить игру на отдельном тестовом входе")
+    parser.add_argument("--full", action="store_true", help="проверить игру на отдельном тестовом входе")
     parser.add_argument("--http-only", action="store_true", help="проверить HTTPS без Firefox")
     run_browser(**vars(parser.parse_args()))
