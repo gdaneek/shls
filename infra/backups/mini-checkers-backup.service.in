@@ -9,4 +9,5 @@ Environment=BACKUP_RETENTION_DAYS=7
 UMask=0077
 TimeoutStartSec=5min
 Restart=on-failure
+RestartPreventExitStatus=3
 RestartSec=5min

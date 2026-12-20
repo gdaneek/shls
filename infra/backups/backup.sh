@@ -29,3 +29,15 @@ find "$directory" -maxdepth 1 -type f -name 'mini-checkers-*.dump' \
   -mmin "+$((days * 1440))" -delete
 echo "Backup complete: $archive" >&2
 printf '%s\n' "$archive"
+
+# An explicit empty environment variable disables the .env setting for this run.
+if [[ ! -v BACKUP_COPY_MOUNT && -f .env ]]; then
+  BACKUP_COPY_MOUNT="$(sed -n 's/^BACKUP_COPY_MOUNT=//p' .env | tail -n 1)"
+fi
+if [[ -n "${BACKUP_COPY_MOUNT:-}" ]]; then
+  if ! infra/backups/copy-backup.sh "$archive" "$BACKUP_COPY_MOUNT" >&2; then
+    echo "External backup failed. Local archive retained at $archive" >&2
+    exit 3
+  fi
+  echo 'External backup verified.' >&2
+fi
