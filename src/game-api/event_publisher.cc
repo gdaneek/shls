@@ -54,7 +54,19 @@ void EventPublisher::Run() {
 }
 
 bool EventPublisher::PublishNext() {
-  auto rows = db_->execSqlSync(
+  // Idle replicas need neither a transaction nor a lock.
+  if (db_->execSqlSync("SELECT 1 FROM outbox_events LIMIT 1").empty()) {
+    return false;
+  }
+
+  auto transaction = db_->newTransaction();
+  const auto lock = transaction->execSqlSync(
+      "SELECT pg_try_advisory_xact_lock('outbox_events'::regclass::bigint)");
+  if (!lock[0][0].as<bool>()) return false;
+
+  // Read the head with a fresh snapshot after getting the lock. The other
+  // publisher may have committed its DELETE since our initial check.
+  const auto rows = transaction->execSqlSync(
       "SELECT event_id::text, game_id::text, type, "
       "jsonb_build_object('event_id', event_id, 'game_id', game_id, "
       "'type', type, 'request_id', request_id, 'occurred_at', created_at, "
@@ -84,8 +96,8 @@ bool EventPublisher::PublishNext() {
     Disconnect();
     return false;
   }
-  db_->execSqlSync("DELETE FROM outbox_events WHERE event_id = $1::uuid",
-                   message.event_id);
+  transaction->execSqlSync("DELETE FROM outbox_events WHERE event_id = $1::uuid",
+                           message.event_id);
   LOG_INFO << "event published type=" << message.type
            << " event_id=" << message.event_id;
   return true;

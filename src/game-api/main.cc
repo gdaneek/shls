@@ -114,6 +114,7 @@ int main() {
       },
       {drogon::Get});
 
+  LOG_INFO << "Game API starting";
   drogon::app()
       .setLogLevel(trantor::Logger::kInfo)
       .addListener("0.0.0.0", 8000)

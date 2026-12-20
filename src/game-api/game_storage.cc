@@ -123,11 +123,11 @@ constexpr char kMakeMove[] = R"sql(
                'from', jsonb_build_array($6::int / 8, $6::int % 8),
                'to', jsonb_build_array($7::int / 8, $7::int % 8),
                'version', $4::int + 1)
-      FROM moved), finished_event AS (
+      FROM moved RETURNING game_id), finished_event AS (
       INSERT INTO outbox_events (game_id, type, request_id, data)
       SELECT game_id, 'game.finished', $8,
              jsonb_build_object('winner', $12::text, 'version', $4::int + 1)
-      FROM moved WHERE $11 = 'finished')
+      FROM event WHERE $11 = 'finished')
     SELECT move_no FROM moved)sql";
 
 constexpr char kFinishGame[] = R"sql(
