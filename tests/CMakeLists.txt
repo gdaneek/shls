@@ -6,7 +6,6 @@ enable_project_coverage(game-rules-test)
 
 add_executable(game-api-test game-api/game_api_test.cc game-api/game_state_test.cc)
 target_link_libraries(game-api-test PRIVATE game-api-core GTest::gtest_main)
-target_compile_definitions(game-api-test PRIVATE SHLS_SCHEMA_PATH="${PROJECT_SOURCE_DIR}/infra/postgres/schema.sql")
 enable_project_coverage(game-api-test)
 
 find_package(jsoncpp CONFIG REQUIRED)

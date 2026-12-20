@@ -3,9 +3,6 @@
 #include <drogon/orm/Exception.h>
 
 #include <charconv>
-#include <fstream>
-#include <iterator>
-#include <stdexcept>
 #include <utility>
 
 namespace mini_checkers {
@@ -185,16 +182,6 @@ void AddHistory(const drogon::orm::Row& row, Json::Value& body) {
 }  // namespace
 
 using drogon::Task;
-
-void GameApi::CreateSchema(const std::string& path) {
-  std::ifstream file(path);
-  if (!file) throw std::runtime_error("cannot open SQL schema: " + path);
-  const std::string schema{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  if (file.bad() || schema.find_first_not_of(" \t\r\n") == std::string::npos) {
-    throw std::runtime_error("SQL schema is unreadable or empty: " + path);
-  }
-  db_->execSqlSync(schema);
-}
 
 Task<std::optional<GameState>> GameApi::InsertGame(const std::string& username, const std::string& token,
                                                   const std::string& request_id) {

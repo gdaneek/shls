@@ -95,8 +95,8 @@ services:
       <<: *rabbitmq-client
       POSTGRES_HOST: ${POSTGRES_PRIMARY_HOST:-postgres}
       POSTGRES_DB: mini_checkers
-      POSTGRES_USER: mini_checkers
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_USER: mini_checkers_api
+      POSTGRES_PASSWORD: ${POSTGRES_API_PASSWORD:?run infra/init.sh first}
       REDIS_HOST: redis
       CACHE_TTL_SECONDS: 60
     networks:
@@ -108,10 +108,8 @@ services:
         ipv4_address: 10.10.3.2
     depends_on:
       <<: *rabbitmq-dependencies
-      postgres:
-        condition: service_healthy
-      postgres-standby:
-        condition: service_healthy
+      postgres-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     healthcheck:
@@ -185,6 +183,25 @@ services:
       timeout: 5s
       retries: 12
       start_period: 60s
+
+  postgres-init:
+    <<: *restricted
+    build: ./infra/postgres
+    image: mini-checkers-postgres:latest
+    entrypoint: ["/usr/local/share/mini-checkers/init-api.sh"]
+    user: postgres
+    environment:
+      PGHOST: ${POSTGRES_PRIMARY_HOST:-postgres}
+      PGDATABASE: mini_checkers
+      PGUSER: mini_checkers
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_API_PASSWORD: ${POSTGRES_API_PASSWORD:?run infra/init.sh first}
+    networks:
+      data:
+        ipv4_address: 10.10.2.7
+    depends_on:
+      postgres: {condition: service_healthy}
+      postgres-standby: {condition: service_healthy}
 
   # Explicit one-off administration job, not started by a normal compose up.
   postgres-maintenance:

@@ -38,6 +38,9 @@ jobs:
           pg_virtualenv -o listen_addresses=localhost bash -eu <<'EOF'
           export PGDATABASE=mini_checkers_test
           createdb "$PGDATABASE"
+          export POSTGRES_API_PASSWORD="$(openssl rand -hex 32)"
+          infra/postgres/init-api.sh
+          export PGUSER=mini_checkers_api PGPASSWORD="$POSTGRES_API_PASSWORD"
           export POSTGRES_DB="$PGDATABASE" POSTGRES_USER="$PGUSER" POSTGRES_PASSWORD="$PGPASSWORD"
           export POSTGRES_HOST="$PGHOST" POSTGRES_PORT="$PGPORT"
           # Exercise PostgreSQL fallback and keep events in the outbox.

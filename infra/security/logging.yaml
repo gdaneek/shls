@@ -19,6 +19,7 @@ services:
   event-worker: *source
   postgres: *source
   postgres-standby: *source
+  postgres-init: *source
   postgres-maintenance: *source
   redis: *source
   rabbitmq: *source
