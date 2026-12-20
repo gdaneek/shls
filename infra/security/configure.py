@@ -16,8 +16,8 @@ from uuid import uuid4
 DEFAULT_STREAM = "000000000000000000000001"
 EVENTS_STREAM = "000000000000000000000002"
 RULES = (
-    ("alert", "Mini Checkers: upstream failure", "(502 OR 504)", 3,
-     "Nginx could not reach the Game API. Check the API health and logs."),
+    ("alert", "Mini Checkers: upstream failure", "(502 OR 503 OR 504)", 3,
+     "Game API is unavailable. Check HAProxy and the API pods."),
     ("warning", "Mini Checkers: WAF rate limit", "429", 2,
      "The WAF limited client requests. Check the client and path in the access log."),
 )
@@ -75,8 +75,9 @@ class Graylog:
         return created["extractor_id"] if key == "extractors" else created["id"]
 
 
-def configure_input(api):
-    input_id = api.save("/system/inputs", "inputs", {
+def configure_inputs(api):
+    # Only collector diagnostics and webhook receipts use UDP.
+    api.save("/system/inputs", "inputs", {
         "title": "Mini Checkers syslog",
         "type": "org.graylog2.inputs.syslog.udp.SyslogUDPInput", "global": True,
         "configuration": {
@@ -85,12 +86,22 @@ def configure_input(api):
             "store_full_message": False, "expand_structured_data": False,
         },
     })
-    extractors = f"/system/inputs/{input_id}/extractors"
+    tcp_id = api.save("/system/inputs", "inputs", {
+        "title": "Mini Checkers containers",
+        "type": "org.graylog2.inputs.syslog.tcp.SyslogTCPInput", "global": True,
+        "configuration": {
+            "bind_address": "0.0.0.0", "port": 1514, "recv_buffer_size": 1048576,
+            "number_worker_threads": 2, "force_rdns": False, "allow_override_date": True,
+            "store_full_message": False, "expand_structured_data": False,
+            "tls_enable": False, "use_null_delimiter": False, "max_message_size": 65536,
+        },
+    })
+    extractors = f"/system/inputs/{tcp_id}/extractors"
     # Graylog can include the RFC 5424 application name and "-" before the Nginx JSON.
     api.save(extractors, "extractors", {
         "title": "Nginx access payload", "extractor_type": "regex", "source_field": "message",
         "target_field": "nginx_access_json",
-        "extractor_config": {"regex_value": r'^\s*(?:[^\s{}]+ - )?(\{"event":"http_access",.*\})\s*$'},
+        "extractor_config": {"regex_value": r'^\s*(?:[^\s{}]+ - )?\uFEFF?(\{"event":"http_access",.*\})\s*$'},
         "condition_type": "string", "condition_value": '"event":"http_access"',
         "order": 0, "cursor_strategy": "copy", "converters": [],
     })
@@ -100,7 +111,7 @@ def configure_input(api):
         "condition_type": "none", "condition_value": "",
         "order": 1, "cursor_strategy": "copy", "converters": [],
     })
-    return input_id
+    return tcp_id
 
 
 def allow_webhooks(api):
@@ -128,7 +139,8 @@ def configure_rules(api, input_id):
             "title": title, "description": description, "priority": priority, "alert": True,
             "config": {
                 "type": "aggregation-v1", "streams": [DEFAULT_STREAM], "group_by": [],
-                "query": f"gl2_source_input:{input_id} AND http_event:http_access AND http_status:{status}",
+                "query": (f"gl2_source_input:{input_id} AND application_name:frontend* "
+                          f"AND http_event:http_access AND http_status:{status}"),
                 "search_within_ms": 60000, "execute_every_ms": 60000,
                 "series": [{"type": "count", "id": "matches"}],
                 "conditions": {"expression": {
@@ -145,9 +157,9 @@ def configure_rules(api, input_id):
 if __name__ == "__main__":
     try:
         graylog = Graylog()
-        syslog_id = configure_input(graylog)
+        syslog_id = configure_inputs(graylog)
         allow_webhooks(graylog)
         configure_rules(graylog, syslog_id)
-        print("Graylog configured: syslog/udp, upstream failure alert, WAF warning.")
+        print("Graylog configured: syslog/tcp and udp, upstream failure alert, WAF warning.")
     except (OSError, http.client.HTTPException, ValueError, RuntimeError) as error:
         sys.exit(str(error))

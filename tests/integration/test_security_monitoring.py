@@ -10,10 +10,11 @@ import ssl
 import unittest
 from urllib.parse import urlsplit
 
-from support import DISRUPTIVE, ROOT, SERVICES, client_tls, compose, healthy, run, stopped, wait_for
+from support import (DISRUPTIVE, ROOT, SERVICES, client_tls, compose, healthy,
+                     kubectl, measure_request, public_url, run, stopped, wait_for)
 
 
-def indexed_sources(field):
+def indexed_sources(field, query=None):
     url = urlsplit(os.getenv("GRAYLOG_URL", "https://localhost:" + os.getenv("GRAYLOG_PORT", "9000")))
     if url.scheme != "https":
         raise ValueError("GRAYLOG_URL must use HTTPS")
@@ -26,7 +27,7 @@ def indexed_sources(field):
     ca = os.getenv("GRAYLOG_CA")
     context = ssl.create_default_context(cafile=ca) if ca else client_tls()
     payload = {
-        "query": "_exists_:" + field,
+        "query": query or "_exists_:" + field,
         "timerange": {"type": "relative", "range": 0},
         "group_by": [{"field": field, "limit": 100}],
         "metrics": [{"function": "count"}],
@@ -42,20 +43,24 @@ def indexed_sources(field):
 
 
 def hello_status():
-    return int(compose("exec", "-T", "frontend", "curl", "--cacert", "/etc/mini-checkers/ca.crt",
-                       "-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "15",
-                       "https://127.0.0.1:8080/hello"))
+    return measure_request(public_url().rstrip("/") + "/hello", timeout=15)[0]
 
 
 @unittest.skipUnless(os.getenv("CHECKERS_SECURITY_MONITORING") == "1", "set CHECKERS_SECURITY_MONITORING=1")
 class SecurityMonitoring(unittest.TestCase):
     def test_index_contains_logs_from_every_service(self):
-        services = set(SERVICES) | {"prometheus", "grafana", "node-exporter", "nginx-exporter",
+        services = set(SERVICES) | {"prometheus", "grafana", "node-exporter",
                                     "postgres-exporter", "postgres-standby-exporter", "redis-exporter",
                                     "graylog", "mongodb", "opensearch", "notifications",
-                                    "haproxy", "k3s", "pod-logs", "frontend-a-exporter", "frontend-b-exporter"}
+                                    "haproxy", "haproxy-backup", "keepalived", "keepalived-backup",
+                                    "k3s", "k3s-a", "k3s-b", "pod-logs"}
         running = dict(line.split() for line in compose("ps", "--format", "{{.Service}} {{.Name}}").splitlines())
         self.assertFalse(services - running.keys(), f"missing running services: {services - running.keys()}")
+        pods = set(kubectl("get", "pods", "-l", "app in (game-api,event-worker,frontend)",
+                           "--field-selector=status.phase=Running", "--no-headers",
+                           "-o", "custom-columns=NAME:.metadata.name").splitlines())
+        for app in ("game-api", "event-worker", "frontend"):
+            self.assertEqual(sum(name.startswith(app + "-") for name in pods), 2, app)
         hello_status()
         # A GET gives the receiver a log entry without creating an alert.
         probe = run("docker", "compose", "exec", "-T", "notifications", "wget", "-S", "-O", "/dev/null",
@@ -63,10 +68,13 @@ class SecurityMonitoring(unittest.TestCase):
         self.assertIn("405", probe.stderr)
 
         def all_sources_present():
-            missing = {running[name] for name in services - {"notifications"}} - indexed_sources("application_name")
+            expected = pods | {running[name] for name in services - {"notifications"}}
+            missing = expected - indexed_sources("application_name")
             # Nginx sends its own receipts as RFC 3164 with its hostname in source.
             if "notifications" not in indexed_sources("source"):
                 missing.add("notifications")
+            if not pods.intersection(indexed_sources("application_name", "http_event:http_access")):
+                missing.add("Nginx access JSON")
             if missing:
                 raise RuntimeError("no indexed logs for: " + ", ".join(sorted(missing)))
             return True
@@ -82,7 +90,7 @@ class SecurityMonitoring(unittest.TestCase):
                 status = hello_status()
                 if status == 429:  # A previous demo may have used the client's quota.
                     return False
-                self.assertIn(status, (502, 504))
+                self.assertIn(status, (502, 503, 504))
                 return True
 
             wait_for(upstream_unavailable, seconds=75, interval=5)

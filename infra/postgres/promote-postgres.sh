@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Explicit/manual failover. Never promote while the other node can run writes.
+# Both the supervisor and the operator use the same fencing and promotion path.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 case "${1:-}" in
@@ -7,37 +7,83 @@ case "${1:-}" in
   postgres-standby) candidate=postgres-standby; old=postgres ;;
   *) echo "usage: $0 postgres|postgres-standby" >&2; exit 2 ;;
 esac
-old_id="$(docker compose ps -aq "$old")"
-[[ -n "$old_id" ]] &&
-  [[ "$(docker inspect -f '{{.State.Running}} {{.State.Restarting}}' "$old_id")" == 'false false' ]] || {
-    echo "Refusing promotion: $old must be stopped, not running or restarting" >&2
-    exit 1
-  }
+umask 077
+exec 9<.local/security
+flock -n 9 || { echo 'PostgreSQL maintenance already in progress' >&2; exit 1; }
+[[ -w .env ]] || { echo 'A writable .env is required' >&2; exit 1; }
+pending=.local/security/postgres.pending
+old_id=$(docker compose ps -aq "$old")
+new_id=$(docker compose ps -aq "$candidate")
+[[ -n $old_id && -n $new_id ]] || { echo 'Missing database container' >&2; exit 1; }
+
+stopped() {
+  [[ $(docker inspect -f '{{.State.Status}}' "$old_id") == exited ]]
+}
+
+# Never fence a replacement container or an unrelated checkout of this project.
+for id in "$old_id" "$new_id"; do
+  [[ $(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id") == "$PWD" ]] ||
+    { echo 'Unexpected Compose directory' >&2; exit 1; }
+done
+psql=(timeout 5 docker exec "$new_id" psql -XAtw -U mini_checkers -d mini_checkers -c)
+check_replay() {
+  [[ $observed =~ ^([0-9]+)\|([0-9A-F]+/[0-9A-F]+)$ ]] || exit 1
+  local cluster=${BASH_REMATCH[1]} lsn=${BASH_REMATCH[2]}
+  # Compare durable byte positions. Replay ends at record boundaries and can
+  # differ from the receive position even when no more records can be applied.
+  # PostgreSQL replays remaining complete records during promotion.
+  [[ $("${psql[@]}" "SELECT system_identifier = '$cluster'
+    AND pg_is_in_recovery() AND NOT pg_is_wal_replay_paused()
+    AND pg_last_wal_receive_lsn() >= '$lsn'::pg_lsn
+    FROM pg_control_system()") == t ]] ||
+    { echo 'Standby is not ready or has not received the observed WAL' >&2; exit 1; }
+}
+
+observed=manual
+case "${2:-}" in
+  --auto)
+    [[ ! -e $pending && $old_id == "$3" && $new_id == "$4" ]] || exit 1
+    observed=$5
+    check_replay
+    case $(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$old_id") in
+      'exited 0') exit 1 ;;
+      'exited '*) ;;
+      'restarting '*) docker stop -t 5 "$old_id" >/dev/null ;;
+      'running '*)
+        rc=0
+        timeout 4 docker exec "$old_id" pg_isready -qt 2 -U mini_checkers -d mini_checkers || rc=$?
+        [[ $rc == 2 ]] || exit 1
+        docker stop -t 5 "$old_id" >/dev/null ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  --resume)
+    read -r saved from to observed < "$pending"
+    [[ $saved == "$candidate" && $from == "$old_id" && $to == "$new_id" ]] || exit 1 ;;
+  '') [[ ! -e $pending ]] || { echo 'An interrupted promotion needs --resume' >&2; exit 1; } ;;
+  *) exit 2 ;;
+esac
+stopped || { echo "Refusing promotion: $old must be stopped" >&2; exit 1; }
+role=$("${psql[@]}" 'SELECT pg_is_in_recovery()')
+[[ $role == t || $role == f ]] || { echo 'Cannot determine the candidate role' >&2; exit 1; }
 docker update --restart=no "$old_id" >/dev/null
 docker compose --profile tools run --rm -T --no-deps postgres-maintenance fence "$old" >/dev/null
-role="$(docker compose exec -T "$candidate" psql -X -U mini_checkers -d mini_checkers -tAc 'SELECT pg_is_in_recovery()')"
-if [[ "$role" == t ]]; then
-  docker compose exec -T --user postgres "$candidate" sh -c 'exec pg_ctl -D "$PGDATA" promote -w -t 30'
-elif [[ "$role" != f ]]; then
-  echo 'Cannot determine the candidate role' >&2; exit 1
+stopped && [[ $(docker compose ps -aq "$old") == "$old_id" && $(docker compose ps -aq "$candidate") == "$new_id" ]] ||
+  { echo 'Database containers changed while fencing' >&2; exit 1; }
+# Persist the direction before pg_ctl. A retry may complete the same switch only.
+printf '%s %s %s %s\n' "$candidate" "$old_id" "$new_id" "$observed" > "$pending.tmp"
+mv "$pending.tmp" "$pending"
+if [[ $role == t ]]; then
+  if [[ $observed != manual ]]; then check_replay; fi
+  docker exec --user postgres "$new_id" sh -c 'exec pg_ctl -D "$PGDATA" promote -w -t 30'
 fi
-# The installed Drogon/libpq event-loop adapter does not reliably recover a
-# multi-host connection. Keep the student setup simple: explicitly redirect
-# and recreate the stateless API rather than patch the driver or add a proxy.
-[[ -f .env ]] || { echo '.env is required to persist the selected primary' >&2; exit 1; }
+
 if grep -q '^POSTGRES_PRIMARY_HOST=' .env; then
   sed -i "s/^POSTGRES_PRIMARY_HOST=.*/POSTGRES_PRIMARY_HOST=$candidate/" .env
 else
   printf '\nPOSTGRES_PRIMARY_HOST=%s\n' "$candidate" >> .env
 fi
-POSTGRES_PRIMARY_HOST="$candidate" docker compose up --no-deps -d --force-recreate \
-  --wait --wait-timeout 60 game-api >/dev/null
-# Old cached states may be ahead of an asynchronously replicated standby.
-# Clear only disposable game keys AFTER the old API is gone, not FLUSHALL.
-if docker compose exec -T redis bash -o pipefail -c \
-  'redis-cli --scan --pattern "game:*" | while IFS= read -r key; do redis-cli UNLINK "$key" >/dev/null || exit 1; done'; then
-  echo 'Game cache invalidated after promotion (unrelated Redis keys retained).'
-else
-  echo 'WARNING: Redis unavailable; ensure the disposable cache is empty when it returns.' >&2
-fi
+# Only the Service endpoint changes. Leave the promotion pending until K3s accepts it.
+timeout 15 docker compose exec -T k3s sh /opt/primary.sh "$candidate"
+rm -f "$pending"
 echo "Primary: $candidate; $old is stopped and fenced. Rejoin it before normal compose up."

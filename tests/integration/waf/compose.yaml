@@ -6,22 +6,43 @@ x-nginx: &nginx
   security_opt: [no-new-privileges:true]
 
 services:
+  redis:
+    image: redis:7.4-bookworm
+    user: redis
+    entrypoint: ["sh", "/opt/start-redis.sh"]
+    volumes:
+      - ../../../infra/redis/start.sh:/opt/start-redis.sh:ro
+    tmpfs: [/tmp]
+    environment:
+      REDIS_API_PASSWORD: test-api
+      REDIS_WAF_PASSWORD: test-waf
+      REDIS_EXPORTER_PASSWORD: test-exporter
+      REDIS_MAINTENANCE_PASSWORD: test-maintenance
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=test-maintenance redis-cli --user maintenance -e ping | grep -qx PONG"]
+      interval: 1s
+      timeout: 2s
+      retries: 10
+
   game-api:
     <<: *nginx
     entrypoint: [nginx, -c, /etc/nginx/origin.conf, -g, "daemon off;"]
     volumes:
       - ./origin.conf:/etc/nginx/origin.conf:ro
-      - ${WAF_TEST_TLS:?}/runtime/server.crt:/etc/mini-checkers/tls/server.crt:ro
-      - ${WAF_TEST_TLS:?}/runtime/server.key:/etc/mini-checkers/tls/server.key:ro
-    networks:
-      default:
-        aliases: [haproxy]
+      - ${WAF_TEST_TLS:?}/game-api/server.crt:/etc/mini-checkers/tls/server.crt:ro
+      - ${WAF_TEST_TLS:?}/game-api/server.key:/etc/mini-checkers/tls/server.key:ro
 
   frontend:
     <<: *nginx
+    scale: 2
+    environment:
+      REDIS_HOST: redis
+      REDIS_WAF_PASSWORD: test-waf
     volumes:
-      - ${WAF_TEST_TLS:?}/runtime/server.crt:/etc/mini-checkers/tls/server.crt:ro
-      - ${WAF_TEST_TLS:?}/runtime/server.key:/etc/mini-checkers/tls/server.key:ro
+      - ./api-upstream.conf:/etc/nginx/mini-checkers/api-upstream.conf:ro
+      - ${WAF_TEST_TLS:?}/frontend/server.crt:/etc/mini-checkers/tls/server.crt:ro
+      - ${WAF_TEST_TLS:?}/frontend/server.key:/etc/mini-checkers/tls/server.key:ro
+      - ${WAF_TEST_TLS:?}/ca.crl:/etc/mini-checkers/ca.crl:ro
       - ${WAF_TEST_TLS:?}/ca.crt:/etc/mini-checkers/ca.crt:ro
       - ./clients.conf:/etc/nginx/mini-checkers/access/clients.conf:ro
     healthcheck:

@@ -9,12 +9,6 @@ x-restricted: &restricted
   security_opt:
     - no-new-privileges:true
 
-x-rabbitmq-client: &rabbitmq-client
-  RABBITMQ_HOST: rabbitmq,rabbitmq-2,rabbitmq-3
-  RABBITMQ_USER: mini_checkers
-  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
-  EVENTS_QUEUE: game.events.quorum
-
 x-rabbitmq-dependencies: &rabbitmq-dependencies
   rabbitmq:
     condition: service_healthy
@@ -43,104 +37,6 @@ x-rabbitmq-node: &rabbitmq-node
     retries: 10
 
 services:
-  frontend:
-    <<: *restricted
-    build: ./frontend
-    image: mini-checkers-frontend:latest
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:${API_PORT:-8000}:8080"
-    volumes:
-      - type: bind
-        source: ./.local/tls/runtime/server.crt
-        target: /etc/mini-checkers/tls/server.crt
-        read_only: true
-        bind: {create_host_path: false}
-      - type: bind
-        source: ./.local/tls/runtime/server.key
-        target: /etc/mini-checkers/tls/server.key
-        read_only: true
-        bind: {create_host_path: false}
-      - type: bind
-        source: ./.local/tls/ca.crt
-        target: /etc/mini-checkers/ca.crt
-        read_only: true
-        bind: {create_host_path: false}
-      - type: bind
-        source: ${FRONTEND_ACL_DIR:-./frontend/access}
-        target: /etc/nginx/mini-checkers/access
-        read_only: true
-        bind: {create_host_path: false}
-    networks:
-      public:
-        ipv4_address: 10.10.1.3
-    depends_on:
-      game-api:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8081/health/live"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-
-  game-api:
-    <<: *restricted
-    restart: unless-stopped
-    stop_grace_period: 30s
-    build:
-      context: .
-      target: game-api
-    image: mini-checkers-game-api:latest
-    environment:
-      <<: *rabbitmq-client
-      POSTGRES_HOST: ${POSTGRES_PRIMARY_HOST:-postgres}
-      POSTGRES_DB: mini_checkers
-      POSTGRES_USER: mini_checkers
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      REDIS_HOST: redis
-      CACHE_TTL_SECONDS: 60
-    networks:
-      public:
-        ipv4_address: 10.10.1.2
-      data:
-        ipv4_address: 10.10.2.2
-      messaging:
-        ipv4_address: 10.10.3.2
-    depends_on:
-      <<: *rabbitmq-dependencies
-      postgres:
-        condition: service_healthy
-      postgres-standby:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "6", "http://127.0.0.1:8000/health/ready"]
-      interval: 10s
-      timeout: 7s
-      start_period: 30s
-      retries: 5
-
-  event-worker:
-    <<: *restricted
-    restart: unless-stopped
-    stop_grace_period: 20s
-    build:
-      context: .
-      target: event-worker
-    image: mini-checkers-event-worker:latest
-    environment: *rabbitmq-client
-    networks:
-      messaging:
-        ipv4_address: 10.10.3.4
-    depends_on: *rabbitmq-dependencies
-    healthcheck:
-      test: ["CMD", "/usr/local/bin/event-worker", "--healthcheck"]
-      interval: 5s
-      timeout: 3s
-      retries: 3
-      start_period: 20s
-
   postgres:
     restart: unless-stopped
     stop_grace_period: 30s
@@ -176,15 +72,30 @@ services:
     networks:
       data:
         ipv4_address: 10.10.2.5
-    depends_on:
-      postgres:
-        condition: service_healthy
+    # start-postgres.sh waits for the source only on the first clone.
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "mini_checkers", "-d", "mini_checkers"]
       interval: 5s
       timeout: 5s
       retries: 12
       start_period: 60s
+
+  postgres-init:
+    <<: *restricted
+    build: ./infra/postgres
+    image: mini-checkers-postgres:latest
+    entrypoint: ["/usr/local/share/mini-checkers/init-api.sh"]
+    user: postgres
+    environment:
+      PGHOST: &primary ${POSTGRES_PRIMARY_HOST:-postgres}
+      PGDATABASE: mini_checkers
+      PGUSER: mini_checkers
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_API_PASSWORD: ${POSTGRES_API_PASSWORD:?run infra/init.sh first}
+    networks:
+      data:
+        ipv4_address: 10.10.2.7
+    depends_on: [*primary]
 
   # Explicit one-off administration job, not started by a normal compose up.
   postgres-maintenance:
@@ -203,18 +114,42 @@ services:
         ipv4_address: 10.10.2.6
 
   redis:
+    <<: *restricted
     restart: unless-stopped
     image: redis:7.4-bookworm
-    # Cache only: PostgreSQL is the source of truth, so no persistence.
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    user: redis
+    entrypoint: ["sh", "/opt/start-redis.sh"]
+    volumes:
+      - ./infra/redis/start.sh:/opt/start-redis.sh:ro
+    environment:
+      REDIS_API_PASSWORD: ${REDIS_API_PASSWORD:?run infra/init.sh first}
+      REDIS_WAF_PASSWORD: ${REDIS_WAF_PASSWORD:?run infra/init.sh first}
+      REDIS_EXPORTER_PASSWORD: ${REDIS_EXPORTER_PASSWORD:?run infra/init.sh first}
+      REDIS_MAINTENANCE_PASSWORD: ${REDIS_MAINTENANCE_PASSWORD:?run infra/init.sh first}
     networks:
       data:
         ipv4_address: 10.10.2.4
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_MAINTENANCE_PASSWORD redis-cli --user maintenance -e ping | grep -qx PONG"]
       interval: 10s
       timeout: 3s
       retries: 5
+
+  rabbitmq-init:
+    <<: *restricted
+    build: ./infra/rabbitmq
+    image: mini-checkers-rabbitmq:latest
+    entrypoint: ["/usr/local/bin/init-events.sh"]
+    user: rabbitmq
+    network_mode: service:rabbitmq
+    tmpfs:
+      - /var/lib/rabbitmq:uid=999,gid=999,mode=0700
+    environment:
+      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE:?run infra/init.sh first}
+      RABBITMQ_CTL_ERL_ARGS: "+S 1:1"
+      RABBITMQ_PUBLISHER_PASSWORD: ${RABBITMQ_PUBLISHER_PASSWORD:?run infra/init.sh first}
+      RABBITMQ_CONSUMER_PASSWORD: ${RABBITMQ_CONSUMER_PASSWORD:?run infra/init.sh first}
+    depends_on: *rabbitmq-dependencies
 
   rabbitmq:
     <<: *rabbitmq-node
@@ -269,6 +204,7 @@ networks:
       config:
         - subnet: 10.10.1.0/24
           gateway: 10.10.1.1
+          aux_addresses: {ingress: 10.10.1.20}
   data:
     internal: true
     driver_opts:

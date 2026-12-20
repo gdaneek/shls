@@ -1,33 +1,45 @@
 x-security-source: &source
-  depends_on:
-    graylog-setup: {condition: service_completed_successfully}
   logging:
-    driver: syslog
+    driver: fluentd
     options:
-      syslog-address: "udp://10.10.5.2:1514"
-      syslog-format: rfc5424micro
-      tag: "{{.Name}}"
+      fluentd-address: "10.10.5.4:24224"
+      fluentd-async: "true"
+      fluentd-buffer-limit: "4096"
 
 services:
-  frontend: *source
+  graylog: *source
+  mongodb: *source
+  opensearch: *source
+  keepalived: *source
+  keepalived-backup: *source
+  haproxy-backup: *source
+  k3s-a: *source
+  k3s-b: *source
   haproxy: *source
   k3s: *source
-  pod-logs: *source
-  frontend-a-exporter: *source
-  frontend-b-exporter: *source
-  game-api: *source
-  event-worker: *source
+  pod-logs:
+    # Never route the collector's own stdout back into its Forward input.
+    logging:
+      driver: syslog
+      options:
+        syslog-address: "udp://10.10.5.2:1514"
+        syslog-format: rfc5424micro
+        tag: "{{.Name}}"
+    # Read the pod log backlog only once Graylog can receive it.
+    depends_on:
+      graylog-setup: {condition: service_completed_successfully}
   postgres: *source
   postgres-standby: *source
+  postgres-init: *source
   postgres-maintenance: *source
   redis: *source
   rabbitmq: *source
   rabbitmq-2: *source
   rabbitmq-3: *source
+  rabbitmq-init: *source
   prometheus: *source
   grafana: *source
   node-exporter: *source
-  nginx-exporter: *source
   postgres-exporter: *source
   postgres-standby-exporter: *source
   redis-exporter: *source

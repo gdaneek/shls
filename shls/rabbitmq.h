@@ -13,7 +13,7 @@ struct amqp_connection_state_t_;
 
 namespace mini_checkers {
 
-/// @brief Брокеры используют общий порт, учётные данные и виртуальный хост /.
+/// @brief Настройки подключения одного сервиса к кластеру RabbitMQ на виртуальном хосте /.
 struct RabbitMqConfig {
   std::string host;      ///< Адреса через запятую без пробелов и пустых элементов.
   int port = 5672;       ///< TCP-порт AMQP.
@@ -21,7 +21,7 @@ struct RabbitMqConfig {
   std::string password;  ///< Пароль брокера.
   std::string queue;     ///< Имя долговечной кворумной очереди.
 
-  /// @brief Читает настройки из окружения. Пароль обязателен.
+  /// @brief Читает настройки из окружения. Обязательны RABBITMQ_USER и RABBITMQ_PASSWORD.
   static RabbitMqConfig FromEnv();
 
   /// @brief Возвращает очередной адрес и сдвигает смещение по кругу.
@@ -32,8 +32,8 @@ struct RabbitMqConfig {
 bool OpenRabbitSocket(amqp_connection_state_t_* connection,
                       const std::string& host, int port);
 
-/// @brief Выполняет вход, открывает канал и объявляет долговечную очередь событий.
-bool OpenEventQueue(amqp_connection_state_t_* connection, std::uint16_t channel,
-                    const RabbitMqConfig& config, int heartbeat_seconds);
+/// @brief Выполняет вход и открывает канал. Очередь создаётся при настройке кластера.
+bool OpenRabbitChannel(amqp_connection_state_t_* connection, std::uint16_t channel,
+                       const RabbitMqConfig& config, int heartbeat_seconds);
 
 }  // namespace mini_checkers

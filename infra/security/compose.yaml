@@ -3,12 +3,6 @@ x-security-service: &security-service
   security_opt: [no-new-privileges:true]
   depends_on:
     notifications: {condition: service_healthy}
-  logging:
-    driver: syslog
-    options:
-      syslog-address: "udp://10.10.5.2:1514"
-      syslog-format: rfc5424micro
-      tag: "{{.Name}}"
 
 services:
   mongodb:
@@ -17,7 +11,8 @@ services:
     volumes:
       - mongodb-data:/data/db
       - mongodb-config:/data/configdb
-    networks: [security-data]
+    networks:
+      security-data: {ipv4_address: 10.10.6.3}
 
   opensearch:
     <<: *security-service
@@ -29,7 +24,8 @@ services:
       OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
     volumes:
       - opensearch-data:/usr/share/opensearch/data
-    networks: [security-data]
+    networks:
+      security-data: {ipv4_address: 10.10.6.4}
 
   graylog:
     <<: *security-service
@@ -54,8 +50,8 @@ services:
       - "127.0.0.1:${GRAYLOG_PORT:-9000}:9000"
     volumes:
       - graylog-data:/usr/share/graylog/data
-      - ./.local/tls/runtime/server.crt:/etc/graylog/tls/server.crt:ro
-      - ./.local/tls/runtime/server.key:/etc/graylog/tls/server.key:ro
+      - ./.local/tls/graylog/server.crt:/etc/graylog/tls/server.crt:ro
+      - ./.local/tls/graylog/server.key:/etc/graylog/tls/server.key:ro
       - ./.local/tls/ca.crt:/certificates/mini-checkers.crt:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "--cacert", "/certificates/mini-checkers.crt", "https://127.0.0.1:9000/api/system/lbstatus"]
@@ -65,7 +61,7 @@ services:
       retries: 12
     networks:
       security: {ipv4_address: 10.10.5.2, gw_priority: 1}
-      security-data: {}
+      security-data: {ipv4_address: 10.10.6.2}
 
   graylog-setup:
     image: python:3.13-alpine
@@ -104,13 +100,19 @@ services:
 
 networks:
   security:
+    driver_opts:
+      com.docker.network.bridge.name: mc-security
     ipam:
       config:
         - subnet: 10.10.5.0/24
   security-data:
     internal: true
     driver_opts:
+      com.docker.network.bridge.name: mc-sec-data
       com.docker.network.bridge.gateway_mode_ipv4: isolated
+    ipam:
+      config:
+        - subnet: 10.10.6.0/24
 
 volumes:
   mongodb-data:

@@ -30,7 +30,7 @@ class Waf(unittest.TestCase):
         except RuntimeError as error:
             raise RuntimeError(f"{error}\n{cls.compose('logs', '--tail', '15')}") from error
 
-    def request(self, ip, path, *, method="GET", media_type=None, forwarded=None, data=None):
+    def request(self, ip, path, *, node=1, method="GET", media_type=None, forwarded=None, data=None):
         args = ["--cacert", "/etc/mini-checkers/ca.crt", "--interface", ip, "-sS", "--max-time", "5",
                 "-D", "-", "-o", "/dev/null", "-X", method]
         if media_type is not None:
@@ -39,7 +39,8 @@ class Waf(unittest.TestCase):
             args += ["-H", "X-Forwarded-For: " + forwarded]
         if data is not None:
             args += ["--data-binary", data]
-        raw = self.compose("exec", "-T", "frontend", "curl", *args, f"https://127.0.0.1:8080{path}")
+        raw = self.compose("exec", "-T", "--index", str(node), "frontend", "curl", *args,
+                           f"https://127.0.0.1:8080{path}")
         status_line, headers = raw.split("\n", 1)
         return int(status_line.split()[1]), Parser().parsestr(headers)
 
@@ -55,6 +56,18 @@ class Waf(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(headers["X-Test-Origin"], "game-api")
         self.assertEqual(headers["X-Test-Origin-Transport"], "https")
+
+    def test_only_api_calls_reach_the_origin(self):
+        ip = "127.0.0.3"
+        for path in ("/", "/admin", "/style.css", "/app.js"):
+            with self.subTest(path=path):
+                status, headers = self.request(ip, path)
+                self.assertEqual(status, 200)
+                self.assertIsNone(headers["X-Test-Origin"])
+                self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assert_blocked(self.request(ip, "/games"), 404)
+        for path in ("/hello", "/api/hello", "/api/games"):
+            self.assert_proxied(self.request(ip, path))
 
     def test_methods(self):
         self.assert_blocked(self.request("127.0.0.2", "/hello", method="OPTIONS"), 405)
@@ -92,11 +105,34 @@ class Waf(unittest.TestCase):
             self.assert_proxied(self.request(ip, "/hello"))
         self.assert_blocked(self.request(ip, "/hello"), 429)
 
-    def test_simultaneous_requests(self):
+    def test_simultaneous_requests_across_frontends(self):
         with ThreadPoolExecutor(max_workers=4) as clients:
-            requests = [clients.submit(self.request, "127.0.0.30", "/hello") for _ in range(22)]
+            requests = [clients.submit(self.request, "127.0.0.30", "/hello", node=1 + i % 2) for i in range(22)]
         statuses = [request.result()[0] for request in requests]
         self.assertCountEqual(statuses, [200] * 20 + [429] * 2)
+
+    def redis(self, user, *args):
+        return self.compose("exec", "-T", "-e", f"REDISCLI_AUTH=test-{user}", "redis",
+                            "redis-cli", "--user", user, *args).strip()
+
+    def test_redis_acl(self):
+        self.assertIn("NOPERM", self.redis("waf", "zcard", "game:test"))
+        self.assertIn("NOPERM", self.redis("api", "del", "waf:test"))
+        self.assertIn("NOPERM", self.redis("waf", "eval", "return redis.call('ZCARD', KEYS[1])", "1", "game:test"))
+
+    def test_redis_outage_and_recovery(self):
+        ip = "127.0.0.40"
+        for _ in range(19):
+            self.assert_proxied(self.request(ip, "/hello"))
+        self.assertEqual(self.redis("waf", "zcard", "waf:" + ip), "19")
+        self.compose("stop", "redis")
+        try:
+            self.assert_proxied(self.request(ip, "/hello"))
+            self.assert_blocked(self.request(ip, "/hello"), 429)
+        finally:
+            self.compose("up", "-d", "--wait", "redis")
+        self.assert_proxied(self.request(ip, "/hello"))
+        self.assertEqual(self.redis("waf", "zcard", "waf:" + ip), "1")
 
 
 if __name__ == "__main__":

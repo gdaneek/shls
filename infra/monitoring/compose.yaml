@@ -16,8 +16,6 @@ services:
   prometheus:
     <<: *exporter
     image: prom/prometheus:v3.17.0
-    depends_on:
-      k3s: {condition: service_healthy}
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -51,8 +49,8 @@ services:
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     volumes:
-      - ./.local/tls/runtime/server.crt:/etc/grafana/tls/server.crt:ro
-      - ./.local/tls/runtime/server.key:/etc/grafana/tls/server.key:ro
+      - ./.local/tls/grafana/server.crt:/etc/grafana/tls/server.crt:ro
+      - ./.local/tls/grafana/server.key:/etc/grafana/tls/server.key:ro
       - ./.local/tls/ca.crt:/etc/grafana/tls/ca.crt:ro
       - ./infra/monitoring/datasource.yml:/etc/grafana/provisioning/datasources/prometheus.yaml:ro
       - ./infra/monitoring/dashboards.yml:/etc/grafana/provisioning/dashboards/project.yaml:ro
@@ -86,17 +84,6 @@ services:
     networks:
       monitoring: {ipv4_address: 10.10.4.4}
 
-  nginx-exporter:
-    <<: *exporter
-    image: nginx/nginx-prometheus-exporter:1.5.1
-    command: [--nginx.scrape-uri=http://frontend:8082/stub_status]
-    networks:
-      public: {ipv4_address: 10.10.1.6}
-
-  game-api:
-    environment:
-      PROMETHEUS_IP: 10.10.1.5
-
   postgres:
     environment: &monitor-secret
       POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?set POSTGRES_EXPORTER_PASSWORD in .env}
@@ -127,6 +114,10 @@ services:
     image: oliver006/redis_exporter:v1.80.1
     environment:
       REDIS_ADDR: redis://redis:6379
+      REDIS_USER: exporter
+      REDIS_PASSWORD: ${REDIS_EXPORTER_PASSWORD:?run infra/init.sh first}
+      REDIS_EXPORTER_CONFIG_COMMAND: "-"
+      REDIS_EXPORTER_SET_CLIENT_NAME: "false"
     networks:
       monitoring: {ipv4_address: 10.10.4.12}
       data: {ipv4_address: 10.10.2.10}

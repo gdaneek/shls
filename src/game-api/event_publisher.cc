@@ -54,7 +54,19 @@ void EventPublisher::Run() {
 }
 
 bool EventPublisher::PublishNext() {
-  auto rows = db_->execSqlSync(
+  // Idle replicas need neither a transaction nor a lock.
+  if (db_->execSqlSync("SELECT 1 FROM outbox_events LIMIT 1").empty()) {
+    return false;
+  }
+
+  auto transaction = db_->newTransaction();
+  const auto lock = transaction->execSqlSync(
+      "SELECT pg_try_advisory_xact_lock('outbox_events'::regclass::bigint)");
+  if (!lock[0][0].as<bool>()) return false;
+
+  // Read the head with a fresh snapshot after getting the lock. The other
+  // publisher may have committed its DELETE since our initial check.
+  const auto rows = transaction->execSqlSync(
       "SELECT event_id::text, game_id::text, type, "
       "jsonb_build_object('event_id', event_id, 'game_id', game_id, "
       "'type', type, 'request_id', request_id, 'occurred_at', created_at, "
@@ -80,11 +92,12 @@ bool EventPublisher::PublishNext() {
 
   if (!connection_ && !Connect()) return false;
   if (!Send(message)) {
+    LOG_WARN << "RabbitMQ publication unconfirmed, retrying event_id=" << message.event_id;
     Disconnect();
     return false;
   }
-  db_->execSqlSync("DELETE FROM outbox_events WHERE event_id = $1::uuid",
-                   message.event_id);
+  transaction->execSqlSync("DELETE FROM outbox_events WHERE event_id = $1::uuid",
+                           message.event_id);
   LOG_INFO << "event published type=" << message.type
            << " event_id=" << message.event_id;
   return true;
@@ -99,9 +112,9 @@ bool EventPublisher::Connect() {
     Disconnect();
     return false;
   }
-  if (!OpenEventQueue(connection_, kChannel, config_, 0) ||
+  if (!OpenRabbitChannel(connection_, kChannel, config_, 0) ||
       amqp_confirm_select(connection_, kChannel) == nullptr) {
-    LOG_WARN << "RabbitMQ login or queue setup failed";
+    LOG_WARN << "RabbitMQ login or publisher channel setup failed";
     Disconnect();
     return false;
   }
@@ -125,18 +138,24 @@ bool EventPublisher::Send(const Message& message) {
   properties.message_id = ToBytes(message.event_id);
   properties.type = ToBytes(message.type);
 
-  // The default exchange routes by queue name.
-  if (amqp_basic_publish(connection_, kChannel, amqp_empty_bytes,
-                         amqp_cstring_bytes(config_.queue.c_str()), 0, 0,
+  // An unroutable mandatory message gets basic.return before the broker ACK.
+  // rabbitmq-c reports that frame as AMQP_STATUS_UNEXPECTED_STATE. PublishNext
+  // then closes the connection, discarding the late ACK and keeping the row.
+  if (amqp_basic_publish(connection_, kChannel, amqp_cstring_bytes("game.events"),
+                         amqp_cstring_bytes(config_.queue.c_str()),
+                         /*mandatory=*/true, /*immediate=*/false,
                          &properties, ToBytes(message.body)) != AMQP_STATUS_OK) {
     return false;
   }
   amqp_publisher_confirm_t confirm{};
   const amqp_rpc_reply_t reply =
       amqp_publisher_confirm_wait(connection_, &kConfirmTimeout, &confirm);
+  if (reply.reply_type != AMQP_RESPONSE_NORMAL || confirm.channel != kChannel ||
+      confirm.method != AMQP_BASIC_ACK_METHOD) {
+    return false;
+  }
   amqp_maybe_release_buffers(connection_);
-  return reply.reply_type == AMQP_RESPONSE_NORMAL &&
-         confirm.method == AMQP_BASIC_ACK_METHOD;
+  return true;
 }
 
 void EventPublisher::WaitBeforeRetry() {

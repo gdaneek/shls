@@ -1,38 +1,48 @@
-# TLS стенда Mini Checkers
+# TLS Mini Checkers
 
-Команды выполняйте из корня проекта.
+`infra/init.sh` создаёт локальный CA. В тестовый профиль браузера
+импортируйте только `.local/tls/ca.crt`. За HTTPS на `10.10.1.20`
+отвечает Nginx. HAProxy передаёт TCP без расшифровки.
 
-## Первый запуск
+## Замена сертификата
 
-Выполните `infra/init.sh` до [запуска Compose](../../docs/guide/development/setup.md). Для браузера импортируйте `.local/tls/ca.crt` в доверенные центры сертификации тестового профиля. После запуска проверьте HTTPS.
-
-```bash
-curl --fail --cacert .local/tls/ca.crt --crlfile .local/tls/ca.crl https://localhost:8000/hello
-```
-
-## Замена
+Из корня проекта задайте `service` равным `frontend`, `game-api`, `grafana` или `graylog`.
 
 ```bash
-old_serial=$(openssl x509 -in .local/tls/runtime/server.crt -noout -serial | cut -d= -f2)
-infra/tls/pki.sh rotate
-docker compose up -d --no-deps --force-recreate --wait haproxy frontend grafana graylog
+service=frontend
+old_serial=$(openssl x509 -in ".local/tls/$service/server.crt" -noout -serial | cut -d= -f2)
+infra/tls/pki.sh rotate "$service"
+case "$service" in
+  frontend|game-api)
+    workload=daemonset/frontend
+    if [ "$service" = game-api ]; then workload=statefulset/game-api; fi
+    docker compose up -d --no-deps --force-recreate --wait k3s
+    docker compose exec -T k3s kubectl rollout restart "$workload"
+    docker compose exec -T k3s kubectl rollout status "$workload" --timeout=90s
+    ;;
+  grafana|graylog)
+    docker compose up -d --no-deps --force-recreate --wait "$service"
+    ;;
+esac
 ```
 
-Входной Nginx, HAProxy, Grafana и Graylog используют один сертификат.
-Ответ `ready` подтверждает TLS-соединение от входного Nginx до HAProxy
-и доступность как минимум одной реплики. Сверьте номера сертификатов
-трёх опубликованных портов с `Active certificate` из вывода `rotate`.
+Сервер K3s обновляет Secret при запуске. Перед отзывом старого сертификата
+проверьте обновлённый сервис. Для сайта и API выполните
 
 ```bash
-curl --fail --cacert .local/tls/ca.crt https://localhost:8000/health/ready
-for port in 8000 3000 9000; do
-  openssl s_client -connect "localhost:$port" -servername localhost -verify_hostname localhost \
-    -CAfile .local/tls/ca.crt -verify_return_error </dev/null | openssl x509 -noout -serial
-done
+curl --fail --cacert .local/tls/ca.crt --crlfile .local/tls/ca.crl https://10.10.1.20:8000/api/health/ready
 ```
 
-## Отзыв
+## Отзыв и обновление CRL
 
-Когда номера совпадут, выполните `infra/tls/pki.sh revoke "$old_serial"`. Скрипт проверит старый сертификат и выведет `certificate revoked` (ошибка 23).
+```bash
+infra/tls/pki.sh revoke "$old_serial"
+docker compose up -d --no-deps --force-recreate --wait k3s
+docker compose exec -T k3s kubectl rollout restart daemonset/frontend
+docker compose exec -T k3s kubectl rollout status daemonset/frontend --timeout=90s
+```
 
-Передайте клиентам новый список отзыва `.local/tls/ca.crl` и повторите проверку HTTPS. Список действует 30 дней, команда обновления — `infra/tls/pki.sh crl`. При утечке ключа замените доверенный CA в браузерах без проверки списка отзыва.
+Для старого сертификата ожидается `certificate revoked` (код 23).
+Nginx использует CRL при проверке Game API. Передайте клиентам обновлённый
+`.local/tls/ca.crl`. Список действует 30 дней. Чтобы обновить его без отзыва,
+замените первую команду на `infra/tls/pki.sh crl`.

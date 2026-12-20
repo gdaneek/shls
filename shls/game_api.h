@@ -42,19 +42,9 @@ class GameApi {
    * @param[in] db Ненулевой клиент PostgreSQL для партий и outbox.
    * @param[in] redis Клиент Redis; nullptr отключает кеширование.
    * @param[in] cache_ttl_seconds Положительное время жизни записи кеша.
-   * @note Конструктор не создаёт схему и не регистрирует маршруты.
    */
   GameApi(drogon::orm::DbClientPtr db, drogon::nosql::RedisClientPtr redis,
           int cache_ttl_seconds);
-
-  /**
-   * @brief Применяет файл SQL-схемы; передаёт ошибки чтения и БД вызывающему коду.
-   * @param[in] path Путь к непустому SQL-файлу; относительный путь считается от рабочего каталога.
-   * @throws std::runtime_error Если файл не открывается, не читается или пуст.
-   * @throws drogon::orm::DrogonDbException Если выполнение SQL завершилось ошибкой.
-   * @note Выполняет блокирующий запрос; вызывается при запуске до обслуживания HTTP.
-   */
-  void CreateSchema(const std::string& path);
 
   /**
    * @brief Регистрирует маршруты игр, таблицы лидеров и администрирования пользователей.
@@ -229,7 +219,7 @@ class GameApi {
   drogon::Task<JoinResult> AddOpponent(GameState& game, const std::string& username,
                                        const std::string& token, const std::string& request_id);
   /// @brief Читает доску, последние ходы и сообщения в одном снимке PostgreSQL.
-  drogon::Task<bool> LoadSnapshot(const std::string& game_id, Json::Value& body);
+  drogon::Task<bool> LoadSnapshot(const std::string& game_id, Json::Value& body, std::string& timeline);
   /// @brief Загружает состояние из PostgreSQL. Возвращает false для неизвестного UUID.
   drogon::Task<bool> LoadGame(const std::string& game_id, GameState& game);
   /// @brief Считает первую десятку по числу побед в партиях разных пользователей.

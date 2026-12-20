@@ -23,7 +23,7 @@ set_missing() {
   printf '\n%s=%s\n' "$name" "$secret" >> .env
 }
 
-for name in POSTGRES_PASSWORD POSTGRES_REPLICATION_PASSWORD RABBITMQ_PASSWORD RABBITMQ_ERLANG_COOKIE; do
+for name in POSTGRES_PASSWORD POSTGRES_API_PASSWORD POSTGRES_REPLICATION_PASSWORD RABBITMQ_PASSWORD RABBITMQ_ERLANG_COOKIE; do
   case "$(value "$name")" in
     change-me-*|generate-*)
       echo "Replace the placeholder for $name in .env, or start with an empty .env on a new installation." >&2
@@ -31,6 +31,28 @@ for name in POSTGRES_PASSWORD POSTGRES_REPLICATION_PASSWORD RABBITMQ_PASSWORD RA
     '') set_missing "$name" "$(openssl rand -hex 32)" ;;
   esac
 done
+set_missing RABBITMQ_PUBLISHER_PASSWORD "$(openssl rand -hex 32)"
+set_missing RABBITMQ_CONSUMER_PASSWORD "$(openssl rand -hex 32)"
+if [[ "$(value RABBITMQ_PUBLISHER_PASSWORD)" == "$(value RABBITMQ_CONSUMER_PASSWORD)" ||
+      "$(value RABBITMQ_PUBLISHER_PASSWORD)" == "$(value RABBITMQ_PASSWORD)" ||
+      "$(value RABBITMQ_CONSUMER_PASSWORD)" == "$(value RABBITMQ_PASSWORD)" ]]; then
+  echo "Use distinct passwords for the RabbitMQ administrator, publisher and consumer" >&2
+  exit 1
+fi
+redis_passwords=()
+for role in API WAF EXPORTER MAINTENANCE; do
+  set_missing "REDIS_${role}_PASSWORD" "$(openssl rand -hex 32)"
+  password=$(value "REDIS_${role}_PASSWORD")
+  for other in "${redis_passwords[@]}"; do
+    if [[ "$password" == "$other" ]]; then
+      echo "Use distinct passwords for Redis clients" >&2
+      exit 1
+    fi
+  done
+  redis_passwords+=("$password")
+done
+unset redis_passwords password other
+set_missing K3S_AGENT_TOKEN "$(openssl rand -hex 32)"
 set_missing LOCAL_UID "$(id -u)"
 set_missing POSTGRES_EXPORTER_PASSWORD "$(openssl rand -hex 32)"
 set_missing GRAFANA_ADMIN_PASSWORD "$(openssl rand -hex 32)"
@@ -54,13 +76,16 @@ fi
 
 infra/tls/pki.sh init
 
-# K3s uses containerd. Preload both images without sharing the Docker socket.
-images=build/k3s/images
+docker build --network="${CHECKERS_BUILD_NETWORK:-default}" \
+  -t mini-checkers-keepalived:local infra/balancing/keepalived
+
+# K3s uses containerd. Preload the application images without sharing the Docker socket.
+images=build/k3s/api-images
 mkdir -p "$images"
 pause=rancher/mirrored-pause:3.6
 if [[ ! -s "$images/pause.tar" ]]; then
   docker image inspect "$pause" >/dev/null 2>&1 || docker pull "$pause"
   docker image save -o "$images/pause.tar" "$pause"
 fi
-docker compose build frontend
-docker image save -o "$images/frontend.tar" mini-checkers-frontend:latest
+infra/balancing/build-api.sh
+infra/postgres/install-watch.sh

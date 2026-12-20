@@ -1,13 +1,12 @@
 #include <drogon/drogon.h>
+#include <drogon/utils/Utilities.h>
 #include <netdb.h>
 #include <sys/socket.h>
 #include <arpa/inet.h>
 
-#include <chrono>
 #include <cstdio>
 #include <functional>
 #include <string>
-#include <thread>
 
 #include "shls/environment.h"
 #include "shls/event_publisher.h"
@@ -39,21 +38,6 @@ std::string ResolveIpv4(const std::string& host) {
   return ip;
 }
 
-void CreateSchemaWithRetry(mini_checkers::GameApi& api, const std::string& path) {
-  constexpr int kAttempts = 10;
-  for (int attempt = 1;; ++attempt) {
-    try {
-      api.CreateSchema(path);
-      return;
-    } catch (const drogon::orm::DrogonDbException& error) {
-      if (attempt == kAttempts) throw;
-      LOG_WARN << "PostgreSQL is not ready (" << error.base().what()
-               << "), retrying";
-      std::this_thread::sleep_for(std::chrono::seconds(2));
-    }
-  }
-}
-
 }  // namespace
 
 int main() {
@@ -64,13 +48,15 @@ int main() {
   // Container logs are read through a pipe; flush every line.
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
 
+  // A pending TCP handshake can outlive a primary switch. Bound kernel
+  // retries too: libpq connect_timeout alone does not stop an async poll.
   const std::string pg_connection =
       "host=" + PgQuote(Env("POSTGRES_HOST", "postgres")) +
       " port=" + PgQuote(Env("POSTGRES_PORT", "5432")) +
       " dbname=" + PgQuote(Env("POSTGRES_DB", "mini_checkers")) +
-      " user=" + PgQuote(Env("POSTGRES_USER", "mini_checkers")) +
+      " user=" + PgQuote(RequiredEnv("POSTGRES_USER")) +
       " password=" + PgQuote(RequiredEnv("POSTGRES_PASSWORD")) +
-      " connect_timeout=5 target_session_attrs=read-write application_name=game-api";
+      " connect_timeout=5 tcp_user_timeout=4000 target_session_attrs=read-write application_name=game-api";
   auto db = drogon::orm::DbClient::newPgClient(pg_connection, 2);
   db->setTimeout(5.0);
 
@@ -82,7 +68,8 @@ int main() {
              << ", the cache is disabled";
   } else {
     redis = drogon::nosql::RedisClient::newRedisClient(
-        trantor::InetAddress(redis_ip, IntEnv("REDIS_PORT", 6379)), 2);
+        trantor::InetAddress(redis_ip, IntEnv("REDIS_PORT", 6379)), 2,
+        RequiredEnv("REDIS_PASSWORD"), 0, "api");
     redis->setTimeout(1.0);
   }
 
@@ -91,9 +78,15 @@ int main() {
 
   mini_checkers::GameApi api(db, redis,
                              IntEnv("CACHE_TTL_SECONDS", 60));
-  CreateSchemaWithRetry(api, Env("POSTGRES_SCHEMA_FILE", "infra/postgres/schema.sql"));
   publisher.Start();
   api.RegisterRoutes();
+  const auto pod = Env("POD_NAME", "");
+  if (!pod.empty()) {
+    drogon::app().registerPreSendingAdvice(
+        [pod](const drogon::HttpRequestPtr&, const drogon::HttpResponsePtr& response) {
+          response->addHeader("X-API-Pod", pod);
+        });
+  }
   const auto prometheus_ip = Env("PROMETHEUS_IP", "");
   if (!prometheus_ip.empty()) api.RegisterMetrics(prometheus_ip);
 
@@ -110,8 +103,10 @@ int main() {
         Json::Value body;
         bool ready = false;
         try {
-          co_await db->execSqlCoro("SELECT 1 FROM outbox_events LIMIT 1");
-          ready = true;
+          const auto result = co_await db->execSqlCoro(
+              "SELECT NOT pg_is_in_recovery() AND current_setting('transaction_read_only') = 'off' "
+              "AND to_regclass('public.outbox_events') IS NOT NULL AS writable");
+          ready = result[0]["writable"].as<bool>();
         } catch (const drogon::orm::DrogonDbException&) {
         }
         // Redis is disposable; RabbitMQ can be down while outbox rows wait.
@@ -132,9 +127,22 @@ int main() {
       },
       {drogon::Get});
 
+  const auto tls = Env("API_TLS_DIR", "");
+  if (tls.empty()) {
+    // Local HTTP tests run in the same network namespace.
+    drogon::app().addListener("127.0.0.1", 8000);
+  } else {
+    if (!drogon::utils::supportsTls()) {
+      LOG_ERROR << "Game API requires TLS support";
+      return 1;
+    }
+    drogon::app().addListener("0.0.0.0", 8000, true, tls + "/server.crt",
+                              tls + "/server.key");
+  }
+
+  LOG_INFO << "Game API starting";
   drogon::app()
       .setLogLevel(trantor::Logger::kInfo)
-      .addListener("0.0.0.0", 8000)
       .setThreadNum(2)
       // A 300-character chat message may use two JSON escapes per code point.
       .setClientMaxBodySize(4096)

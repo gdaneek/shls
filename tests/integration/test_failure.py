@@ -6,20 +6,43 @@
 import time
 import unittest
 
-from support import (BROKERS, DISRUPTIVE, compose, create_game, healthy, inspect,
-                     outbox_empty, primary, queue, request, run, sql, stopped, wait_for, worker_events)
+from support import (BROKERS, DISRUPTIVE, create_game, healthy, inspect,
+                     kubectl, outbox_empty, primary, queue, ready_api_uids, request, run, sql, stopped,
+                     wait_for, worker_events, worker_uids)
 
 
 @DISRUPTIVE
 class Recovery(unittest.TestCase):
+    def replace_pod(self, service, game):
+        ready = ready_api_uids if service == "game-api" else worker_uids
+        before = ready()
+        self.assertEqual(len(before), 2)
+        target, survivor = sorted(before)
+        start = time.monotonic()
+        if service == "game-api":
+            kubectl("delete", "pod", target, "--wait=false")
+            self.assertEqual(request("GET", f"/games/{game}", pod=survivor)[2]["game_id"], game)
+        else:
+            # Don't let the retiring worker consume the probe before its logs disappear.
+            kubectl("delete", "pod", target, "--timeout=25s")
+            created = create_game()["game_id"]
+            wait_for(lambda: worker_events(created, "game.created"), seconds=30)
+
+        def recovered():
+            current = ready()
+            if len(current) == 2 and before[target] not in current.values():
+                self.assertEqual(current.get(survivor), before[survivor])
+                return True
+
+        wait_for(recovered, seconds=max(0, 30 - (time.monotonic() - start)))
+        print(f"{target} replaced in {time.monotonic() - start:.2f}s <= 30s")
+
     def restart_process(self, service, seconds):
         before = inspect(service)
-        if service in ("game-api", "event-worker"):
+        if service == "redis":
             command = [service, "sh", "-c", "kill -TERM 1"]
         elif service.startswith("postgres"):
             command = ["--user", "postgres", service, "sh", "-c", "kill -QUIT 1"]
-        elif service == "redis":
-            command = [service, "redis-cli", "shutdown", "nosave"]
         else:
             command = [service, "rabbitmqctl", "stop"]
         start = time.monotonic()
@@ -37,7 +60,9 @@ class Recovery(unittest.TestCase):
         game = create_game()["game_id"]
         wait_for(lambda: worker_events(game))
         wait_for(lambda: outbox_empty(game))
-        for service, limit in (("game-api", 30), ("event-worker", 30), ("redis", 30), (primary(), 60), ("rabbitmq", 60)):
+        self.replace_pod("game-api", game)
+        self.replace_pod("event-worker", game)
+        for service, limit in (("redis", 30), (primary(), 60), ("rabbitmq", 60)):
             with self.subTest(service=service):
                 self.assertTrue(healthy(service))
                 self.restart_process(service, limit)
@@ -77,6 +102,7 @@ class Recovery(unittest.TestCase):
             self.assertEqual(request("GET", "/health/ready")[0], 503)
             self.assertEqual(request("POST", "/games")[0], 503)
         wait_for(lambda: healthy(node), seconds=60)
+        self.assertEqual(primary(), node)
         wait_for(lambda: request("GET", "/health/ready")[0] == 200, seconds=30)
         self.assertEqual(sql(f"SELECT status FROM games WHERE id = '{game}'"), "finished")
 
@@ -87,7 +113,7 @@ class Recovery(unittest.TestCase):
                     game = create_game()["game_id"]
                     self.assertEqual(sql(f"SELECT count(*) FROM outbox_events WHERE game_id = '{game}'"), "1")
                     if len(nodes) == 3:
-                        self.restart_process("game-api", 30)
+                        self.replace_pod("game-api", game)
                     else:
                         time.sleep(7)  # Longer than publisher confirm timeout.
                     self.assertEqual(sql(f"SELECT count(*) FROM outbox_events WHERE game_id = '{game}'"), "1")

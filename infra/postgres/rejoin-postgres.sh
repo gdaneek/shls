@@ -9,6 +9,9 @@ case "$target" in
   postgres-standby) pgdata=/var/lib/postgresql/data/cluster ;;
   *) echo "usage: $0 STOPPED_NODE" >&2; exit 2 ;;
 esac
+exec 9<.local/security
+flock -n 9 || { echo 'PostgreSQL maintenance already in progress' >&2; exit 1; }
+[[ ! -e .local/security/postgres.pending ]] || { echo 'Finish promotion before rejoining' >&2; exit 1; }
 source="$(infra/postgres/postgres-primary.sh)"
 [[ "$source" != "$target" ]] || { echo 'Refusing to rewind the current primary' >&2; exit 1; }
 target_id="$(docker compose ps -aq "$target")"

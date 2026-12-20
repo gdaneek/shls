@@ -18,7 +18,7 @@ namespace mini_checkers::worker {
 /// @brief Время последнего успешного обращения к брокеру.
 inline constexpr char kHeartbeatFile[] = "/tmp/event-worker-heartbeat";
 
-/// @brief Подписывается на очередь и повторяет подключение до запроса остановки.
+/// @brief Подписывается на готовую очередь и повторяет подключение, если она недоступна.
 void RunConsumer(const RabbitMqConfig& config, const std::atomic<bool>& stop);
 
 /// @brief Записывает диагностическое сообщение в формате JSON.

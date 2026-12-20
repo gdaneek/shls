@@ -6,6 +6,8 @@ include:
     path:
       - infra/game.yaml
       - infra/balancing/compose.yaml
+      - infra/balancing/edge.yaml
       - infra/monitoring/compose.yaml
       - infra/security/compose.yaml
       - infra/security/logging.yaml
+      - infra/limits.yaml

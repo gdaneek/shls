@@ -3,8 +3,8 @@
 import json
 import unittest
 
-from support import (DISRUPTIVE, compose, healthy, joined_game, outbox_empty,
-                     redis, request, sql, wait_for, worker_events)
+from support import (DISRUPTIVE, game_events, joined_game, kubectl, outbox_empty,
+                     redis, request, sql, wait_for)
 
 
 class Captures(unittest.TestCase):
@@ -33,14 +33,17 @@ class Captures(unittest.TestCase):
         self.assertEqual(steps, final["recent_moves"])
         self.assertEqual([(m["move_no"], m["capture"], m["promoted"]) for m in steps],
                          [(1, [1, 2], True), (2, [3, 6], False)])
-        events = wait_for(lambda: worker_events(self.game, "game.finished"))
-        self.assertEqual(json.loads(events[0]["payload"])["data"]["winner"], "white")
+        events = game_events(self.game, expected=5)
+        self.assertCountEqual([e["event_type"] for e in events],
+                              ["game.created", "player.joined", "move.made", "move.made", "game.finished"])
+        finished = next(e for e in events if e["event_type"] == "game.finished")
+        self.assertEqual(json.loads(finished["payload"])["data"]["winner"], "white")
 
     @DISRUPTIVE
     def test_chain_survives_api_restart(self):
         first = self.move([2, 1], [0, 3])
-        compose("restart", "game-api", timeout=60)
-        wait_for(lambda: healthy("game-api"), seconds=60)
+        kubectl("rollout", "restart", "statefulset/game-api")
+        kubectl("rollout", "status", "statefulset/game-api", "--timeout=60s", timeout=65)
         redis("DEL", f"game:{self.game}")
         self.assertEqual(request("GET", self.path)[2], first)
         self.assertEqual(self.move([0, 3], [4, 7])["winner"], "white")

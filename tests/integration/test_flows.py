@@ -5,7 +5,7 @@ import hashlib
 import json
 import unittest
 
-from support import TOKEN_PATTERN, create_game, outbox_empty, redis, request, sql, wait_for, worker_events
+from support import TOKEN_PATTERN, create_game, game_events, outbox_empty, redis, request, sql, wait_for
 
 
 class Flows(unittest.TestCase):
@@ -18,15 +18,15 @@ class Flows(unittest.TestCase):
         wait_for(lambda: outbox_empty(self.game))
 
     def test_database_cache_events_and_concurrent_moves(self):
-        self.assertEqual(redis("EXISTS", self.cache), "0")
+        self.assertEqual(redis("EXISTS", self.cache, user="maintenance"), "0")
         status, headers, state = request("GET", self.path)
         self.assertEqual((status, headers["x-cache"], state["status"]), (200, "MISS", "waiting"))
-        self.assertIn(int(redis("TTL", self.cache)), range(1, 61))
+        self.assertIn(int(redis("TTL", self.cache, user="maintenance")), range(1, 61))
         self.assertEqual(request("GET", self.path)[1]["x-cache"], "HIT")
 
         status, _, joined = request("POST", self.path + "/join")
         self.assertEqual((status, joined["side"]), (200, "black"))
-        self.assertEqual(redis("EXISTS", self.cache), "0")
+        self.assertEqual(redis("EXISTS", self.cache, user="maintenance"), "0")
         self.assertEqual(request("POST", self.path + "/join")[0], 409)
         black = joined["player_token"]
         stored = sql(f"SELECT token_hash FROM game_players WHERE game_id = '{self.game}'")
@@ -43,11 +43,12 @@ class Flows(unittest.TestCase):
         self.assertEqual((status, moved["current_turn"], moved["version"]), (200, "black", 3))
         self.assertEqual(sql(f"SELECT from_cell, to_cell FROM moves WHERE game_id = '{self.game}'"), "40|33")
 
-        def move_black(target):
-            return request("POST", moves, black, {"from": [2, 1], "to": target})[0]
+        def move_black(index):
+            target = [3, 2 * index]
+            return request("POST", moves, black, {"from": [2, 1], "to": target}, pod=f"game-api-{index}")[0]
 
         with ThreadPoolExecutor(2) as pool:
-            self.assertCountEqual(pool.map(move_black, ([3, 0], [3, 2])), [200, 409])
+            self.assertCountEqual(pool.map(move_black, range(2)), [200, 409])
         status, _, final = request("POST", self.path + "/finish", self.white)
         self.assertEqual((status, final["status"], final["winner"]), (200, "finished", "black"))
         self.assertEqual(request("POST", moves, black, move)[0], 409)
@@ -56,11 +57,11 @@ class Flows(unittest.TestCase):
         self.assertTrue(TOKEN_PATTERN.search(json.dumps(public)) is None, "credentials in public game")
         self.assertEqual(public, final)
         wait_for(lambda: outbox_empty(self.game))
-        # Повторная доставка одного event_id допустима.
-        events = wait_for(lambda: worker_events(self.game, "game.finished"))
-        self.assertEqual(json.loads(events[0]["payload"])["data"]["winner"], "black")
-        types = {e["event_id"]: e["event_type"] for e in worker_events(self.game)}
-        self.assertCountEqual(types.values(), ["game.created", "player.joined", "move.made", "move.made", "game.finished"])
+        events = game_events(self.game, expected=5)
+        self.assertCountEqual([e["event_type"] for e in events],
+                              ["game.created", "player.joined", "move.made", "move.made", "game.finished"])
+        finished = next(e for e in events if e["event_type"] == "game.finished")
+        self.assertEqual(json.loads(finished["payload"])["data"]["winner"], "black")
 
     def test_chat_invalidates_snapshot_without_changing_board_version(self):
         chat = self.path + "/messages"

@@ -4,10 +4,13 @@ umask 077
 export LC_ALL=C
 
 die() { echo "$*" >&2; exit 1; }
+services=(frontend grafana graylog game-api)
+ingress_ip=10.10.1.20
 case "${1:-}:$#" in
-  init:1|rotate:1|crl:1) ;;
+  init:1|crl:1) ;;
+  rotate:2) [[ " ${services[*]} " == *" $2 "* && $2 != *" "* ]] || die "Expected one of: ${services[*]}" ;;
   revoke:2) [[ $2 =~ ^[[:xdigit:]]{1,40}$ ]] || die "Expected a hex certificate serial" ;;
-  *) die "Usage: $0 init | rotate | revoke SERIAL | crl" ;;
+  *) die "Usage: $0 init | rotate SERVICE | revoke SERIAL | crl" ;;
 esac
 
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
@@ -15,7 +18,7 @@ config=$script_dir/openssl.cnf
 TLS_DIR=${TLS_DIR:-$script_dir/../../.local/tls}
 if [[ $1 == init ]]; then mkdir -p -- "$TLS_DIR"; fi
 [[ -d $TLS_DIR && ! -L $TLS_DIR && -O $TLS_DIR ]] || die "Expected an operator-owned TLS directory; run init first"
-export TLS_DIR
+export TLS_DIR TLS_SAN=DNS:localhost
 TLS_DIR=$(cd -- "$TLS_DIR" && pwd -P)
 [[ $(stat -c %a "$TLS_DIR") == 700 ]] || die "TLS_DIR must have mode 0700"
 cd -- "$TLS_DIR"
@@ -47,20 +50,23 @@ serial_of() {
 }
 
 issue_leaf() {
-  local leaf=$work/leaf serial
+  local service=$1 leaf=$work/leaf serial
+  TLS_SAN="DNS:$service"
+  case "$service" in
+    frontend|grafana|graylog) TLS_SAN+=',DNS:localhost,IP:127.0.0.1,IP:::1' ;;
+  esac
+  if [[ $service == frontend ]]; then TLS_SAN+=",IP:$ingress_ip"; fi
   mkdir "$leaf"
   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$leaf/server.key"
-  openssl req -new -config "$config" -key "$leaf/server.key" -subj '/CN=localhost' -out "$work/server.csr"
+  openssl req -new -config "$config" -key "$leaf/server.key" -subj "/CN=$service" -out "$work/server.csr"
   openssl ca -batch -config "$config" -extensions server_tls -notext -in "$work/server.csr" -out "$leaf/server.crt"
-  openssl verify -CAfile ca.crt -purpose sslserver -verify_hostname localhost "$leaf/server.crt"
+  openssl verify -CAfile ca.crt -purpose sslserver -verify_hostname "$service" "$leaf/server.crt"
   serial=$(serial_of "$leaf/server.crt")
-  cat "$leaf/server.crt" "$leaf/server.key" > "$leaf/server.pem"
-  # UID 101 in nginx reads individual bind mounts. Host access requires the 0700 TLS_DIR.
-  chmod 0444 "$leaf/server.crt" "$leaf/server.key" "$leaf/server.pem"
+  # Only individual files are mounted in non-root containers. TLS_DIR stays 0700.
+  chmod 0444 "$leaf"/server.*
   mv -T -- "$leaf" "versions/$serial"
-  ln -s -- "versions/$serial" "$work/runtime"
-  mv -Tf -- "$work/runtime" runtime
-  echo "Active certificate: $serial"
+  ln -s -- "versions/$serial" "$work/active"
+  mv -Tf -- "$work/active" "$service"
 }
 
 case $1 in
@@ -71,15 +77,28 @@ case $1 in
       install -m 0444 private/ca.crt "$work/ca.crt"
       mv -T -- "$work/ca.crt" ca.crt
     fi
-    if [[ ! -e ca.crl ]]; then publish_crl; fi
-    if [[ ! -e runtime ]]; then issue_leaf; fi
-    openssl verify -CAfile ca.crt -CRLfile ca.crl -crl_check -purpose sslserver runtime/server.crt
-    echo "Active certificate: $(serial_of runtime/server.crt)"
+    if [[ -e ca.crl ]]; then
+      next=$(openssl crl -in ca.crl -noout -nextupdate)
+      if (( $(date -d "${next#*=}" +%s) <= $(date -d '+7 days' +%s) )); then publish_crl; fi
+    else
+      publish_crl
+    fi
+    for service in "${services[@]}"; do
+      if [[ ! -e $service ]]; then issue_leaf "$service"; fi
+      openssl verify -CAfile ca.crt -CRLfile ca.crl -crl_check -purpose sslserver \
+        -verify_hostname "$service" "$service/server.crt"
+    done
+    # An existing frontend certificate may only cover localhost.
+    if ! openssl verify -CAfile ca.crt -verify_ip "$ingress_ip" frontend/server.crt >/dev/null 2>&1; then
+      issue_leaf frontend
+      openssl verify -CAfile ca.crt -verify_ip "$ingress_ip" frontend/server.crt
+    fi
     ;;
   rotate)
-    [[ -f runtime/server.crt ]] || die "Run init first"
-    previous=$(serial_of runtime/server.crt)
-    issue_leaf
+    [[ -f $2/server.crt ]] || die "Run init first"
+    previous=$(serial_of "$2/server.crt")
+    issue_leaf "$2"
+    echo "Active certificate: $(serial_of "$2/server.crt")"
     echo "Previous certificate: $previous"
     ;;
   crl)
@@ -98,8 +117,9 @@ case $1 in
     fi
     [[ $error == *'error 23 at 0 depth lookup: certificate revoked'* ]] || die "$error"
     echo "$error"
-    if [[ $(serial_of runtime/server.crt) != "$serial" ]]; then
-      rm -f -- "versions/$serial/server.key" "versions/$serial/server.pem"
-    fi
+    for service in "${services[@]}"; do
+      [[ $(readlink "$service") != "versions/$serial" ]] || exit 0
+    done
+    rm -f -- "versions/$serial/server.key" "versions/$serial/server.pem"
     ;;
 esac

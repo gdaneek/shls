@@ -1,4 +1,4 @@
-"""Короткие HTTPS-замеры и контролируемые перезапуски API с журналом JSONL."""
+"""Короткие HTTPS-замеры и контролируемая замена подов API с журналом JSONL."""
 
 import argparse
 from datetime import datetime, timezone
@@ -8,25 +8,24 @@ import statistics
 import time
 from urllib.parse import urlsplit
 
-from support import (ROOT, create_probe_game, inspect, interruptible, is_initial_game,
-                     measure_request, p95, run)
+from support import (ROOT, create_probe_game, interruptible, is_initial_game, kubectl,
+                     measure_request, p95, ready_api_uids)
 
-BASE_URL = os.environ.get("BASE_URL", "https://127.0.0.1:8000/api").rstrip("/")
+BASE_URL = os.environ.get("BASE_URL", "https://10.10.1.20:8000/api").rstrip("/")
 
 
-def probe(game=None):
-    path = f"/games/{game}" if game else "/health/ready"
+def probe(game):
     started = time.monotonic()
-    status, error = None, None
+    status, pod, error = None, None, None
     try:
-        status, body, _ = measure_request(BASE_URL + path)
+        status, body, pod = measure_request(f"{BASE_URL}/games/{game}")
         if status != 200:
             error = f"HTTP {status}"
-        elif game and not is_initial_game(json.loads(body), game):
+        elif not is_initial_game(json.loads(body), game):
             error = "unexpected game state"
     except (RuntimeError, ValueError) as caught:
         error = str(caught)
-    return dict(ok=error is None, status=status, elapsed_s=time.monotonic() - started, error=error)
+    return dict(ok=error is None, status=status, pod=pod, elapsed_s=time.monotonic() - started, error=error)
 
 
 def observe(args, game, log):
@@ -64,37 +63,29 @@ def observe(args, game, log):
 
 
 def restart_trial(game, trial, log):
-    before = inspect("game-api")
-    if (not before["State"]["Running"]
-            or before["HostConfig"]["RestartPolicy"]["Name"] not in ("always", "unless-stopped")):
-        raise RuntimeError("API must be running with always/unless-stopped restart policy")
-    time.sleep(12)  # Reset Docker restart backoff between trials.
-    if not probe()["ok"] or not probe(game)["ok"]:
-        raise RuntimeError("API is not ready before the trial")
-    log("fault", trial=trial, service="game-api", signal="SIGTERM",
-        previous_restart_count=before["RestartCount"])
-    started, recovered, streak = time.monotonic(), False, 0
-    try:
-        result = run("docker", "exec", before["Id"], "sh", "-c", "kill -TERM 1", check=False, timeout=10)
-        log("signal_result", trial=trial, exit_code=result.returncode)
-        while time.monotonic() - started < 60:
+    before = ready_api_uids()
+    if set(before) != {"game-api-0", "game-api-1"}:
+        raise RuntimeError("Both API pods must be ready before the trial")
+    pod = f"game-api-{(trial - 1) % 2}"
+    log("fault", trial=trial, pod=pod, previous_uid=before[pod])
+    started = time.monotonic()
+    kubectl("delete", "pod", pod, "--wait=false")
+    streak = []
+    while time.monotonic() - started < 60:
+        ready = ready_api_uids()
+        if ready.keys() == before.keys() and ready[pod] != before[pod]:
             sample = probe(game)
-            ready = probe()["ok"]
-            state = json.loads(run("docker", "inspect", before["Id"], timeout=5).stdout)[0]
-            restarted = state["RestartCount"] > before["RestartCount"] and state["State"]["Running"]
             elapsed = time.monotonic() - started
-            log("recovery_probe", trial=trial, offset_s=elapsed, ready=ready, restarted=restarted, **sample)
-            streak = streak + 1 if sample["ok"] and ready and restarted else 0
-            if streak == 3 and elapsed <= 60:
-                recovered = True
+            log("recovery_probe", trial=trial, offset_s=elapsed, new_uid=ready[pod], **sample)
+            # Check the external route too. The surviving pod alone can return 200.
+            streak = streak[-2:] + [sample["pod"]] if sample["ok"] else []
+            if len(streak) == 3 and set(streak) == set(before) and elapsed <= 60:
                 log("recovered", trial=trial, recovery_s=elapsed, within_30s=elapsed <= 30)
                 return elapsed
-            time.sleep(0.5)
-        log("recovery_timeout", trial=trial, limit_s=60)
-    finally:
-        if not recovered:
-            run("docker", "start", before["Id"], timeout=30)
-            log("cleanup", trial=trial, action="docker start game-api")
+        else:
+            streak.clear()
+        time.sleep(0.5)
+    log("recovery_timeout", trial=trial, limit_s=60)
 
 
 def recover(args, game, log):
@@ -105,7 +96,7 @@ def recover(args, game, log):
             return dict(mode="mttr", completed_trials=len(durations), recovery_s=durations,
                         mttr_s=None, timed_out_trial=trial, passed=False)
         durations.append(elapsed)
-        print(f"{trial}/{args.repeats}: API recovered in {elapsed:.2f}s", flush=True)
+        print(f"{trial}/{args.repeats}: both API pods serving in {elapsed:.2f}s", flush=True)
     mean, longest = statistics.mean(durations), max(durations)
     return dict(mode="mttr", completed_trials=len(durations), recovery_s=durations,
                 mttr_s=mean, max_recovery_s=longest, target_mean_s=30, passed=mean <= 30,
@@ -125,7 +116,7 @@ def main():
     if args.seconds < 1 or args.repeats < 1:
         parser.error("seconds and repeats must be positive")
     if args.mode == "mttr" and os.environ.get("CHECKERS_DISRUPTIVE") != "1":
-        parser.error("set CHECKERS_DISRUPTIVE=1 to restart Game API")
+        parser.error("set CHECKERS_DISRUPTIVE=1 to replace API pods")
     directory = ROOT / "build/service-metrics"
     directory.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")

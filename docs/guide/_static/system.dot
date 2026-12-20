@@ -1,5 +1,5 @@
 digraph MiniCheckers {
-  graph [rankdir=TB, bgcolor="transparent", pad="0.2", nodesep="0.32", ranksep="0.44", fontname="DejaVu Sans", fontsize=13, newrank=true];
+  graph [rankdir=TB, bgcolor="transparent", pad="0.2", nodesep="0.34", ranksep="0.42", fontname="DejaVu Sans", fontsize=13, newrank=true];
   node [shape=box, style="rounded,filled", color="#56728a", fillcolor="#eef4f8", fontname="DejaVu Sans", fontsize=11, margin="0.15,0.10"];
   edge [color="#587083", fontname="DejaVu Sans", fontsize=9, arrowsize=0.7];
 
@@ -8,76 +8,84 @@ digraph MiniCheckers {
   {rank=same; browser; operator;}
 
   subgraph cluster_public {
-    label="public"; labeljust=l;
+    label="public · 10.10.1.0/24"; labeljust=l;
     color="#a7c1d4"; style="rounded";
-    frontend [label="Nginx · WAF\nIP, TLS, квота"];
-    haproxy [label="HAProxy\nround robin"];
-    a [label="frontend-0\nNginx · K3s"];
-    b [label="frontend-1\nNginx · K3s"];
-    api [label="Game API\nC++20 · Drogon", fillcolor="#dfeffa"];
-    {rank=same; a; b;}
-    frontend -> haproxy [label="HTTPS :8080"];
-    haproxy -> a [label=":30080"];
-    haproxy -> b [label=":30081"];
-    {a b} -> api [label="HTTP :8000"];
+    ingress [label="Виртуальный IP · 10.10.1.20:8000\nKeepalived · VRRP"];
+    balancer [label="HAProxy · active-passive\n.8 и .13"];
+    ingress -> balancer [label="активный узел"];
   }
-
+  subgraph cluster_k3s {
+    label="cluster · 10.10.7.0/24 · K3s"; labeljust=l;
+    color="#a7c1d4"; style="rounded";
+    control [label="checkers · .2\nУправление K3s\nметрики · 10.10.4.5"];
+    agents [label="checkers-a  ·  .3  /  checkers-b  ·  .4\npublic .9 и .10  ·  data .2 и .11  ·  messaging .2 и .8", fillcolor="#dfeffa"];
+    web [label="Nginx × 2\nTLS, ACL, WAF, сайт, экспортёр"];
+    service [label="Service game-api\n10.43.0.80:8000\nPreferSameNode"];
+    api [label="Game API × 2\nC++20 · Drogon"];
+    primary [label="Service postgres-primary\n10.43.0.81:5432"];
+    worker [label="Event Worker × 2\nC++20"];
+    {rank=same; control; agents;}
+    {rank=same; api; worker;}
+    control -> agents [dir=back, label=":6443"];
+    agents -> web [label="местный под"];
+    web -> service [label="HTTPS"];
+    service -> api [label="местный или соседний под"];
+    api -> primary [label="SQL"];
+    agents -> worker [style=dashed,label="по одному на узел"];
+  }
   subgraph cluster_data {
-    label="data"; labelloc=b;
+    label="data · 10.10.2.0/24"; labelloc=b;
     color="#a7c1d4"; style="rounded";
     node [fillcolor="#f1f7e8"];
-    pg [label="PostgreSQL\nprimary"];
-    pg2 [label="PostgreSQL\nstandby"];
-    redis [label="Redis\nкеш партий"];
-    pg -> pg2 [label="WAL", style=dashed];
+    pg [label="PostgreSQL  ·  .3 и .5\nprimary → standby · WAL"];
+    redis [label="Redis  ·  .4\nигры и квота WAF"];
+    {rank=same; pg; redis;}
   }
-
   subgraph cluster_messaging {
-    label="messaging"; labelloc=b;
+    label="messaging · 10.10.3.0/24"; labelloc=b;
     color="#a7c1d4"; style="rounded";
-    mq [label="RabbitMQ · 3 узла\nquorum queue", fillcolor="#fff4e5"];
-    worker [label="Event Worker\nC++20", fillcolor="#fff4e5"];
-    mq -> worker [dir=both, label="доставка / ACK"];
+    mq [label="RabbitMQ  ·  .3, .5, .6\nquorum queue", fillcolor="#fff4e5"];
   }
-
   subgraph cluster_monitoring {
-    label="monitoring"; labeljust=l;
+    label="monitoring · 10.10.4.0/24"; labelloc=b; labeljust=l;
     color="#a7c1d4"; style="rounded";
     node [fillcolor="#edf7f5"];
-    grafana [label="Grafana"];
-    prom [label="Prometheus\n15 целей · каждые 15 с"];
-    exporters [label="7 экспортёров\nLinux, 3 Nginx, 2 PostgreSQL, Redis"];
+    grafana [label="Grafana  ·  .3"];
+    prom [label="Prometheus  ·  .2\nметрики каждые 15 с"];
+    exporters [label="Linux, PostgreSQL × 2, Redis\nэкспортёры .4, .10, .11, .12"];
     grafana -> prom [label="PromQL"];
-    prom -> exporters [label="метрики"];
+    prom -> exporters;
   }
-
   subgraph cluster_security {
-    label="security"; labelloc=b;
+    label="security · 10.10.5.0/24"; labelloc=t;
     color="#a7c1d4"; style="rounded";
     node [fillcolor="#f3effa"];
-    graylog [label="Graylog"];
-    notifications [label="Уведомления\n/alert · /warning"];
+    graylog [label="Graylog  ·  .2"];
+    notifications [label="Уведомления  ·  .3\n/alert · /warning"];
+    collector [label="Fluent Bit  ·  .4\nDocker и журналы двух узлов"];
+    collector -> graylog [label="syslog :1514"];
     graylog -> notifications [label="HTTP"];
   }
   subgraph cluster_logs {
-    label="security-data"; labelloc=b;
+    label="security-data · 10.10.6.0/24"; labelloc=b;
     color="#a7c1d4"; style="rounded";
     node [fillcolor="#f3effa"];
-    mongo [label="MongoDB\nнастройки"];
-    search [label="OpenSearch\nиндексы"];
+    mongo [label="MongoDB  ·  .3\nнастройки"];
+    search [label="OpenSearch  ·  .4\nиндексы"];
     {rank=same; mongo; search;}
   }
 
-  browser -> frontend [label="HTTPS :8000"];
+  browser -> ingress:ne [label="HTTPS"];
+  balancer -> agents [label="TCP :30080 · PROXY v2"];
+  web -> redis [label="квота"];
+  api -> redis [label="кеш"];
+  primary -> pg [label="EndpointSlice · текущий primary"];
+  api -> mq [label="AMQP :5672"];
+  worker -> mq [dir=both, label="доставка / ACK"];
   operator -> grafana [label="HTTPS :3000"];
   operator -> graylog [label="HTTPS :9000"];
-  api -> pg [label="SQL :5432   "];
-  api -> redis [dir=both, label=" :6379"];
-  api -> mq [label="AMQP :5672"];
-  docker [label="Журналы контейнеров\nDocker syslog", fillcolor="#ffffff"];
-  docker -> graylog [label="UDP :1514"];
   graylog -> {mongo search} [minlen=3];
-  prom -> haproxy [style=dashed, constraint=false];
-  prom -> api [style=dashed, constraint=false];
+  prom -> agents [label=":30081, :30083",style=dashed, constraint=false];
+  prom -> balancer [style=dashed, constraint=false];
   prom -> mq [style=dashed, constraint=false];
 }

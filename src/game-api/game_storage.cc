@@ -3,9 +3,6 @@
 #include <drogon/orm/Exception.h>
 
 #include <charconv>
-#include <fstream>
-#include <iterator>
-#include <stdexcept>
 #include <utility>
 
 namespace mini_checkers {
@@ -60,7 +57,8 @@ const std::string kHistory = std::string(kMessagePage) + ", " + kMoveRows + R"sq
       ) m
     ) AS recent_moves)sql";
 const std::string kReadHistory = "SELECT " + kHistory + " FROM games g WHERE g.id = $1::uuid";
-const std::string kSnapshot = "SELECT g.*, " + kHistory +
+// A promotion changes the WAL timeline even if the game version is reused.
+const std::string kSnapshot = "SELECT g.*, left(pg_walfile_name(pg_current_wal_lsn()), 8) AS timeline, " + kHistory +
                               " FROM (" + kSelectGame + ") g";
 
 // Comparing the names excludes both self-play and games with an unknown account.
@@ -126,11 +124,11 @@ constexpr char kMakeMove[] = R"sql(
                'from', jsonb_build_array($6::int / 8, $6::int % 8),
                'to', jsonb_build_array($7::int / 8, $7::int % 8),
                'version', $4::int + 1)
-      FROM moved), finished_event AS (
+      FROM moved RETURNING game_id), finished_event AS (
       INSERT INTO outbox_events (game_id, type, request_id, data)
       SELECT game_id, 'game.finished', $8,
              jsonb_build_object('winner', $12::text, 'version', $4::int + 1)
-      FROM moved WHERE $11 = 'finished')
+      FROM event WHERE $11 = 'finished')
     SELECT move_no FROM moved)sql";
 
 constexpr char kFinishGame[] = R"sql(
@@ -185,16 +183,6 @@ void AddHistory(const drogon::orm::Row& row, Json::Value& body) {
 }  // namespace
 
 using drogon::Task;
-
-void GameApi::CreateSchema(const std::string& path) {
-  std::ifstream file(path);
-  if (!file) throw std::runtime_error("cannot open SQL schema: " + path);
-  const std::string schema{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  if (file.bad() || schema.find_first_not_of(" \t\r\n") == std::string::npos) {
-    throw std::runtime_error("SQL schema is unreadable or empty: " + path);
-  }
-  db_->execSqlSync(schema);
-}
 
 Task<std::optional<GameState>> GameApi::InsertGame(const std::string& username, const std::string& token,
                                                   const std::string& request_id) {
@@ -269,10 +257,12 @@ Task<> GameApi::AttachHistory(Json::Value& state, int last_move) {
   state["recent_moves"] = Json::Value(Json::arrayValue);
 }
 
-Task<bool> GameApi::LoadSnapshot(const std::string& game_id, Json::Value& body) {
+Task<bool> GameApi::LoadSnapshot(const std::string& game_id, Json::Value& body,
+                                  std::string& timeline) {
   auto rows = co_await db_->execSqlCoro(kSnapshot, game_id, std::int64_t{0},
                                         kMessagePageSize + 1, -1);
   if (rows.empty()) co_return false;
+  timeline = rows[0]["timeline"].as<std::string>();
   body = ToJson(ReadGameState(rows[0]));
   AddHistory(rows[0], body);
   co_return true;

@@ -1,8 +1,11 @@
 FROM debian:bookworm-slim
 
+# The Redis client is pure Lua. Extract it without installing all of nginx-extras.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       nginx libnginx-mod-http-modsecurity libnginx-mod-http-lua curl netcat-openbsd \
-    && rm -rf /var/lib/apt/lists/*
+    && cd /tmp && apt-get download lua-nginx-redis \
+    && dpkg-deb -x lua-nginx-redis*.deb / \
+    && rm -rf lua-nginx-redis*.deb /var/lib/apt/lists/*
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY api-upstream.conf site.conf proxy.conf /etc/nginx/mini-checkers/
 COPY waf/ /etc/nginx/mini-checkers/waf/

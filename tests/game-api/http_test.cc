@@ -61,6 +61,30 @@ class GameHttp : public testing::Test {
   std::string admin;
 };
 
+TEST_F(GameHttp, DatabaseRoleCannotManageSchemaOrDeleteGames) {
+  const auto rows = db->execSqlSync(R"sql(
+    SELECT current_user = 'mini_checkers_api' AND NOT rolsuper
+           AND NOT rolcreaterole AND NOT rolcreatedb AS restricted,
+           has_schema_privilege('public', 'CREATE') AS can_create,
+           has_table_privilege('games', 'DELETE') AS delete_games,
+           has_table_privilege('app_users', 'DELETE') AS delete_users,
+           has_table_privilege('outbox_events', 'DELETE') AS delete_events,
+           has_table_privilege('outbox_events', 'UPDATE') AS update_events,
+           has_function_privilege('pg_try_advisory_xact_lock(bigint)', 'EXECUTE') AS can_lock,
+           EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database()
+                   AND application_name = 'game-api' AND usename = current_user) AS api_connected
+    FROM pg_roles WHERE rolname = current_user)sql");
+  ASSERT_EQ(rows.size(), 1u);
+  EXPECT_TRUE(rows[0]["restricted"].as<bool>());
+  EXPECT_FALSE(rows[0]["can_create"].as<bool>());
+  EXPECT_FALSE(rows[0]["delete_games"].as<bool>());
+  EXPECT_FALSE(rows[0]["delete_users"].as<bool>());
+  EXPECT_TRUE(rows[0]["delete_events"].as<bool>());
+  EXPECT_FALSE(rows[0]["update_events"].as<bool>());
+  EXPECT_TRUE(rows[0]["can_lock"].as<bool>());
+  EXPECT_TRUE(rows[0]["api_connected"].as<bool>());
+}
+
 TEST_F(GameHttp, AccessFollowsRoleChanges) {
   Call(Get, "/me", 401);
   Call(Get, "/me", 401, std::string(64, 'z'));
@@ -112,6 +136,30 @@ TEST_F(GameHttp, OnlyCommittedMovesReachHistoryAndOutbox) {
       "SELECT string_agg(type, ',' ORDER BY sequence) AS events "
       "FROM outbox_events WHERE game_id = $1::uuid", id);
   EXPECT_EQ(rows[0]["events"].as<std::string>(), "game.created,player.joined,move.made,game.finished");
+}
+
+TEST_F(GameHttp, WinningMovePrecedesResultInOutbox) {
+  const auto white = Register("victor", "player");
+  const auto created = Call(Post, "/games", 201, white);
+  const auto id = created["game_id"].asString();
+  const auto path = "/games/" + id;
+  Call(Post, path + "/join", 200, Register("rival", "player"));
+
+  // Capturing the last black piece emits both events in one SQL statement.
+  std::string board(64, '.');
+  board[5 * 8] = 'w';
+  board[4 * 8 + 1] = 'b';
+  db->execSqlSync("UPDATE games SET board = $1 WHERE id = $2::uuid", board, id);
+  const auto final = Call(Post, path + "/moves", 200, white,
+                          R"({"from":[5,0],"to":[3,2]})", created["player_token"].asString());
+  ASSERT_EQ(final["winner"], "white");
+  const auto events = db->execSqlSync(
+      "SELECT type, request_id FROM outbox_events WHERE game_id = $1::uuid "
+      "AND type IN ('move.made', 'game.finished') ORDER BY sequence", id);
+  ASSERT_EQ(events.size(), 2u);
+  EXPECT_EQ(events[0]["type"].as<std::string>(), "move.made");
+  EXPECT_EQ(events[1]["type"].as<std::string>(), "game.finished");
+  EXPECT_EQ(events[0]["request_id"].as<std::string>(), events[1]["request_id"].as<std::string>());
 }
 
 TEST_F(GameHttp, LiftingBanRestoresAccessButKeepsTheForfeit) {

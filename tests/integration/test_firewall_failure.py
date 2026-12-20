@@ -33,7 +33,7 @@ class FirewallFailure(unittest.TestCase):
                 nft("-f", "-", input_text=f'''table bridge {table} {{
                   chain forward {{
                     type filter hook forward priority -10; policy accept;
-                    meta ibrname "mc-data" ip saddr 10.10.2.2 ip daddr {ip} tcp dport 5432 counter drop
+                    meta ibrname "mc-data" ip saddr {{ 10.10.2.2, 10.10.2.11 }} ip daddr {ip} tcp dport 5432 counter drop
                   }}
                 }}''')
                 self.assertEqual(request("GET", "/health/live")[0], 200)
@@ -47,6 +47,7 @@ class FirewallFailure(unittest.TestCase):
                 if nft("list", "table", "bridge", table, check=False).returncode == 0:
                     nft("delete", "table", "bridge", table)
         wait_for(lambda: request("GET", "/health/ready")[0] == 200, seconds=30)
+        self.assertEqual(primary(), node)
         self.assertEqual(request("GET", f"/games/{game}")[0], 200)
         self.assertEqual(nft("-s", "list", "table", "bridge", "mini_checkers").stdout, before)
         print("HTTP 200 -> 503 -> 200; DROP observed; original firewall policy unchanged")
