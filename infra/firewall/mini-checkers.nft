@@ -20,14 +20,13 @@ define MONITOR_BRIDGE = "mc-monitor"
 define FRONTEND = 10.10.1.3
 define HAPROXY = 10.10.1.8
 define K3S = 10.10.1.4
-define GAME_API_PUBLIC = 10.10.1.2
-define GAME_API_DATA = 10.10.2.2
+define K3S_DATA = 10.10.2.2
 define POSTGRES = 10.10.2.3
 define POSTGRES_STANDBY = 10.10.2.5
 define POSTGRES_MAINTENANCE = 10.10.2.6
 define POSTGRES_INIT = 10.10.2.7
 define REDIS = 10.10.2.4
-define GAME_API_MESSAGING = 10.10.3.2
+define K3S_MESSAGING = 10.10.3.2
 define RABBITMQ = 10.10.3.3
 define RABBITMQ_NODES = { 10.10.3.3, 10.10.3.5, 10.10.3.6 }
 define EVENT_WORKER = 10.10.3.4
@@ -53,26 +52,22 @@ table bridge mini_checkers {
     # Explicit ALLOW rules (new TCP connections only).
     meta ibrname $PUBLIC_BRIDGE ip saddr $FRONTEND ip daddr $HAPROXY tcp dport 8080 ct state new counter accept comment "ALLOW WAF -> HAProxy"
     meta ibrname $PUBLIC_BRIDGE ip saddr $HAPROXY ip daddr $K3S tcp dport { 30080, 30081 } ct state new counter accept comment "ALLOW HAProxy -> replicas"
-    meta ibrname $PUBLIC_BRIDGE ip saddr $K3S ip daddr $GAME_API_PUBLIC tcp dport 8000 ct state new counter accept comment "ALLOW replicas -> game-api"
-    meta ibrname $DATA_BRIDGE ip saddr $GAME_API_DATA ip daddr $POSTGRES tcp dport 5432 ct state new counter accept comment "ALLOW game-api -> postgres"
-    meta ibrname $DATA_BRIDGE ip saddr $GAME_API_DATA ip daddr $POSTGRES_STANDBY tcp dport 5432 ct state new counter accept comment "ALLOW game-api -> postgres-standby"
+    meta ibrname $DATA_BRIDGE ip saddr $K3S_DATA ip daddr $POSTGRES tcp dport 5432 ct state new counter accept comment "ALLOW game-api -> postgres"
+    meta ibrname $DATA_BRIDGE ip saddr $K3S_DATA ip daddr $POSTGRES_STANDBY tcp dport 5432 ct state new counter accept comment "ALLOW game-api -> postgres-standby"
     meta ibrname $DATA_BRIDGE ip saddr $POSTGRES ip daddr $POSTGRES_STANDBY tcp dport 5432 ct state new counter accept comment "ALLOW postgres -> peer"
     meta ibrname $DATA_BRIDGE ip saddr $POSTGRES_STANDBY ip daddr $POSTGRES tcp dport 5432 ct state new counter accept comment "ALLOW postgres-standby -> peer"
     meta ibrname $DATA_BRIDGE ip saddr $POSTGRES_MAINTENANCE ip daddr { $POSTGRES, $POSTGRES_STANDBY } tcp dport 5432 ct state new counter accept comment "ALLOW maintenance -> postgres nodes"
     meta ibrname $DATA_BRIDGE ip saddr $POSTGRES_INIT ip daddr { $POSTGRES, $POSTGRES_STANDBY } tcp dport 5432 ct state new counter accept comment "ALLOW postgres-init -> postgres nodes"
-    meta ibrname $DATA_BRIDGE ip saddr $GAME_API_DATA ip daddr $REDIS tcp dport 6379 ct state new counter accept comment "ALLOW game-api -> redis"
-    meta ibrname $MESSAGING_BRIDGE ip saddr $GAME_API_MESSAGING ip daddr $RABBITMQ_NODES tcp dport 5672 ct state new counter accept comment "ALLOW game-api -> rabbitmq nodes"
+    meta ibrname $DATA_BRIDGE ip saddr $K3S_DATA ip daddr $REDIS tcp dport 6379 ct state new counter accept comment "ALLOW game-api -> redis"
+    meta ibrname $MESSAGING_BRIDGE ip saddr $K3S_MESSAGING ip daddr $RABBITMQ_NODES tcp dport 5672 ct state new counter accept comment "ALLOW game-api -> rabbitmq nodes"
     meta ibrname $MESSAGING_BRIDGE ip saddr $EVENT_WORKER ip daddr $RABBITMQ_NODES tcp dport 5672 ct state new counter accept comment "ALLOW event-worker -> rabbitmq nodes"
     meta ibrname $MESSAGING_BRIDGE ip saddr $RABBITMQ_NODES ip daddr $RABBITMQ_NODES tcp dport { 4369, 25672 } ct state new counter accept comment "ALLOW RabbitMQ peer discovery and replication"
     meta ibrname $MESSAGING_BRIDGE ip saddr $RABBITMQ_NODES ip daddr $RABBITMQ_NODES tcp dport 35672-35682 ct state new counter accept comment "ALLOW RabbitMQ node-to-CLI callbacks"
 
-    # Read monitoring endpoints and collect native database statistics.
+    # K3s preserves the source of HAProxy and Prometheus at each NodePort.
+    meta ibrname $PUBLIC_BRIDGE ip saddr $PROMETHEUS_PUBLIC ip daddr $K3S tcp dport { 30080, 30081 } ct state new counter accept comment "ALLOW Prometheus -> API metrics"
     meta ibrname $PUBLIC_BRIDGE ip saddr $PROMETHEUS_PUBLIC ip daddr $K3S tcp dport 6443 ct state new counter accept comment "ALLOW Prometheus -> Kubernetes metrics"
     meta ibrname $PUBLIC_BRIDGE ip saddr $PROMETHEUS_PUBLIC ip daddr $HAPROXY tcp dport 8405 ct state new counter accept comment "ALLOW Prometheus -> HAProxy"
-    meta ibrname $PUBLIC_BRIDGE ip saddr $PROMETHEUS_PUBLIC ip daddr { 10.10.1.11, 10.10.1.12 } tcp dport 9113 ct state new counter accept comment "ALLOW Prometheus -> replica exporters"
-    meta ibrname $PUBLIC_BRIDGE ip saddr 10.10.1.11 ip daddr $K3S tcp dport 30090 ct state new counter accept comment "ALLOW exporter -> frontend-0"
-    meta ibrname $PUBLIC_BRIDGE ip saddr 10.10.1.12 ip daddr $K3S tcp dport 30091 ct state new counter accept comment "ALLOW exporter -> frontend-1"
-    meta ibrname $PUBLIC_BRIDGE ip saddr $PROMETHEUS_PUBLIC ip daddr $GAME_API_PUBLIC tcp dport 8000 ct state new counter accept comment "ALLOW Prometheus -> game metrics"
     meta ibrname $PUBLIC_BRIDGE ip saddr $PROMETHEUS_PUBLIC ip daddr 10.10.1.6 tcp dport 9113 ct state new counter accept comment "ALLOW Prometheus -> Nginx exporter"
     meta ibrname $PUBLIC_BRIDGE ip saddr 10.10.1.6 ip daddr $FRONTEND tcp dport 8082 ct state new counter accept comment "ALLOW Nginx exporter -> stub_status"
     meta ibrname $MESSAGING_BRIDGE ip saddr $PROMETHEUS_MESSAGING ip daddr $RABBITMQ_NODES tcp dport 15692 ct state new counter accept comment "ALLOW Prometheus -> RabbitMQ metrics"

@@ -1,15 +1,4 @@
-x-web-exporter: &web-exporter
-  image: nginx/nginx-prometheus-exporter:1.5.1
-  restart: unless-stopped
-  read_only: true
-  cap_drop: [ALL]
-  security_opt: [no-new-privileges:true]
-
 services:
-  frontend:
-    depends_on:
-      haproxy: {condition: service_healthy}
-
   k3s:
     image: rancher/k3s:v1.35.2-k3s1
     privileged: true
@@ -18,23 +7,35 @@ services:
       - server
       - --node-name=checkers
       - --disable=traefik,servicelb,metrics-server,local-storage,coredns
-      - --disable-network-policy
+      - --node-ip=10.10.1.4
+      - --secrets-encryption
       - --flannel-backend=host-gw
       - --kube-proxy-arg=proxy-mode=nftables
+    depends_on:
+      postgres-init: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_PRIMARY_HOST: ${POSTGRES_PRIMARY_HOST:-postgres}
+      POSTGRES_API_PASSWORD: ${POSTGRES_API_PASSWORD:?run infra/init.sh first}
+      RABBITMQ_PUBLISHER_PASSWORD: ${RABBITMQ_PUBLISHER_PASSWORD:?run infra/init.sh first}
     tmpfs: [/run, /var/run]
     volumes:
-      - ./build/k3s/images:/var/lib/rancher/k3s/agent/images:ro
-      - ./infra/balancing/workloads.yaml:/var/lib/rancher/k3s/server/manifests/frontend.yaml:ro
+      - k3s-data:/var/lib/rancher/k3s
+      - ./build/k3s/api-images:/var/lib/rancher/k3s/agent/images:ro
+      - ./infra/balancing/api.sh:/opt/api.sh:ro
+      - ./infra/balancing/workloads.yaml:/opt/workloads.yaml:ro
       - ./infra/balancing/monitoring/access.yaml:/var/lib/rancher/k3s/server/manifests/metrics-reader.yaml:ro
       - ./infra/balancing/monitoring.sh:/opt/monitoring.sh:ro
       - metrics-reader:/metrics-reader
       - pod-logs:/var/log/pods
     post_start:
+      - command: ["timeout", "120", "sh", "/opt/api.sh"]
       - command: ["timeout", "120", "sh", "/opt/monitoring.sh"]
     networks:
       public: {ipv4_address: 10.10.1.4}
+      data: {ipv4_address: 10.10.2.2}
+      messaging: {ipv4_address: 10.10.3.2}
     healthcheck:
-      test: ["CMD-SHELL", "kubectl get --raw=/readyz >/dev/null && kubectl get statefulset frontend --no-headers | grep -q '2/2'"]
+      test: ["CMD-SHELL", "kubectl get --raw=/readyz >/dev/null && kubectl get statefulset game-api --no-headers | grep -Eq '[12]/2'"]
       interval: 5s
       timeout: 5s
       retries: 18
@@ -54,26 +55,12 @@ services:
       - ./.local/tls/runtime/server.pem:/etc/mini-checkers/tls/server.pem:ro
     networks:
       public: {ipv4_address: 10.10.1.8}
-    depends_on:
-      k3s: {condition: service_healthy, restart: true}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8405/health/ready"]
       interval: 2s
       timeout: 2s
       retries: 2
       start_period: 45s
-
-  frontend-a-exporter:
-    <<: *web-exporter
-    command: [--nginx.scrape-uri=http://k3s:30090/stub_status]
-    networks:
-      public: {ipv4_address: 10.10.1.11}
-
-  frontend-b-exporter:
-    <<: *web-exporter
-    command: [--nginx.scrape-uri=http://k3s:30091/stub_status]
-    networks:
-      public: {ipv4_address: 10.10.1.12}
 
   pod-logs:
     image: fluent/fluent-bit:4.2.3
@@ -89,6 +76,7 @@ services:
       - log-offsets:/var/lib/fluent-bit
 
 volumes:
+  k3s-data:
   metrics-reader:
   pod-logs:
   log-offsets:
