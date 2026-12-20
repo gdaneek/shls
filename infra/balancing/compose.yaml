@@ -25,7 +25,7 @@ services:
       - ./.local/tls/game-api/server.crt:/opt/game-api-tls/server.crt:ro
       - ./.local/tls/game-api/server.key:/opt/game-api-tls/server.key:ro
       - ./.local/tls/ca.crt:/opt/game-api-tls/ca.crt:ro
-      - ./infra/balancing/workloads.yaml:/opt/workloads.yaml:ro
+      - ./build/k3s/manifests:/opt/checkers:ro
       - ./infra/balancing/monitoring/access.yaml:/var/lib/rancher/k3s/server/manifests/metrics-reader.yaml:ro
       - ./infra/balancing/monitoring.sh:/opt/monitoring.sh:ro
       - metrics-reader:/metrics-reader

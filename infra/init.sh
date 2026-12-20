@@ -79,5 +79,4 @@ if [[ ! -s "$images/pause.tar" ]]; then
   docker image inspect "$pause" >/dev/null 2>&1 || docker pull "$pause"
   docker image save -o "$images/pause.tar" "$pause"
 fi
-docker build --target game-api -t mini-checkers-game-api:local .
-docker image save -o "$images/game-api.tar" mini-checkers-game-api:local
+infra/balancing/build-api.sh

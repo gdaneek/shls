@@ -58,7 +58,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: game-api
-          image: mini-checkers-game-api:local
+          image: mini-checkers-game-api:BUILD_ID
           imagePullPolicy: Never
           envFrom:
             - secretRef: {name: game-api}

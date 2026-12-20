@@ -15,4 +15,4 @@ printf 'POSTGRES_HOST=%s\nPOSTGRES_PASSWORD=%s\nRABBITMQ_PASSWORD=%s\nREDIS_PASS
     kubectl apply --server-side -f -
 kubectl create secret generic game-api-tls --from-file=/opt/game-api-tls --dry-run=client -o yaml |
     kubectl apply --server-side -f -
-kubectl apply -f /opt/workloads.yaml
+kubectl apply -f /opt/checkers/workloads.yaml
