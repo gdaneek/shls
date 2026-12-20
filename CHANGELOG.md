@@ -4,23 +4,23 @@
 
 ### Security
 
-- Nginx, HAProxy, Game API, Grafana and Graylog have separate TLS keys. HAProxy and Prometheus verify the API certificate over HTTPS.
-- Redis requires authentication. Game API, the metrics exporter and maintenance tools have separate permissions.
+- Nginx, Game API, Grafana and Graylog have separate TLS keys. Nginx and Prometheus verify the API certificate over HTTPS.
+- Redis requires authentication. Game API, WAF, the metrics exporter and maintenance tools have separate permissions. Both Nginx pods share one rolling quota per client IP and fall back to local counters if Redis is unavailable.
 - The firewall now covers both Graylog networks. On systemd hosts, `infra/firewall/firewall.sh apply` also installs a service that restores the rules before Docker starts.
-- Kubernetes network policies restrict both API pods to their required connections. The host firewall filters traffic between the K3s node and Compose services.
+- Kubernetes network policies isolate the site, API and event consumers. The host firewall filters access from both worker nodes and limits the cluster tunnel to their private addresses.
 - Game API connects to PostgreSQL with a restricted account. A one-off `postgres-init` job applies the schema and grants access. Follow the [startup guide](docs/guide/development/setup.md) to generate the API password and load the updated firewall rules.
 - Game API and Event Worker use separate RabbitMQ accounts. Only the setup job provisions event routing. The API retries unroutable messages from the PostgreSQL outbox.
 
 ### Changed
 
-- Run `infra/balancing/build-api.sh --deploy` to update the API pods one at a time on a running K3s node.
-- Compose limits CPU and memory per container. Redis evicts cached entries at 128 MiB.
+- Run `infra/balancing/build-api.sh --deploy` to stage application images on both K3s agents and roll out changed pods.
+- Compose limits CPU and memory per container. Redis uses expiring keys and refuses new allocations at 128 MiB to preserve existing request quotas.
 - Set `BACKUP_COPY_MOUNT` to copy PostgreSQL dumps to a mounted filesystem. The local dump remains available if the copy fails.
 - Docker buffers startup logs until Fluent Bit can forward them to Graylog over TCP.
-- Nginx serves the site directly. HAProxy balances game requests between two Game API pods in K3s and checks each pod's readiness.
-- PostgreSQL coordinates event publication across replicas. A user systemd service installed by `infra/init.sh` can automatically fence a failed primary, promote a caught-up standby and reconnect both API pods. [Rejoining the former primary](docs/guide/architecture/reliability.md) remains a manual operation.
-- Prometheus and Graylog report each API pod separately. Graylog also alerts on HTTP 503 when both pods are unavailable.
-- Game API can start as soon as the primary database is ready and initialized. The replica, cache, broker and logging stack can come online later. Prometheus starts independently of K3s.
+- Open the site at `https://10.10.1.20:8000/`. Keepalived transfers the address between two HAProxy instances. Each K3s worker runs one Nginx, Game API and Event Worker pod.
+- PostgreSQL coordinates event publication across replicas. A user systemd service installed by `infra/init.sh` can automatically fence a failed primary, promote a caught-up standby and update the PostgreSQL Service endpoint without stopping API pods. [Rejoining the former primary](docs/guide/architecture/reliability.md) remains a manual operation.
+- Prometheus scrapes both load balancers, web servers and API replicas. Fluent Bit sends pod logs from both workers to Graylog.
+- The first application startup waits for database and broker permissions. The replica, cache and logging stack can come online later. Prometheus starts independently of K3s.
 
 ## 3.2.0
 

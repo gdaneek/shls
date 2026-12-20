@@ -12,12 +12,12 @@ GoogleTest. Для них достаточно [сборки C++ и CTest](../..
 По умолчанию клиенты доверяют `.local/tls/ca.crt`, другой файл задаёт `CHECKERS_CA_FILE`.
 Запускайте команды из корня проекта.
 
-Убедитесь, что в K3s готовы `game-api-0` и `game-api-1` (оба `1/1 Running`).
+Убедитесь, что на каждом из двух рабочих узлов готовы Nginx, Game API и Event Worker.
 Обычные проверки API выполняют `curl` внутри выбранного пода через `kubectl exec`.
-Сквозные проверки проходят через HTTPS, WAF и HAProxy.
+Сквозные проверки проходят через HAProxy, HTTPS и WAF.
 
 ```bash
-docker compose exec -T k3s kubectl get pods -l app=game-api
+docker compose exec -T k3s kubectl get pods -o wide
 python3 -B -m unittest discover -s tests/integration -p 'test_*.py' -v
 ```
 
@@ -26,7 +26,7 @@ python3 -B -m unittest discover -s tests/integration -p 'test_*.py' -v
 архивов создаётся временный каталог. Остановки сервисов и переключения
 по умолчанию пропускаются. Тесты мониторинга включаются флагами из раздела
 [«Балансировка и мониторинг»](#балансировка-и-мониторинг). Сервисы мониторинга
-уже запущены обычным Compose. Для проверки опубликованного порта с хоста выполните
+уже запущены обычным Compose. Для проверки виртуального адреса с хоста выполните
 
 ```bash
 CHECKERS_HOST_TEST=1 python3 -B tests/integration/test_startup.py Startup.test_frontend_from_host -v
@@ -38,6 +38,7 @@ CHECKERS_HOST_TEST=1 python3 -B tests/integration/test_updates.py -v
 Запускайте каждый сценарий отдельно на тестовом стенде без параллельной игры.
 
 ```bash
+CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_edge_failover.py -v
 CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_failure.py -v
 CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_startup.py Startup.test_replica_recovery -v
 CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_postgres_failover.py -v
@@ -72,14 +73,15 @@ CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_captures.py Captures.tes
 python3 -B tests/integration/test_network.py -v
 ```
 
-Тест проверяет соединения обоих подов с БД, кешем и брокерами. Из HAProxy
-он обращается к `/hello` на портах `30080` и `30081` узла `10.10.1.4`.
-С входного Nginx прямые подключения к этим портам запрещены.
+Оба HAProxy подключаются к Nginx на рабочих узлах по портам 30080 и
+30082. Prometheus собирает метрики на 30081 и 30083. Тест проверяет
+разрешённые соединения API, WAF и обработчиков, а также запреты на
+доступ к БД из Nginx и Event Worker.
 Если доступен `sudo -n nft`, тест дополнительно проверяет рост DROP-счётчика.
 
 Если проектный firewall уже отключён, задайте `FIREWALL=off`. Переменная
 меняет только ожидаемые результаты. Сетевые политики K3s остаются активны,
-поэтому прямой доступ Nginx к подам по-прежнему закрыт.
+поэтому доступ к PostgreSQL из Nginx по-прежнему закрыт.
 
 ## Браузер
 
@@ -93,9 +95,8 @@ python3 -B tests/integration/test_replay_ui.py
 ```
 
 Первая команда открывает игру через публичный WAF с обычной проверкой сертификата.
-По умолчанию это `https://127.0.0.1:8000`. Адрес меняется через `FRONTEND_URL`.
-При исчерпанной квоте дождитесь срока из `Retry-After`. Для запуска через
-TCP-туннель в контейнер frontend добавьте `--docker-bridge`. Отдельная проверка
+По умолчанию это `https://10.10.1.20:8000`. Адрес меняется через `FRONTEND_URL`.
+При исчерпанной квоте дождитесь срока из `Retry-After`. Отдельная проверка
 `--http-only` выполняется без Firefox.
 
 `--full` проверяет игру в двух вкладках, чат, автообновление и сдачу.
@@ -103,7 +104,7 @@ TCP-туннель в контейнер frontend добавьте `--docker-bri
 `test_replay_ui.py` открывает партию по ссылке и перематывает ходы у зрителя.
 Эти три сценария запускайте по очереди. Каждый поднимает временный Nginx
 на loopback в сетевом пространстве frontend. Он раздаёт файлы сайта и
-передаёт запросы API в HAProxy, который выбирает один из двух подов.
+передаёт запросы сервису Game API по HTTPS.
 На этом тестовом входе нет публичной квоты WAF. Правила публичного входа проверяет `test_waf.py`.
 
 Команды обслуживания находятся в `infra/backups/`, `infra/postgres/` и
@@ -113,7 +114,7 @@ TCP-туннель в контейнер frontend добавьте `--docker-bri
 
 Нужны запущенный стенд и `CHECKERS_ACCESS_TOKEN`. Для замера MTTR также
 нужен Docker CLI. Обе команды создают партию и читают её через
-`https://127.0.0.1:8000/api`. Другой адрес можно указать в `BASE_URL`.
+`https://10.10.1.20:8000/api`. Другой адрес можно указать в `BASE_URL`.
 Клиент не использует прокси из переменных окружения.
 
 На штатном входе действует квота в 20 запросов с IP за минуту. Для короткой
@@ -152,7 +153,7 @@ SLI-скрипт оценивает MTBF по переходам от успеш
 ## Проверка WAF
 
 ```bash
-docker compose build frontend
+docker build -t mini-checkers-frontend:latest frontend
 python3 -B tests/integration/test_waf.py -v
 ```
 
@@ -170,14 +171,12 @@ CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monito
 ```
 
 По умолчанию четыре клиента выполняют по три запроса к
-`https://127.0.0.1:8000/api/hello`. HAProxy указывает имя выбранного пода
-в заголовке `X-API-Pod`. Ожидаются 12 успешных ответов и оба пода в
+`https://10.10.1.20:8000/api/hello`. На запрос отвечают поды Nginx и Game API. Их имена содержатся
+в заголовках `X-Frontend-Pod` и `X-API-Pod`. Ожидаются 12 успешных ответов и оба пода в
 `reads_by_pod`. Для другого порта задайте `--port`.
 
 С `--scenario game` и ключом игрока в `CHECKERS_ACCESS_TOKEN` тест создаёт
-партию, читает её и закрывает. Нужны 14 свободных запросов. В этом сценарии
-на тестовом стенде прошли все 12 чтений партии, по 6 на каждом поде.
-Ошибок не было, p95 составил 10,49 мс.
+партию, читает её и закрывает. Нужны 14 свободных запросов.
 
 Между прогонами подождите минуту для восстановления квоты WAF.
 При `--reads 30` четыре клиента
@@ -185,9 +184,9 @@ CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monito
 такого запуска используйте `--scenario hello`, без создания партии.
 
 Перед проверкой мониторинга дайте Prometheus собрать метрики и дождитесь
-индексации журналов в Graylog. Тест Grafana проверяет 14 доступных целей,
-включая обе реплики API и один Nginx. Тест Graylog ищет журналы обоих
-подов по полю `api_pod`. С дополнительным флагом `CHECKERS_DISRUPTIVE=1`
+индексации журналов в Graylog. Тест Grafana проверяет 16 доступных целей,
+включая оба HAProxy, две реплики API и оба Nginx. Graylog ищет журналы
+по полю `application_name`. С дополнительным флагом `CHECKERS_DISRUPTIVE=1`
 он временно отключает оба пода и проверяет уведомления об отказе API
 и превышении квоты WAF.
 
@@ -200,6 +199,7 @@ CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monito
 | `test_access.py` | Версии TLS, допуск и отказ по IP, выдача ключей, применение ролей и конкурентная смена прав |
 | `test_bans.py` | Блокировки, решения администратора, технические поражения и таблица лидеров |
 | `test_certificates.py` | Выпуск, замена и отзыв в отдельном временном CA, проверка нового и отозванного сертификатов |
+| `test_edge_failover.py` | Продолжение партии при отказе активного HAProxy и каждого рабочего узла по очереди |
 | `test_startup.py` | Готовность сервисов, порты, ответы обеих реплик, БД, кеш и quorum. С `CHECKERS_DISRUPTIVE=1` также проверяется возврат реплики. |
 | `test_flows.py` | Запись и чтение партии, кеш, чат, авторизация, конкурентные ходы через разные поды (один 200 и один 409) и события |
 | `test_updates.py` | Публичный HTTPS-поток, интервал обновления и закрытие после окончания партии |
