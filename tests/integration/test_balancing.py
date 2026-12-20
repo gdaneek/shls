@@ -72,7 +72,7 @@ def game(url, reads):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000, help="порт HTTPS виртуального адреса")
-    parser.add_argument("--reads", type=int, default=3, help="чтений на клиента, учитывайте лимит WAF")
+    parser.add_argument("--reads", type=int, default=2, help="чтений на клиента, учитывайте лимит WAF")
     parser.add_argument("--scenario", choices=("hello", "game"), default="hello")
     args = parser.parse_args()
     if args.reads < 1:
