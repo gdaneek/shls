@@ -15,6 +15,6 @@ mv ca.crt.tmp ca.crt
 mv reader.token.tmp reader.token
 
 # Discover this target only after both credentials exist on a fresh volume.
-printf '%s\n' '[{"targets":["k3s:6443"]}]' > k3s.json.tmp
+printf '%s\n' '[{"targets":["10.10.4.5:6443"]}]' > k3s.json.tmp
 chmod 0444 k3s.json.tmp
 mv k3s.json.tmp k3s.json
