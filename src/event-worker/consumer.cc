@@ -30,7 +30,7 @@ void MarkProgress() {
 bool Connect(amqp_connection_state_t connection, const RabbitMqConfig& config,
              const std::string& host) {
   return OpenRabbitSocket(connection, host, config.port) &&
-         OpenEventQueue(connection, kChannel, config, kHeartbeatSeconds) &&
+         OpenRabbitChannel(connection, kChannel, config, kHeartbeatSeconds) &&
          amqp_basic_qos(connection, kChannel, 0, kPrefetchCount, 0) !=
              nullptr &&
          amqp_basic_consume(connection, kChannel,

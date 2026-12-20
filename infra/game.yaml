@@ -11,8 +11,6 @@ x-restricted: &restricted
 
 x-rabbitmq-client: &rabbitmq-client
   RABBITMQ_HOST: rabbitmq,rabbitmq-2,rabbitmq-3
-  RABBITMQ_USER: mini_checkers
-  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
   EVENTS_QUEUE: game.events.quorum
 
 x-rabbitmq-dependencies: &rabbitmq-dependencies
@@ -93,6 +91,8 @@ services:
     image: mini-checkers-game-api:latest
     environment:
       <<: *rabbitmq-client
+      RABBITMQ_USER: publisher
+      RABBITMQ_PASSWORD: ${RABBITMQ_PUBLISHER_PASSWORD:?run infra/init.sh first}
       POSTGRES_HOST: ${POSTGRES_PRIMARY_HOST:-postgres}
       POSTGRES_DB: mini_checkers
       POSTGRES_USER: mini_checkers_api
@@ -127,11 +127,15 @@ services:
       context: .
       target: event-worker
     image: mini-checkers-event-worker:latest
-    environment: *rabbitmq-client
+    environment:
+      <<: *rabbitmq-client
+      RABBITMQ_USER: consumer
+      RABBITMQ_PASSWORD: ${RABBITMQ_CONSUMER_PASSWORD:?run infra/init.sh first}
     networks:
       messaging:
         ipv4_address: 10.10.3.4
-    depends_on: *rabbitmq-dependencies
+    depends_on:
+      rabbitmq-init: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD", "/usr/local/bin/event-worker", "--healthcheck"]
       interval: 5s
@@ -232,6 +236,22 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  rabbitmq-init:
+    <<: *restricted
+    build: ./infra/rabbitmq
+    image: mini-checkers-rabbitmq:latest
+    entrypoint: ["/usr/local/bin/init-events.sh"]
+    user: rabbitmq
+    network_mode: service:rabbitmq
+    tmpfs:
+      - /var/lib/rabbitmq:uid=999,gid=999,mode=0700
+    environment:
+      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE:?run infra/init.sh first}
+      RABBITMQ_CTL_ERL_ARGS: "+S 1:1"
+      RABBITMQ_PUBLISHER_PASSWORD: ${RABBITMQ_PUBLISHER_PASSWORD:?run infra/init.sh first}
+      RABBITMQ_CONSUMER_PASSWORD: ${RABBITMQ_CONSUMER_PASSWORD:?run infra/init.sh first}
+    depends_on: *rabbitmq-dependencies
 
   rabbitmq:
     <<: *rabbitmq-node
