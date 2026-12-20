@@ -30,9 +30,6 @@ scrape_configs:
       server_name: kubernetes.default.svc
     file_sd_configs:
       - files: ['/metrics-reader/k3s.json']
-  - job_name: frontend
-    static_configs:
-      - targets: ['frontend-a-exporter:9113', 'frontend-b-exporter:9113']
   - job_name: postgres
     static_configs:
       - targets: ['postgres-exporter:9187', 'postgres-standby-exporter:9187']
@@ -44,4 +41,8 @@ scrape_configs:
       - targets: ['rabbitmq:15692', 'rabbitmq-2:15692', 'rabbitmq-3:15692']
   - job_name: game-api
     static_configs:
-      - targets: ['10.10.1.2:8000']
+      # Each NodePort points to one StatefulSet pod. Scrape both independently.
+      - targets: ['10.10.1.4:30080']
+        labels: {pod: game-api-0}
+      - targets: ['10.10.1.4:30081']
+        labels: {pod: game-api-1}
