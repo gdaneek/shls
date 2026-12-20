@@ -189,8 +189,8 @@ CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monito
 такого запуска используйте `--scenario hello`, без создания партии.
 
 Перед проверкой мониторинга дайте Prometheus собрать метрики и дождитесь
-индексации журналов в Graylog. Тест Grafana проверяет 16 доступных целей,
-включая оба HAProxy, две реплики API и оба Nginx. Graylog ищет журналы
+индексации журналов в Graylog. Тест Grafana проверяет 19 доступных целей,
+включая Graylog, MongoDB и OpenSearch, и значения на новых графиках. Graylog ищет журналы
 по полю `application_name`. С дополнительным флагом `CHECKERS_DISRUPTIVE=1`
 он временно отключает оба пода и проверяет уведомления об отказе API
 и превышении квоты WAF.
