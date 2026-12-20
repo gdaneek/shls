@@ -1,4 +1,5 @@
 #include <drogon/drogon.h>
+#include <drogon/utils/Utilities.h>
 #include <netdb.h>
 #include <sys/socket.h>
 #include <arpa/inet.h>
@@ -115,10 +116,22 @@ int main() {
       },
       {drogon::Get});
 
+  const auto tls = Env("API_TLS_DIR", "");
+  if (tls.empty()) {
+    // Local HTTP tests run in the same network namespace.
+    drogon::app().addListener("127.0.0.1", 8000);
+  } else {
+    if (!drogon::utils::supportsTls()) {
+      LOG_ERROR << "Game API requires TLS support";
+      return 1;
+    }
+    drogon::app().addListener("0.0.0.0", 8000, true, tls + "/server.crt",
+                              tls + "/server.key");
+  }
+
   LOG_INFO << "Game API starting";
   drogon::app()
       .setLogLevel(trantor::Logger::kInfo)
-      .addListener("0.0.0.0", 8000)
       .setThreadNum(2)
       // A 300-character chat message may use two JSON escapes per code point.
       .setClientMaxBodySize(4096)

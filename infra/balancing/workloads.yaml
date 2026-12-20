@@ -63,6 +63,7 @@ spec:
           envFrom:
             - secretRef: {name: game-api}
           env:
+            - {name: API_TLS_DIR, value: /etc/mini-checkers/tls}
             - {name: POSTGRES_DB, value: mini_checkers}
             - {name: POSTGRES_USER, value: mini_checkers_api}
             - {name: REDIS_HOST, value: 10.10.2.4}
@@ -70,14 +71,14 @@ spec:
             - {name: RABBITMQ_USER, value: publisher}
             - {name: PROMETHEUS_IP, value: 10.10.1.5}
           ports:
-            - {name: http, containerPort: 8000}
+            - {name: https, containerPort: 8000}
           readinessProbe:
-            httpGet: {path: /health/ready, port: http}
+            httpGet: {path: /health/ready, port: https, scheme: HTTPS}
             periodSeconds: 3
             timeoutSeconds: 6
             failureThreshold: 2
           livenessProbe:
-            httpGet: {path: /health/live, port: http}
+            httpGet: {path: /health/live, port: https, scheme: HTTPS}
             periodSeconds: 5
             timeoutSeconds: 2
           resources:
@@ -88,8 +89,11 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: ["ALL"]}
           volumeMounts:
+            - {name: tls, mountPath: /etc/mini-checkers/tls, readOnly: true}
             - {name: tmp, mountPath: /tmp}
       volumes:
+        - name: tls
+          secret: {secretName: game-api-tls, defaultMode: 0440}
         - name: tmp
           emptyDir: {sizeLimit: 16Mi}
 ---
@@ -100,7 +104,7 @@ metadata:
 spec:
   clusterIP: None
   selector: {app: game-api}
-  ports: [{name: http, port: 8000}]
+  ports: [{name: https, port: 8000}]
 ---
 # Stable per-pod endpoints let HAProxy check each replica and preserve the source IP.
 apiVersion: v1
@@ -111,7 +115,7 @@ spec:
   type: NodePort
   externalTrafficPolicy: Local
   selector: {statefulset.kubernetes.io/pod-name: game-api-0}
-  ports: [{name: http, port: 8000, nodePort: 30080}]
+  ports: [{name: https, port: 8000, nodePort: 30080}]
 ---
 apiVersion: v1
 kind: Service
@@ -121,4 +125,4 @@ spec:
   type: NodePort
   externalTrafficPolicy: Local
   selector: {statefulset.kubernetes.io/pod-name: game-api-1}
-  ports: [{name: http, port: 8000, nodePort: 30081}]
+  ports: [{name: https, port: 8000, nodePort: 30081}]

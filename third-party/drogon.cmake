@@ -15,6 +15,7 @@ block(SCOPE_FOR VARIABLES)
   set(BUILD_MYSQL OFF)
   set(BUILD_SQLITE OFF)
   set(USE_SUBMODULE ON)
+  set(TRANTOR_USE_TLS openssl)
 
   FetchContent_Declare(
     drogon

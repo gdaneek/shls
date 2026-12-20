@@ -9,7 +9,7 @@ scrape_configs:
     scheme: https
     tls_config:
       ca_file: /etc/prometheus/ca.crt
-      server_name: localhost
+      server_name: grafana
     static_configs:
       - targets: ['10.10.4.3:3000']
   - job_name: linux
@@ -40,6 +40,10 @@ scrape_configs:
     static_configs:
       - targets: ['rabbitmq:15692', 'rabbitmq-2:15692', 'rabbitmq-3:15692']
   - job_name: game-api
+    scheme: https
+    tls_config:
+      ca_file: /etc/prometheus/ca.crt
+      server_name: game-api
     static_configs:
       # Each NodePort points to one StatefulSet pod. Scrape both independently.
       - targets: ['10.10.1.4:30080']

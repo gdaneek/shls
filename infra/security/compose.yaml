@@ -50,8 +50,8 @@ services:
       - "127.0.0.1:${GRAYLOG_PORT:-9000}:9000"
     volumes:
       - graylog-data:/usr/share/graylog/data
-      - ./.local/tls/runtime/server.crt:/etc/graylog/tls/server.crt:ro
-      - ./.local/tls/runtime/server.key:/etc/graylog/tls/server.key:ro
+      - ./.local/tls/graylog/server.crt:/etc/graylog/tls/server.crt:ro
+      - ./.local/tls/graylog/server.key:/etc/graylog/tls/server.key:ro
       - ./.local/tls/ca.crt:/certificates/mini-checkers.crt:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "--cacert", "/certificates/mini-checkers.crt", "https://127.0.0.1:9000/api/system/lbstatus"]

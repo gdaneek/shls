@@ -23,6 +23,7 @@ SERVICES = (
     "frontend", "event-worker", "postgres", "postgres-standby",
     "redis", "rabbitmq", "rabbitmq-2", "rabbitmq-3",
 )
+API_CURL = ("curl", "--cacert", "/etc/mini-checkers/tls/ca.crt", "--resolve", "game-api:8000:127.0.0.1")
 BROKERS = ("rabbitmq", "rabbitmq-2", "rabbitmq-3")
 TOKEN_PATTERN = re.compile(r'[a-f0-9]{64}|"(?:player_token|access_token|token_hash)"\s*:', re.I)
 DISRUPTIVE = unittest.skipUnless(
@@ -151,7 +152,7 @@ def request(method, path, token=None, body=None, *, access=None, via_frontend=Fa
         args = ["exec", "-T", "frontend", "curl", "--cacert", "/etc/mini-checkers/ca.crt",
                 f"https://127.0.0.1:8080/api{path}"]
     else:
-        args = ["curl", f"http://127.0.0.1:8000{path}"]
+        args = [*API_CURL, f"https://game-api:8000{path}"]
     args += ["-sS", "--max-time", "8", "-X", method, "-D", "-"]
     headers = []
     if access is None and method != "GET":
