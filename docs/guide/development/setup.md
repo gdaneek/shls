@@ -18,20 +18,23 @@ curl -fsS --cacert .local/tls/ca.crt https://localhost:8000/api/hello
 ```
 
 `infra/init.sh` готовит сертификаты, заполняет недостающие пароли и сохраняет
-образы для K3s в `build/k3s/images/`. Оба пода Nginx работают от непривилегированного пользователя.
-В выводе `kubectl` у `frontend-0` и `frontend-1` ожидается `1/1 Running`.
+образы Game API и `pause` для K3s в `build/k3s/api-images/`.
+В выводе `kubectl` у подов `game-api-0` и `game-api-1` ожидается `1/1 Running`.
+Обе реплики работают от непривилегированного пользователя.
 Команда `firewall.sh status` должна показать таблицу `bridge mini_checkers`.
 После перезагрузки компьютера повторно примените [правила firewall](../architecture/security.md).
 
-Вместе с игрой запускаются балансировщик, две реплики сайта, сбор метрик
-и журналов. В списке контейнеров должны работать 25 сервисов.
+Вместе с игрой запускаются балансировщик, сбор метрик и журналов.
+В списке Compose ожидаются 22 работающих контейнера. Оба пода Game API
+работают внутри контейнера `k3s` и видны через `kubectl`.
 У трёх одноразовых контейнеров ожидается статус `Exited (0)`.
 `postgres-init` готовит схему и права API, `rabbitmq-init` настраивает
 очередь и доступ к ней, `graylog-setup` — приём журналов и уведомления.
 Ожидаемый ответ на запрос — `{"message":"hello-world"}`.
 
-Параметр `--wait` проверяет готовность всего стенда. Игра может быть доступна,
-пока Graylog ещё настраивается. Если команда завершилась с ошибкой,
+Параметр `--wait` ждёт готовности сервисов Compose. Для K3s и HAProxy
+достаточно одной готовой реплики API. Вторая может ещё запускаться.
+Если команда завершилась с ошибкой,
 проверьте состояние сервисов через `docker compose ps --all` и готовность
 игрового API по адресу `https://localhost:8000/api/health/ready`.
 
@@ -65,11 +68,19 @@ docker compose down        # остановка с сохранением име
 docker compose up -d --wait --wait-timeout 300
 ```
 
-После правок сайта обновите образ и пересоздайте контейнеры веб-интерфейса.
+После правок сайта достаточно пересобрать входной Nginx.
+
+```bash
+docker compose up -d --no-deps --build frontend
+```
+
+После правок Game API заново подготовьте образ и пересоздайте узел K3s.
+На время перезапуска этого узла оба пода недоступны.
 
 ```bash
 infra/init.sh
-docker compose up -d --no-deps --force-recreate --wait --wait-timeout 180 k3s haproxy frontend
+docker compose up -d --no-deps --force-recreate --wait --wait-timeout 180 k3s
+docker compose exec -T k3s kubectl get pods
 ```
 
 [Резервное копирование PostgreSQL](../architecture/reliability.md#политика-резервного-копирования)
