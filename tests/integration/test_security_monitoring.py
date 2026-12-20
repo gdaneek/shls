@@ -95,7 +95,7 @@ class SecurityMonitoring(unittest.TestCase):
 
             wait_for(upstream_unavailable, seconds=75, interval=5)
         wait_for(lambda: healthy("game-api"), seconds=60)
-        for _ in range(21):
+        for _ in range(11):
             if hello_status() == 429:
                 break
         else:

@@ -120,11 +120,11 @@ python3 -B tests/integration/test_replay_ui.py
 `https://10.10.1.20:8000/api`. Другой адрес можно указать в `BASE_URL`.
 Клиент не использует прокси из переменных окружения.
 
-На штатном входе действует квота в 20 запросов с IP за минуту. Для короткой
+На штатном входе действует квота в 10 запросов с IP за минуту. Для короткой
 проверки с полной квотой выполните одну команду и подождите минуту перед следующей.
 
 ```bash
-bash tests/integration/measure-sli.sh 15
+bash tests/integration/measure-sli.sh 8
 CHECKERS_DISRUPTIVE=1 bash tests/integration/measure-mttr.sh 1
 ```
 
@@ -174,14 +174,14 @@ CHECKERS_MONITORING=1 python3 -B tests/integration/test_monitoring.py -v
 CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monitoring.py -v
 ```
 
-По умолчанию четыре клиента выполняют по три запроса к
+По умолчанию четыре клиента выполняют по два запроса к
 `https://10.10.1.20:8000/api/hello`. Поле `reads_by_pod` показывает число
-ответов каждого Nginx по заголовку `X-Frontend-Pod`. Ожидаются 12 успешных
+ответов каждого Nginx по заголовку `X-Frontend-Pod`. Ожидаются 8 успешных
 ответов и оба веб-пода. Реплику Game API можно определить по заголовку
 `X-API-Pod`. Для другого порта задайте `--port`.
 
 С `--scenario game` и ключом игрока в `CHECKERS_ACCESS_TOKEN` тест создаёт
-партию, читает её и закрывает. Нужны 14 свободных запросов.
+партию, читает её и закрывает. Весь сценарий занимает 10 запросов (создание, 8 чтений и завершение).
 
 Между прогонами подождите минуту для восстановления квоты WAF.
 При `--reads 30` четыре клиента

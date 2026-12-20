@@ -1,5 +1,5 @@
 local redis = require "nginx.redis"
-local limit, window = 20, 60
+local limit, window = 10, 60
 
 -- Both frontends count the same rolling window using the Redis clock.
 local reserve = [[
