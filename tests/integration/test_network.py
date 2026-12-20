@@ -96,10 +96,14 @@ class Network(unittest.TestCase):
         state = inspect("graylog-setup")["State"]
         self.assertEqual((state["Status"], state["ExitCode"]), ("exited", 0))
         self.check_pairs([("graylog", NOTIFICATIONS, 8080), ("graylog", MONGODB, 27017),
-                          ("graylog", OPENSEARCH, 9200)], "OPEN")
+                          ("graylog", OPENSEARCH, 9200),
+                          ("prometheus", "10.10.5.2", 9833),
+                          ("prometheus", "10.10.4.13", 9216),
+                          ("prometheus", "10.10.4.14", 9114)], "OPEN")
         # Only the Docker daemon on the host may send logs to the forward listener.
         expected = "FILTERED" if os.environ.get("FIREWALL", "on") == "on" else "OPEN"
-        self.check_pairs([("graylog", POD_LOGS, 24224), ("mongodb", OPENSEARCH, 9200)], expected)
+        self.check_pairs([("graylog", POD_LOGS, 24224), ("mongodb", OPENSEARCH, 9200),
+                          ("prometheus", "10.10.5.2", 9000)], expected)
 
     def test_pod_isolation(self):
         # K3s rejects these connections even when the bridge firewall is off.
