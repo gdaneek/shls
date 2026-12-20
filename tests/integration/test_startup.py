@@ -9,6 +9,13 @@ from support import (DISRUPTIVE, SERVICES, compose, inspect, measure_request,
 
 
 class Startup(unittest.TestCase):
+    def test_api_database_role(self):
+        init = inspect("postgres-init")["State"]
+        self.assertEqual((init["Status"], init["ExitCode"]), ("exited", 0))
+        roles = sql("SELECT DISTINCT usename, rolsuper FROM pg_stat_activity "
+                    "JOIN pg_roles ON rolname = usename WHERE application_name = 'game-api'")
+        self.assertEqual(roles, "mini_checkers_api|f")
+
     def test_health_and_published_ports(self):
         ports = {"frontend": "8080/tcp", "grafana": "3000/tcp", "graylog": "9000/tcp"}
         for service in (*SERVICES, "haproxy", "k3s", "graylog",

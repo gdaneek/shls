@@ -61,6 +61,26 @@ class GameHttp : public testing::Test {
   std::string admin;
 };
 
+TEST_F(GameHttp, DatabaseRoleCannotManageSchemaOrDeleteGames) {
+  const auto rows = db->execSqlSync(R"sql(
+    SELECT current_user = 'mini_checkers_api' AND NOT rolsuper
+           AND NOT rolcreaterole AND NOT rolcreatedb AS restricted,
+           has_schema_privilege('public', 'CREATE') AS can_create,
+           has_table_privilege('games', 'DELETE') AS delete_games,
+           has_table_privilege('app_users', 'DELETE') AS delete_users,
+           has_table_privilege('outbox_events', 'DELETE') AS delete_events,
+           EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database()
+                   AND application_name = 'game-api' AND usename = current_user) AS api_connected
+    FROM pg_roles WHERE rolname = current_user)sql");
+  ASSERT_EQ(rows.size(), 1u);
+  EXPECT_TRUE(rows[0]["restricted"].as<bool>());
+  EXPECT_FALSE(rows[0]["can_create"].as<bool>());
+  EXPECT_FALSE(rows[0]["delete_games"].as<bool>());
+  EXPECT_FALSE(rows[0]["delete_users"].as<bool>());
+  EXPECT_TRUE(rows[0]["delete_events"].as<bool>());
+  EXPECT_TRUE(rows[0]["api_connected"].as<bool>());
+}
+
 TEST_F(GameHttp, AccessFollowsRoleChanges) {
   Call(Get, "/me", 401);
   Call(Get, "/me", 401, std::string(64, 'z'));
