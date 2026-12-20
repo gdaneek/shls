@@ -5,7 +5,7 @@ import hashlib
 import json
 import unittest
 
-from support import TOKEN_PATTERN, create_game, outbox_empty, redis, request, sql, wait_for, worker_events
+from support import TOKEN_PATTERN, create_game, game_events, outbox_empty, redis, request, sql, wait_for
 
 
 class Flows(unittest.TestCase):
@@ -57,11 +57,11 @@ class Flows(unittest.TestCase):
         self.assertTrue(TOKEN_PATTERN.search(json.dumps(public)) is None, "credentials in public game")
         self.assertEqual(public, final)
         wait_for(lambda: outbox_empty(self.game))
-        # Повторная доставка одного event_id допустима.
-        events = wait_for(lambda: worker_events(self.game, "game.finished"))
-        self.assertEqual(json.loads(events[0]["payload"])["data"]["winner"], "black")
-        types = {e["event_id"]: e["event_type"] for e in worker_events(self.game)}
-        self.assertEqual(list(types.values()), ["game.created", "player.joined", "move.made", "move.made", "game.finished"])
+        events = game_events(self.game, expected=5)
+        self.assertCountEqual([e["event_type"] for e in events],
+                              ["game.created", "player.joined", "move.made", "move.made", "game.finished"])
+        finished = next(e for e in events if e["event_type"] == "game.finished")
+        self.assertEqual(json.loads(finished["payload"])["data"]["winner"], "black")
 
     def test_chat_invalidates_snapshot_without_changing_board_version(self):
         chat = self.path + "/messages"

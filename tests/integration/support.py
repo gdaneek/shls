@@ -291,3 +291,12 @@ def crashed(service):
                 run("docker", "start", before["Id"], timeout=90)
             finally:
                 run("docker", "update", f"--restart={restart}", before["Id"])
+
+
+def game_events(game, expected):
+    # Two consumers log independently and redelivery may repeat an event ID.
+    def delivered():
+        events = {event["event_id"]: event for event in worker_events(game)}
+        return list(events.values()) if len(events) >= expected else None
+
+    return wait_for(delivered)
