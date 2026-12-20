@@ -35,7 +35,7 @@ keyUsage = critical,digitalSignature
 extendedKeyUsage = serverAuth
 subjectKeyIdentifier = hash
 authorityKeyIdentifier = keyid:always
-subjectAltName = DNS:localhost,DNS:frontend,DNS:haproxy,IP:127.0.0.1,IP:::1
+subjectAltName = $ENV::TLS_SAN
 
 [crl_ext]
 authorityKeyIdentifier = keyid:always
