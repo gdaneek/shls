@@ -25,7 +25,7 @@ curl -fsS --cacert .local/tls/ca.crt https://localhost:8000/api/hello
 
 Вместе с игрой запускаются балансировщик, две реплики сайта, сбор метрик
 и журналов. В списке контейнеров должны работать 25 сервисов.
-Одноразовый `graylog-setup` завершает работу с кодом 0.
+Одноразовые `graylog-setup` и `rabbitmq-init` завершают работу с кодом 0.
 Ожидаемый ответ на запрос — `{"message":"hello-world"}`.
 Для [проверки распределения запросов](../architecture/monitoring.md#проверка-балансировки)
 выполните `python3 -B tests/integration/test_balancing.py`.

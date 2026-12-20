@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Security
+
+- Game API and Event Worker use separate RabbitMQ accounts. Only the setup job provisions event routing. The API retries unroutable messages from the PostgreSQL outbox.
+
 ## 3.2.0
 
 ### Changed

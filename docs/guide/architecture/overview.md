@@ -33,6 +33,7 @@ API подключаются по HTTPS.
 | PostgreSQL 17 | Источник истины; два узла с отдельными томами, primary и асинхронный standby. |
 | Redis | Восстанавливаемый кеш состояния с TTL. |
 | RabbitMQ | Три узла, реплицированная quorum-очередь событий. |
+| `rabbitmq-init` | После объединения трёх узлов настраивает [права клиентов и маршрут сообщений](events.md). |
 | [Мониторинг](monitoring.md) | Prometheus собирает метрики инфраструктуры и приложения. Grafana открывает оператору доступ к ним по HTTPS. |
 | [Журналы и уведомления](security-monitoring.md) | Graylog собирает логи компонентов и сообщает об отказе Game API или ограничении запросов WAF. |
 
@@ -60,7 +61,7 @@ HAProxy чередует поды по алгоритму `static-rr` и про�
 каждого пода по заголовку `X-Frontend-Pod`.
 
 При старте входной Nginx ждёт готовности HAProxy и Game API.
-Worker зависит от брокеров. Если worker остановится, API продолжит сохранять
+Worker стартует после `rabbitmq-init`. Если worker остановится, API продолжит сохранять
 партии, а обработка событий задержится. За доставку из PostgreSQL
 в RabbitMQ отвечает [outbox](events.md).
 
@@ -79,7 +80,8 @@ Worker зависит от брокеров. Если worker остановит�
 | `src/game-api/game_json.cc` | Преобразование координат и состояния партии в JSON для API и кеша. |
 | `src/game-api/game_rules.cc` | Правила без зависимости от HTTP и хранилищ. |
 | `src/game-api/event_publisher.cc` | Чтение outbox и публикация с confirm. |
-| `src/common/rabbitmq.cc` | Настройки RabbitMQ, выбор узла, соединение и объявление очереди. |
+| `infra/rabbitmq/init-events.sh` | Пользователи RabbitMQ, права, обменник и очередь событий. |
+| `src/common/rabbitmq.cc` | Настройки клиента RabbitMQ, выбор узла, соединение и открытие канала. |
 | `src/event-worker/main.cc` | Запуск, сигналы остановки и проверка работоспособности. |
 | `src/event-worker/consumer.cc` | Подписка, подтверждение обработки (ACK), переподключение и обновление heartbeat. |
 | `src/event-worker/logger.cc` | Запись событий и диагностических сообщений в JSON. |

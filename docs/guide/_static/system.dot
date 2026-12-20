@@ -36,6 +36,8 @@ digraph MiniCheckers {
     label="messaging"; labelloc=b;
     color="#a7c1d4"; style="rounded";
     mq [label="RabbitMQ · 3 узла\nquorum queue", fillcolor="#fff4e5"];
+    mqinit [label="rabbitmq-init\nпри запуске", fillcolor="#fff4e5"];
+    mqinit -> mq [label="права и очередь", style=dashed];
     worker [label="Event Worker\nC++20", fillcolor="#fff4e5"];
     mq -> worker [dir=both, label="доставка / ACK"];
   }
