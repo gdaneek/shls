@@ -4,6 +4,7 @@
 """
 
 from contextlib import ExitStack
+from ipaddress import IPv6Address
 import json
 import time
 import unittest
@@ -27,7 +28,14 @@ def snapshot(service):
 def consumer_hosts(node="rabbitmq"):
     connections = json.loads(compose("exec", "-T", node, "rabbitmqctl", "-q",
                                      "list_connections", "host", "user", "--formatter", "json"))
-    return [row["host"] for row in connections if row["user"] == "consumer"]
+
+    def address(host):
+        # rabbitmqctl encodes an IPv4-mapped IPv6 address as eight integers.
+        if isinstance(host, list) and len(host) == 8:
+            return str(IPv6Address(":".join(f"{part:x}" for part in host)).ipv4_mapped)
+        return ".".join(map(str, host)) if isinstance(host, list) else host
+
+    return [address(row["host"]) for row in connections if row["user"] == "consumer"]
 
 
 class RabbitAccess(unittest.TestCase):

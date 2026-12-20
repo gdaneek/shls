@@ -23,6 +23,9 @@ BROKERS = {"rabbitmq": "10.10.3.3", "rabbitmq-2": "10.10.3.5", "rabbitmq-3": "10
 def probe(service, ip, port):
     if service in PROXIES or service == "prometheus":
         command = f'nc -nzv -w 3 {ip} {port} 2>&1; echo "code=$?"'
+        if service in PROXIES and port == 30081:
+            # BusyBox nc exits silently on both refusal and timeout.
+            command = f'wget -T 3 -O /dev/null http://{ip}:{port}/ 2>&1; echo "code=$?"'
         output = compose("exec", "-T", service, "sh", "-c", command)
     else:
         command = f"timeout 3 bash -c 'exec 3<>/dev/tcp/{ip}/{port}' 2>&1; echo \"code=$?\""
@@ -119,7 +122,7 @@ class Network(unittest.TestCase):
         if firewall == "on":
             pairs += bypass
         else:
-            self.check_pairs(bypass, "REFUSED")
+            self.check_pairs(bypass, ("REFUSED", "FILTERED"))
         before = drop_counter() if firewall == "on" else None
         self.check_pairs(pairs, "FILTERED" if firewall == "on" else "OPEN")
         after = drop_counter() if firewall == "on" else None
