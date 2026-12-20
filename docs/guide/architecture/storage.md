@@ -116,3 +116,28 @@ Lua заменяет метку или запись старого формат�
 старый ответ может оставаться в кеше до истечения TTL. Для игровых событий
 publisher повторяет инвалидацию. При [promotion](reliability.md) очищаются
 только ключи `game:*`.
+
+## Доступ к Redis
+
+При запуске `infra/init.sh` создаёт отдельные пароли для трёх пользователей.
+Скрипт `infra/redis/start.sh` записывает правила [Redis ACL](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/)
+с хешами паролей во временную файловую систему контейнера. Вход через
+`default` отключён.
+
+| Пользователь | Пароль в `.env` | Разрешённые операции |
+|---|---|---|
+| `api` | `REDIS_API_PASSWORD` | `GET`, `SET`, `DEL` и Lua-скрипт заполнения через `EVAL` для `game:*` |
+| `exporter` | `REDIS_EXPORTER_PASSWORD` | `PING`, `INFO` и статистика задержек без доступа к ключам |
+| `maintenance` | `REDIS_MAINTENANCE_PASSWORD` | `PING`, перебор имён ключей через `SCAN`, проверка наличия, TTL и удаление через `UNLINK` для `game:*` |
+
+Для проверки смены primary у `maintenance` есть отдельное разрешение на
+`SET`, `GET` и `DEL` тестовой метки `test:postgres-failover:*`.
+Метка должна пережить очистку игрового кеша. Поды получают только пароль
+`api` в переменной `REDIS_PASSWORD`. Если кеш недоступен, API продолжает
+обслуживать запросы через PostgreSQL.
+
+Проверить запрет анонимного входа и права клиентов можно на работающем стенде.
+
+```bash
+python3 -B tests/integration/test_startup.py Startup.test_redis_permissions -v
+```
