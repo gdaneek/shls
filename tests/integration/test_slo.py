@@ -4,17 +4,17 @@ import json
 import time
 import unittest
 
-from support import api_exec, create_game, is_initial_game, p95, wait_for, worker_events
+from support import API_CURL, api_exec, create_game, is_initial_game, p95, wait_for, worker_events
 
 
 class ServiceLevels(unittest.TestCase):
     def test_correct_reads_and_latency(self):
         game = create_game()["game_id"]
         times = []
-        url = f"http://127.0.0.1:8000/games/{game}"
+        url = f"https://game-api:8000/games/{game}"
         for pod in ("game-api-0", "game-api-1"):
             # One kubectl exec per pod. curl times each read and separates records with ASCII RS.
-            raw = api_exec("curl", "-sS", "--max-time", "5", "-H", "Connection: close",
+            raw = api_exec(*API_CURL, "-sS", "--max-time", "5", "-H", "Connection: close",
                            "-w", "\n%{http_code} %{time_total}\x1e", *([url] * 50), pod=pod, check=False)
             for record in raw.split("\x1e"):
                 try:

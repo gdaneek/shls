@@ -66,11 +66,11 @@ class Network(unittest.TestCase):
         pairs += [(source, ip, port) for source in BROKERS for name, ip in BROKERS.items()
                   if source != name for port in (4369, 25672)]
         self.check_pairs(pairs, "OPEN")
-        for pod, port in (("game-api-0", 30080), ("game-api-1", 30081)):
-            with self.subTest(pod=pod):
-                response = compose("exec", "-T", "haproxy", "wget", "-T", "3", "-qO-",
-                                   f"http://10.10.1.4:{port}/hello")
-                self.assertIn("hello-world", response)
+        # Each UP backend has passed HAProxy's TLS and HTTP readiness checks.
+        metrics = compose("exec", "-T", "prometheus", "wget", "-qO-", "http://10.10.1.8:8405/metrics")
+        for pod in ("game-api-0", "game-api-1"):
+            self.assertIn(f'haproxy_server_status{{proxy="replicas",server="{pod}",state="UP"}} 1',
+                          metrics.splitlines())
 
     def test_pod_isolation(self):
         # K3s rejects these connections even when the bridge firewall is off.

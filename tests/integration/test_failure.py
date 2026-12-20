@@ -7,7 +7,7 @@ import json
 import time
 import unittest
 
-from support import (BROKERS, DISRUPTIVE, api_exec, create_game, healthy, inspect,
+from support import (API_CURL, BROKERS, DISRUPTIVE, api_exec, create_game, healthy, inspect,
                      kubectl, outbox_empty, primary, queue, ready_api_uids, request, run, sql, stopped,
                      wait_for, worker_events)
 
@@ -19,8 +19,8 @@ class Recovery(unittest.TestCase):
         self.assertEqual(set(before), {"game-api-0", "game-api-1"})
         start = time.monotonic()
         kubectl("delete", "pod", "game-api-0", "--wait=false")
-        raw = api_exec("curl", "-fsS", "--max-time", "5",
-                       f"http://127.0.0.1:8000/games/{game}", pod="game-api-1")
+        raw = api_exec(*API_CURL, "-fsS", "--max-time", "5",
+                       f"https://game-api:8000/games/{game}", pod="game-api-1")
         self.assertEqual(json.loads(raw)["game_id"], game)
 
         def recovered():
