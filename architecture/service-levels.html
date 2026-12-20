@@ -140,7 +140,7 @@
 <p>Измерения проводят при доступных зависимостях и без параллельной нагрузки.
 Для проверки всего пути от клиента через HAProxy и Nginx используйте
 <a class="reference internal" href="monitoring.html#id2"><span class="std std-ref">тест балансировки</span></a>. На этом пути
-действует <a class="reference internal" href="security.html#waf"><span class="std std-ref">общая квота WAF</span></a> в 20 запросов
+действует <a class="reference internal" href="security.html#waf"><span class="std std-ref">общая квота WAF</span></a> в 10 запросов
 за 60 секунд с одного IP.</p>
 <p>Своевременная доставка и сохранность — разные свойства. Во время отказа
 брокера событие может нарушить цель 15 с, но сохраниться в outbox и быть
@@ -158,8 +158,10 @@
 Для БД признак восстановления — успешная запись на новом primary, для
 брокера — возобновление обработки событий.</p>
 <p>На отдельном стенде с ключом игрока в <code class="docutils literal notranslate"><span class="pre">CHECKERS_ACCESS_TOKEN</span></code> выполните
-команду при свободной квоте WAF.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">CHECKERS_DISRUPTIVE</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/measure_service.py<span class="w"> </span>mttr<span class="w"> </span>--repeats<span class="w"> </span><span class="m">5</span>
+команду при свободной квоте WAF. Два повтора требуют как минимум восьми
+запросов с учётом создания и начального чтения партии. При большем числе
+повторов ограничение WAF может исказить замер.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">CHECKERS_DISRUPTIVE</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/measure_service.py<span class="w"> </span>mttr<span class="w"> </span>--repeats<span class="w"> </span><span class="m">2</span>
 </pre></div>
 </div>
 <p>В каждом испытании скрипт удаляет один под, чередуя <code class="docutils literal notranslate"><span class="pre">game-api-0</span></code> и

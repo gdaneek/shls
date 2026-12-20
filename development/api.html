@@ -385,7 +385,7 @@ curl<span class="w"> </span>-fsS<span class="w"> </span>--cacert<span class="w">
 <code class="docutils literal notranslate"><span class="pre">application/x-ndjson</span></code>. Неверный или неизвестный UUID даёт <code class="docutils literal notranslate"><span class="pre">404</span></code>.</p>
 <p>После строки со статусом <code class="docutils literal notranslate"><span class="pre">finished</span></code> сервер закрывает поток. Если партия
 идёт дольше пяти минут, браузер открывает следующий поток. Открытие потока
-расходует один запрос из общего лимита WAF в 20 запросов за 60 секунд с IP.
+расходует один запрос из общего лимита WAF в 10 запросов за 60 секунд с IP.
 Каждая строка внутри ответа приходит без нового запроса. Вкладки с одного
 IP делят квоту на API и файлы сайта. При <code class="docutils literal notranslate"><span class="pre">429</span></code> клиент ждёт указанное в
 <code class="docutils literal notranslate"><span class="pre">Retry-After</span></code> время. Ходы и сообщения он автоматически не повторяет.</p>
@@ -542,7 +542,7 @@ admin_request<span class="w"> </span>-X<span class="w"> </span>PATCH<span class=
 <td><p>Координаты вне доски или запрещённый ход</p></td>
 </tr>
 <tr class="row-odd"><td><p>429</p></td>
-<td><p>С IP уже допущено 20 запросов за последние 60 с. Время ожидания указано в <code class="docutils literal notranslate"><span class="pre">Retry-After</span></code></p></td>
+<td><p>С IP уже допущено 10 запросов за последние 60 с. Время ожидания указано в <code class="docutils literal notranslate"><span class="pre">Retry-After</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>502, 504</p></td>
 <td><p>Прокси не получил корректного ответа от следующего сервиса или не дождался его</p></td>

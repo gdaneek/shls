@@ -213,16 +213,16 @@ HTTP-запросов. Счётчик Nginx учитывает также ста
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/test_balancing.py
 </pre></div>
 </div>
-<p>Четыре клиента открывают по три HTTPS-соединения к общему адресу
+<p>Четыре клиента открывают по два HTTPS-соединения к общему адресу
 и запрашивают <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/hello</span></code>. В <code class="docutils literal notranslate"><span class="pre">reads_by_pod</span></code> видны имена веб-подов
-из заголовка <code class="docutils literal notranslate"><span class="pre">X-Frontend-Pod</span></code>. Для успешной проверки нужны 12 корректных
+из заголовка <code class="docutils literal notranslate"><span class="pre">X-Frontend-Pod</span></code>. Для успешной проверки нужны 8 корректных
 ответов при участии обоих Nginx. Для внутреннего соединения с Game API
 сервис предпочитает местный под (<code class="docutils literal notranslate"><span class="pre">PreferSameNode</span></code>). Пока он недоступен,
 оба Nginx могут направлять запросы к одной и той же готовой реплике.</p>
 <p>Для проверки чтения партии укажите <code class="docutils literal notranslate"><span class="pre">--scenario</span> <span class="pre">game</span></code> и передайте ключ
 игрока в <code class="docutils literal notranslate"><span class="pre">CHECKERS_ACCESS_TOKEN</span></code>. Создание и завершение партии добавляют
-два запроса к 12 чтениям. Браузер и тест делят лимит в 20 запросов
-за минуту на один IP, поэтому разнесите прогоны по времени.</p>
+два запроса к 8 чтениям. Браузер и тест делят лимит в 10 запросов
+за минуту на один IP. Закройте вкладки с игрой и подождите минуту перед каждым прогоном.</p>
 <p>Проверить состояние подов и порты сервисов можно внутри узла K3s.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-T<span class="w"> </span>k3s<span class="w"> </span>kubectl<span class="w"> </span>get<span class="w"> </span>pods<span class="w"> </span>-o<span class="w"> </span>wide
 docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-T<span class="w"> </span>k3s<span class="w"> </span>kubectl<span class="w"> </span>get<span class="w"> </span>services
