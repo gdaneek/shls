@@ -124,15 +124,15 @@ K3s, метрик и журналов. Правила для семи мосто
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">monitoring</span></code> / <code class="docutils literal notranslate"><span class="pre">mc-monitor</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">10.10.4.0/24</span></code></p></td>
-<td><p>Prometheus <code class="docutils literal notranslate"><span class="pre">.2</span></code>, Grafana <code class="docutils literal notranslate"><span class="pre">.3</span></code>, Node Exporter <code class="docutils literal notranslate"><span class="pre">.4</span></code>, сервер K3s <code class="docutils literal notranslate"><span class="pre">.5</span></code>, экспортёры PostgreSQL <code class="docutils literal notranslate"><span class="pre">.10</span></code> и <code class="docutils literal notranslate"><span class="pre">.11</span></code>, Redis Exporter <code class="docutils literal notranslate"><span class="pre">.12</span></code></p></td>
+<td><p>Prometheus <code class="docutils literal notranslate"><span class="pre">.2</span></code>, Grafana <code class="docutils literal notranslate"><span class="pre">.3</span></code>, Node Exporter <code class="docutils literal notranslate"><span class="pre">.4</span></code>, сервер K3s <code class="docutils literal notranslate"><span class="pre">.5</span></code>, экспортёры PostgreSQL <code class="docutils literal notranslate"><span class="pre">.10</span></code> и <code class="docutils literal notranslate"><span class="pre">.11</span></code>, Redis Exporter <code class="docutils literal notranslate"><span class="pre">.12</span></code>, экспортёры MongoDB <code class="docutils literal notranslate"><span class="pre">.13</span></code> и OpenSearch <code class="docutils literal notranslate"><span class="pre">.14</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">security</span></code> / <code class="docutils literal notranslate"><span class="pre">mc-security</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">10.10.5.0/24</span></code></p></td>
-<td><p>Graylog <code class="docutils literal notranslate"><span class="pre">.2</span></code>, notifications <code class="docutils literal notranslate"><span class="pre">.3</span></code>, Fluent Bit (<code class="docutils literal notranslate"><span class="pre">pod-logs</span></code>) <code class="docutils literal notranslate"><span class="pre">.4</span></code></p></td>
+<td><p>Graylog <code class="docutils literal notranslate"><span class="pre">.2</span></code>, notifications <code class="docutils literal notranslate"><span class="pre">.3</span></code>, Fluent Bit (<code class="docutils literal notranslate"><span class="pre">pod-logs</span></code>) <code class="docutils literal notranslate"><span class="pre">.4</span></code>, Prometheus <code class="docutils literal notranslate"><span class="pre">.5</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">security-data</span></code> / <code class="docutils literal notranslate"><span class="pre">mc-sec-data</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">10.10.6.0/24</span></code></p></td>
-<td><p>Graylog <code class="docutils literal notranslate"><span class="pre">.2</span></code>, MongoDB <code class="docutils literal notranslate"><span class="pre">.3</span></code>, OpenSearch <code class="docutils literal notranslate"><span class="pre">.4</span></code></p></td>
+<td><p>Graylog <code class="docutils literal notranslate"><span class="pre">.2</span></code>, MongoDB <code class="docutils literal notranslate"><span class="pre">.3</span></code>, OpenSearch <code class="docutils literal notranslate"><span class="pre">.4</span></code>, экспортёры MongoDB <code class="docutils literal notranslate"><span class="pre">.5</span></code> и OpenSearch <code class="docutils literal notranslate"><span class="pre">.6</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cluster</span></code> / <code class="docutils literal notranslate"><span class="pre">mc-cluster</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">10.10.7.0/24</span></code></p></td>
@@ -236,6 +236,22 @@ Docker публикует на <code class="docutils literal notranslate"><span 
 <td><p>5432, 6379</p></td>
 <td><p>ALLOW для каждого своего сервиса</p></td>
 </tr>
+<tr class="row-odd"><td><p>Prometheus → Graylog</p></td>
+<td><p>9833</p></td>
+<td><p>ALLOW для метрик</p></td>
+</tr>
+<tr class="row-even"><td><p>Prometheus → экспортёры MongoDB, OpenSearch</p></td>
+<td><p>9216, 9114</p></td>
+<td><p>ALLOW</p></td>
+</tr>
+<tr class="row-odd"><td><p>Экспортёр MongoDB → MongoDB</p></td>
+<td><p>27017</p></td>
+<td><p>ALLOW</p></td>
+</tr>
+<tr class="row-even"><td><p>Экспортёр OpenSearch → OpenSearch</p></td>
+<td><p>9200</p></td>
+<td><p>ALLOW</p></td>
+</tr>
 <tr class="row-odd"><td><p>Graylog → notifications</p></td>
 <td><p>8080</p></td>
 <td><p>ALLOW для уведомлений</p></td>
@@ -268,7 +284,8 @@ Docker публикует на <code class="docutils literal notranslate"><span 
 проектных мостов учитывается DROP-счётчиком и логируется с ограничением частоты.
 Отказ NetworkPolicy внутри K3s может произойти до выхода пакета на мост.</p>
 <p>В <a class="reference internal" href="security-monitoring.html"><span class="std std-doc">сетях мониторинга ИБ</span></a> только Graylog
-обращается к обеим системам хранения журналов и настроек. У <code class="docutils literal notranslate"><span class="pre">security-data</span></code>
+обращается к обеим системам хранения. Каждый экспортёр имеет доступ
+только к своему хранилищу. У <code class="docutils literal notranslate"><span class="pre">security-data</span></code>
 включён <a class="reference external" href="https://docs.docker.com/engine/network/port-publishing/#gateway-modes">режим isolated</a>,
 поэтому мосту не назначается адрес на хосте. MongoDB и OpenSearch
 не могут устанавливать соединения друг с другом.</p>
@@ -415,11 +432,11 @@ Nginx открывает отдельное HTTPS-соединение и про
 удаляет отметки старше 60 секунд, проверяет число остальных и добавляет
 отметку для принятого запроса. Проверка готовности на отдельном порту
 и сбор метрик обходят квоту.</p>
-<p>Каждый Nginx также помнит локально запросы, которые принял сам.
-При потере связи с Redis или отказе записи из-за заполненной памяти
-действуют локальные счётчики. В этот период суммарное число допущенных
-запросов с IP может превысить 10. После восстановления связи Nginx снова
-используют общий счётчик. При перезапуске Redis квота сбрасывается.</p>
+<p>Если Redis не подтверждает запись в общий счётчик, Nginx возвращает
+HTTP 503 до обращения к Game API. Это относится и к файлам сайта.
+У подов нет отдельных квот. При восстановлении связи с работающим
+Redis сохраняется остаток квоты. Перезапуск Redis очищает историю
+запросов, поскольку счётчики хранятся только в памяти.</p>
 <p>Открытие потока <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/games/{id}/updates</span></code> расходует один запрос.
 Снимки доски и чата приходят в теле этого ответа. Переподключение,
 ручное обновление, каждый ход и отправка сообщения расходуют по запросу.</p>

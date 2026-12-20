@@ -59,10 +59,11 @@
 <li class="toctree-l1"><a class="reference internal" href="reliability.html">Надёжность и резервные копии</a></li>
 <li class="toctree-l1"><a class="reference internal" href="service-levels.html">Уровень обслуживания и наблюдаемость</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Технический мониторинг</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#id2">Метрики подсистемы журналов</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#grafana">Вход в Grafana</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#mini-checkers">Дашборд Mini Checkers</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#explore">Что посмотреть в Explore</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id2">Проверка балансировки</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id3">Проверка балансировки</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="security-monitoring.html">Журналы и уведомления в Graylog</a></li>
@@ -108,6 +109,19 @@ Prometheus опрашивает Game API на порту <code class="docutils l
 реплику с узлом, выполните <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">exec</span> <span class="pre">-T</span> <span class="pre">k3s</span> <span class="pre">kubectl</span> <span class="pre">get</span> <span class="pre">pods</span> <span class="pre">-o</span> <span class="pre">wide</span></code>.
 Метрики обоих HAProxy доступны Prometheus на порту <code class="docutils literal notranslate"><span class="pre">8405</span></code>, в том числе
 у резервного экземпляра.</p>
+<section id="id2">
+<h2>Метрики подсистемы журналов<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
+<p>Graylog отдаёт встроенные метрики по адресу <code class="docutils literal notranslate"><span class="pre">graylog:9833/api/metrics/prometheus</span></code>.
+Для MongoDB и OpenSearch работают два экспортёра. Они подключаются к
+своим хранилищам через <code class="docutils literal notranslate"><span class="pre">security-data</span></code> и отдают метрики только в сети
+<code class="docutils literal notranslate"><span class="pre">monitoring</span></code>. У Prometheus нет прямого подключения к этим хранилищам.
+<a class="reference internal" href="security.html#id1"><span class="std std-ref">Сетевые правила</span></a> разрешают опрос Graylog
+на порту 9833 и закрывают для Prometheus его интерфейс управления.</p>
+<p>После обновления конфигурации примените правила firewall и пересоздайте
+изменённые сервисы по <a class="reference internal" href="../development/setup.html"><span class="std std-doc">инструкции запуска</span></a>.
+Если на существующем стенде не появились новые панели, выполните
+<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">restart</span> <span class="pre">grafana</span></code> для повторной загрузки дашборда.</p>
+</section>
 <section id="grafana">
 <h2>Вход в Grafana<a class="headerlink" href="#grafana" title="Ссылка на этот заголовок"></a></h2>
 <p>При <a class="reference internal" href="../development/setup.html"><span class="std std-doc">запуске</span></a> PostgreSQL использует роль
@@ -153,10 +167,10 @@ HTTP-запросов. Счётчик Nginx учитывает также ста
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sum(up)</span></code></p></td>
-<td><p>Число доступных целей. В штатной конфигурации ожидается 16.</p></td>
+<td><p>Число доступных целей. В штатной конфигурации ожидается 19.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">count</span> <span class="pre">by</span> <span class="pre">(job)</span> <span class="pre">(up</span> <span class="pre">==</span> <span class="pre">1)</span></code></p></td>
-<td><p>Доступные цели по группам. Три для RabbitMQ, по две для PostgreSQL, Game API, Nginx и HAProxy, по одной для Linux, K3s, Prometheus, Grafana и Redis.</p></td>
+<td><p>Доступные цели по группам. Три для RabbitMQ, по две для PostgreSQL, Game API, Nginx и HAProxy, по одной для Linux, K3s, Prometheus, Grafana, Redis, Graylog, MongoDB и OpenSearch.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">up{job=&quot;k3s&quot;}</span></code></p></td>
 <td><p>Доступность метрик Kubernetes. Prometheus получает их по HTTPS с правом чтения <code class="docutils literal notranslate"><span class="pre">/metrics</span></code>.</p></td>
@@ -167,31 +181,40 @@ HTTP-запросов. Счётчик Nginx учитывает также ста
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">haproxy_server_status{proxy=&quot;replicas&quot;,</span> <span class="pre">state=&quot;UP&quot;}</span></code></p></td>
 <td><p>Готовность обоих веб-подов с точки зрения каждого HAProxy. Значение 1 означает успешную проверку <code class="docutils literal notranslate"><span class="pre">/health/ready</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">node_memory_MemAvailable_bytes</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gl_journal_entries_uncommitted</span></code></p></td>
+<td><p>Сколько записей ожидают подтверждения в журнале Graylog.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mongodb_ss_connections{conn_type=&quot;current&quot;}</span></code></p></td>
+<td><p>Открытые соединения MongoDB. Активные соединения показывает метка <code class="docutils literal notranslate"><span class="pre">conn_type=&quot;active&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elasticsearch_jvm_memory_used_bytes{job=&quot;opensearch&quot;,area=&quot;heap&quot;}</span></code></p></td>
+<td><p>Занятая память кучи JVM узла OpenSearch. Префикс метрик задаёт Elasticsearch Exporter.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">node_memory_MemAvailable_bytes</span></code></p></td>
 <td><p>Доступная память Linux-хоста. Node Exporter читает хостовые файловые системы и <code class="docutils literal notranslate"><span class="pre">/proc/1/net</span></code> только для чтения. Его HTTP-порт доступен внутри сети мониторинга.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pg_replication_is_replica</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pg_replication_is_replica</span></code></p></td>
 <td><p>Текущий primary возвращает 0, standby — 1.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">redis_memory_used_bytes</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">redis_memory_used_bytes</span></code></p></td>
 <td><p>Объём памяти, занятый Redis.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">nginx_connections_active</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">nginx_connections_active</span></code></p></td>
 <td><p>Активные соединения Nginx по данным <code class="docutils literal notranslate"><span class="pre">stub_status</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rabbitmq_queue_consumers</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rabbitmq_queue_consumers</span></code></p></td>
 <td><p>Число потребителей очередей на узлах RabbitMQ, включая Event Worker.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mini_checkers_games_created_total</span></code>, <code class="docutils literal notranslate"><span class="pre">mini_checkers_moves_total</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mini_checkers_games_created_total</span></code>, <code class="docutils literal notranslate"><span class="pre">mini_checkers_moves_total</span></code></p></td>
 <td><p>Созданные партии и сохранённые ходы с момента запуска Game API.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mini_checkers_game_reads_total</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mini_checkers_game_reads_total</span></code></p></td>
 <td><p>Успешные чтения партии по источнику, <code class="docutils literal notranslate"><span class="pre">postgres</span></code> или <code class="docutils literal notranslate"><span class="pre">redis</span></code>.</p></td>
 </tr>
 </tbody>
 </table>
-<p><code class="docutils literal notranslate"><span class="pre">up</span></code> показывает, получил ли Prometheus метрики. Значения <code class="docutils literal notranslate"><span class="pre">pg_up</span></code>, <code class="docutils literal notranslate"><span class="pre">redis_up</span></code>
-и <code class="docutils literal notranslate"><span class="pre">nginx_up</span></code> показывают, смог ли экспортёр опросить свой сервис. После смены
+<p><code class="docutils literal notranslate"><span class="pre">up</span></code> показывает, получил ли Prometheus метрики. Значения <code class="docutils literal notranslate"><span class="pre">pg_up</span></code>, <code class="docutils literal notranslate"><span class="pre">redis_up</span></code>,
+<code class="docutils literal notranslate"><span class="pre">nginx_up</span></code>, <code class="docutils literal notranslate"><span class="pre">mongodb_up</span></code> и <code class="docutils literal notranslate"><span class="pre">elasticsearch_clusterinfo_up</span></code> показывают, смог ли экспортёр опросить свой сервис. После смены
 адресов старые ряды могут оставаться на графике несколько минут. Текущий
 список целей можно проверить напрямую из контейнера Prometheus.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-T<span class="w"> </span>prometheus<span class="w"> </span>wget<span class="w"> </span>-qO-<span class="w"> </span><span class="s1">'http://10.10.4.2:9090/api/v1/targets?state=active'</span><span class="w"> </span><span class="p">|</span>
@@ -208,8 +231,8 @@ HTTP-запросов. Счётчик Nginx учитывает также ста
 Если порт или пароль администратора менялись, передайте тесту действующие
 значения в переменных окружения <code class="docutils literal notranslate"><span class="pre">GRAFANA_PORT</span></code> и <code class="docutils literal notranslate"><span class="pre">GRAFANA_ADMIN_PASSWORD</span></code>.</p>
 </section>
-<section id="id2">
-<h2>Проверка балансировки<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
+<section id="id3">
+<h2>Проверка балансировки<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/test_balancing.py
 </pre></div>
 </div>

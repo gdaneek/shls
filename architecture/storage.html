@@ -268,7 +268,7 @@ Lua заменяет метку или запись старого формат�
 <code class="docutils literal notranslate"><span class="pre">SET</span></code>, <code class="docutils literal notranslate"><span class="pre">GET</span></code> и <code class="docutils literal notranslate"><span class="pre">DEL</span></code> тестовой метки <code class="docutils literal notranslate"><span class="pre">test:postgres-failover:*</span></code>.
 Из учётных данных Redis поды API получают только пароль <code class="docutils literal notranslate"><span class="pre">api</span></code>, Nginx —
 только пароль <code class="docutils literal notranslate"><span class="pre">waf</span></code>. Если Redis недоступен, API обращается к PostgreSQL,
-а Nginx <a class="reference internal" href="security.html#waf"><span class="std std-ref">ограничивает запросы локально</span></a>.</p>
+а Nginx <a class="reference internal" href="security.html#waf"><span class="std std-ref">возвращает HTTP 503</span></a> для новых запросов.</p>
 <p>Проверить запрет анонимного входа и права клиентов можно на работающем стенде.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/test_startup.py<span class="w"> </span>Startup.test_redis_permissions<span class="w"> </span>-v
 </pre></div>

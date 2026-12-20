@@ -140,7 +140,7 @@ curl<span class="w"> </span>-fsS<span class="w"> </span>--cacert<span class="w">
 Если команда завершилась с ошибкой,
 проверьте состояние сервисов через <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">ps</span> <span class="pre">--all</span></code> и готовность
 игрового API по адресу <code class="docutils literal notranslate"><span class="pre">https://10.10.1.20:8000/api/health/ready</span></code>.</p>
-<p>Для <a class="reference internal" href="../architecture/monitoring.html#id2"><span class="std std-ref">проверки распределения запросов</span></a>
+<p>Для <a class="reference internal" href="../architecture/monitoring.html#id3"><span class="std std-ref">проверки распределения запросов</span></a>
 выполните <code class="docutils literal notranslate"><span class="pre">python3</span> <span class="pre">-B</span> <span class="pre">tests/integration/test_balancing.py</span></code>.</p>
 <p>Импортируйте <code class="docutils literal notranslate"><span class="pre">.local/tls/ca.crt</span></code> как доверенный центр сертификации для сайтов
 в тестовом профиле браузера. Откройте <a class="reference external" href="https://10.10.1.20:8000/">Mini Checkers</a>.

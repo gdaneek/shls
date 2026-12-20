@@ -16,6 +16,20 @@ Prometheus опрашивает Game API на порту `30081` и экспор
 Метрики обоих HAProxy доступны Prometheus на порту `8405`, в том числе
 у резервного экземпляра.
 
+## Метрики подсистемы журналов
+
+Graylog отдаёт встроенные метрики по адресу `graylog:9833/api/metrics/prometheus`.
+Для MongoDB и OpenSearch работают два экспортёра. Они подключаются к
+своим хранилищам через `security-data` и отдают метрики только в сети
+`monitoring`. У Prometheus нет прямого подключения к этим хранилищам.
+[Сетевые правила](security.md#сети-и-правила) разрешают опрос Graylog
+на порту 9833 и закрывают для Prometheus его интерфейс управления.
+
+После обновления конфигурации примените правила firewall и пересоздайте
+изменённые сервисы по [инструкции запуска](../development/setup.md).
+Если на существующем стенде не появились новые панели, выполните
+`docker compose restart grafana` для повторной загрузки дашборда.
+
 ## Вход в Grafana
 
 При [запуске](../development/setup.md) PostgreSQL использует роль
@@ -59,11 +73,14 @@ HTTP-запросов. Счётчик Nginx учитывает также ста
 
 | Запрос PromQL | Что показывает |
 |---|---|
-| `sum(up)` | Число доступных целей. В штатной конфигурации ожидается 16. |
-| `count by (job) (up == 1)` | Доступные цели по группам. Три для RabbitMQ, по две для PostgreSQL, Game API, Nginx и HAProxy, по одной для Linux, K3s, Prometheus, Grafana и Redis. |
+| `sum(up)` | Число доступных целей. В штатной конфигурации ожидается 19. |
+| `count by (job) (up == 1)` | Доступные цели по группам. Три для RabbitMQ, по две для PostgreSQL, Game API, Nginx и HAProxy, по одной для Linux, K3s, Prometheus, Grafana, Redis, Graylog, MongoDB и OpenSearch. |
 | `up{job="k3s"}` | Доступность метрик Kubernetes. Prometheus получает их по HTTPS с правом чтения `/metrics`. |
 | `up{job="game-api"}` | Успешность последнего сбора с каждого пода. |
 | `haproxy_server_status{proxy="replicas", state="UP"}` | Готовность обоих веб-подов с точки зрения каждого HAProxy. Значение 1 означает успешную проверку `/health/ready`. |
+| `gl_journal_entries_uncommitted` | Сколько записей ожидают подтверждения в журнале Graylog. |
+| `mongodb_ss_connections{conn_type="current"}` | Открытые соединения MongoDB. Активные соединения показывает метка `conn_type="active"`. |
+| `elasticsearch_jvm_memory_used_bytes{job="opensearch",area="heap"}` | Занятая память кучи JVM узла OpenSearch. Префикс метрик задаёт Elasticsearch Exporter. |
 | `node_memory_MemAvailable_bytes` | Доступная память Linux-хоста. Node Exporter читает хостовые файловые системы и `/proc/1/net` только для чтения. Его HTTP-порт доступен внутри сети мониторинга. |
 | `pg_replication_is_replica` | Текущий primary возвращает 0, standby — 1. |
 | `redis_memory_used_bytes` | Объём памяти, занятый Redis. |
@@ -72,8 +89,8 @@ HTTP-запросов. Счётчик Nginx учитывает также ста
 | `mini_checkers_games_created_total`, `mini_checkers_moves_total` | Созданные партии и сохранённые ходы с момента запуска Game API. |
 | `mini_checkers_game_reads_total` | Успешные чтения партии по источнику, `postgres` или `redis`. |
 
-`up` показывает, получил ли Prometheus метрики. Значения `pg_up`, `redis_up`
-и `nginx_up` показывают, смог ли экспортёр опросить свой сервис. После смены
+`up` показывает, получил ли Prometheus метрики. Значения `pg_up`, `redis_up`,
+`nginx_up`, `mongodb_up` и `elasticsearch_clusterinfo_up` показывают, смог ли экспортёр опросить свой сервис. После смены
 адресов старые ряды могут оставаться на графике несколько минут. Текущий
 список целей можно проверить напрямую из контейнера Prometheus.
 

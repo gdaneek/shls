@@ -111,7 +111,7 @@ API подключаются по HTTPS.</p>
 </section>
 <section id="c2">
 <h2>C2. Контейнеры<a class="headerlink" href="#c2" title="Ссылка на этот заголовок"></a></h2>
-<div class="graphviz"><object data="../_images/graphviz-e0479f5f69f0a7e6506c88c901500c36efce200e.svg" type="image/svg+xml" class="graphviz">
+<div class="graphviz"><object data="../_images/graphviz-754ad809fa41f71a6e7c6ed4630d74fa9a20df12.svg" type="image/svg+xml" class="graphviz">
 <p class="warning">Виртуальный IP, два HAProxy, узлы K3s, хранилища и мониторинг</p></object></div>
 <p>Число с точкой рядом с именем — последний октет IP в указанной подсети.
 Сети рабочих узлов и разрешённые направления трафика перечислены в
@@ -197,7 +197,7 @@ Nginx проверяет сертификат по имени <code class="docut
 на <code class="docutils literal notranslate"><span class="pre">10.43.0.81:5432</span></code>. В объекте EndpointSlice хранится один адрес
 текущего primary. При <a class="reference internal" href="reliability.html#postgresql-primary-standby"><span class="std std-ref">смене ролей</span></a>
 обновляется этот адрес. Настройки подключения в подах остаются прежними.</p>
-<p><a class="reference internal" href="monitoring.html#id2"><span class="std std-ref">Нагрузочная проверка</span></a> различает веб-поды
+<p><a class="reference internal" href="monitoring.html#id3"><span class="std std-ref">Нагрузочная проверка</span></a> различает веб-поды
 по заголовку <code class="docutils literal notranslate"><span class="pre">X-Frontend-Pod</span></code>. В ответах API есть также <code class="docutils literal notranslate"><span class="pre">X-API-Pod</span></code>.
 При обрыве соединения браузер открывает поток партии заново.
 Условия восстановления описаны в разделе <a class="reference internal" href="reliability.html"><span class="std std-doc">«Надёжность»</span></a>.</p>
