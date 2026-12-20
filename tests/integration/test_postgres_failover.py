@@ -29,7 +29,7 @@ class PostgresFailover(unittest.TestCase):
             try:
                 redis("SET", sentinel, "preserve")
                 self.assertEqual(request("GET", f"/games/{game}")[0], 200)
-                run(str(ROOT / "infra/backups/backup.sh"), timeout=300)
+                run(str(ROOT / "infra/backups/backup.sh"), env={"BACKUP_COPY_MOUNT": ""}, timeout=300)
                 old_id = inspect(old)["Id"]
                 run("docker", "update", "--restart=no", old_id)
                 start = time.monotonic()
@@ -59,7 +59,7 @@ class PostgresFailover(unittest.TestCase):
                 self.assertEqual(sql(f"SELECT version FROM games WHERE id = '{game}'", node=old), "4")
                 self.assertEqual(primary(), candidate)
                 self.assertTrue(inspect(old)["State"]["Running"])
-                run(str(ROOT / "infra/backups/backup.sh"), timeout=300)
+                run(str(ROOT / "infra/backups/backup.sh"), env={"BACKUP_COPY_MOUNT": ""}, timeout=300)
                 complete = True
             finally:
                 try:
