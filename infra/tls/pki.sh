@@ -5,6 +5,7 @@ export LC_ALL=C
 
 die() { echo "$*" >&2; exit 1; }
 services=(frontend haproxy grafana graylog game-api)
+ingress_ip=10.10.1.20
 case "${1:-}:$#" in
   init:1|crl:1) ;;
   rotate:2) [[ " ${services[*]} " == *" $2 "* && $2 != *" "* ]] || die "Expected one of: ${services[*]}" ;;
@@ -54,6 +55,7 @@ issue_leaf() {
   case "$service" in
     frontend|grafana|graylog) TLS_SAN+=',DNS:localhost,IP:127.0.0.1,IP:::1' ;;
   esac
+  if [[ $service == frontend ]]; then TLS_SAN+=",IP:$ingress_ip"; fi
   mkdir "$leaf"
   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$leaf/server.key"
   openssl req -new -config "$config" -key "$leaf/server.key" -subj "/CN=$service" -out "$work/server.csr"
@@ -89,6 +91,11 @@ case $1 in
       openssl verify -CAfile ca.crt -CRLfile ca.crl -crl_check -purpose sslserver \
         -verify_hostname "$service" "$service/server.crt"
     done
+    # An existing frontend certificate may only cover localhost.
+    if ! openssl verify -CAfile ca.crt -verify_ip "$ingress_ip" frontend/server.crt >/dev/null 2>&1; then
+      issue_leaf frontend
+      openssl verify -CAfile ca.crt -verify_ip "$ingress_ip" frontend/server.crt
+    fi
     ;;
   rotate)
     [[ -f $2/server.crt ]] || die "Run init first"
