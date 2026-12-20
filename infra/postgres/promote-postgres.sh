@@ -45,7 +45,6 @@ case "${2:-}" in
     [[ ! -e $pending && $old_id == "$3" && $new_id == "$4" ]] || exit 1
     observed=$5
     check_replay
-    timeout 5 docker compose exec -T k3s kubectl get --raw=/readyz >/dev/null
     case $(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$old_id") in
       'exited 0') exit 1 ;;
       'exited '*) ;;
@@ -84,24 +83,7 @@ if grep -q '^POSTGRES_PRIMARY_HOST=' .env; then
 else
   printf '\nPOSTGRES_PRIMARY_HOST=%s\n' "$candidate" >> .env
 fi
-# Stop both old clients before clearing cached states that may be ahead of the replica.
-node=(docker compose exec -T k3s)
-"${node[@]}" kubectl scale statefulset/game-api --replicas=0
-pods=$("${node[@]}" kubectl get pods -l app=game-api -o name)
-if [[ -n $pods ]]; then
-  "${node[@]}" kubectl wait --for=delete pod -l app=game-api --timeout=40s
-fi
-
-if docker compose exec -T redis bash -o pipefail -c \
-  'export REDISCLI_AUTH="$REDIS_MAINTENANCE_PASSWORD"
-   redis-cli --user maintenance -e --scan --pattern "game:*" |
-     while IFS= read -r key; do redis-cli --user maintenance -e UNLINK "$key" >/dev/null || exit 1; done'; then
-  echo 'Game cache invalidated after promotion (unrelated Redis keys retained).'
-else
-  echo 'WARNING: Redis unavailable; ensure the disposable cache is empty when it returns.' >&2
-fi
-# Update the shared Secret before the StatefulSet recreates its two replicas.
-"${node[@]}" timeout 30 sh /opt/api.sh "$candidate"
-"${node[@]}" kubectl rollout status statefulset/game-api --timeout=45s
+# The clients reconnect independently. Cached snapshots carry the old WAL
+# timeline, so even a disconnected cache is safe to reuse after promotion.
 rm -f "$pending"
 echo "Primary: $candidate; $old is stopped and fenced. Rejoin it before normal compose up."

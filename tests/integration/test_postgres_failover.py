@@ -1,5 +1,5 @@
 """Проверяет автоматическое переключение после аварийного завершения PostgreSQL primary.
-Проверяет чтение и запись после переключения, очистку кеша и возврат старого узла через pg_rewind.
+Проверяет чтение и запись после переключения, пропуск устаревшего кеша и возврат старого узла через pg_rewind.
 Запуск с CHECKERS_DISRUPTIVE=1 меняет роли узлов и адрес базы в конфигурации.
 """
 
@@ -8,7 +8,7 @@ import time
 import unittest
 
 from support import (DISRUPTIVE, ROOT, compose, inspect, interruptible, joined_game,
-                     primary, redis, request, run, sql, wait_for)
+                     primary, ready_api_uids, redis, request, run, sql, wait_for)
 
 
 @DISRUPTIVE
@@ -51,6 +51,9 @@ class PostgresFailover(unittest.TestCase):
                 # Never stop the primary on a demo without an armed supervisor.
                 self.wait_for_supervisor(old, candidate)
                 old_id = inspect(old)["Id"]
+                pods = ready_api_uids()
+                snapshot = redis("GET", f"game:{game}")
+                self.assertTrue(snapshot)
                 run("docker", "update", "--restart=no", old_id)
                 start = time.monotonic()
                 compose("kill", "-s", "SIGKILL", old)
@@ -61,13 +64,14 @@ class PostgresFailover(unittest.TestCase):
                 pending = ROOT / ".local/security/postgres.pending"
                 wait_for(lambda: f"POSTGRES_PRIMARY_HOST={candidate}" in (ROOT / ".env").read_text().splitlines()
                          and not pending.exists(), seconds=55, interval=1)
-                self.assertEqual(request("GET", "/health/ready")[0], 200)
+                wait_for(lambda: request("GET", "/health/ready")[0] == 200, seconds=30)
+                self.assertEqual(ready_api_uids(), pods)
                 self.assertEqual(primary(), candidate)
                 self.assertEqual(request("GET", "/health/ready", pod="game-api-1")[0], 200)
                 self.assertFalse(inspect(old)["State"]["Running"])
                 self.assertEqual(inspect(old)["HostConfig"]["RestartPolicy"]["Name"], "no")
                 self.assertEqual(redis("GET", sentinel, user="maintenance"), "preserve")
-                self.assertEqual(redis("EXISTS", f"game:{game}", user="maintenance"), "0")
+                redis("SET", f"game:{game}", snapshot, "EX", 60)
                 status, headers, state = request("GET", f"/games/{game}")
                 self.assertEqual((status, headers["x-cache"], state["version"]), (200, "MISS", 3))
                 status, _, state = request("POST", f"/games/{game}/moves", black,

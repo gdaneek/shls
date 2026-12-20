@@ -219,7 +219,7 @@ class GameApi {
   drogon::Task<JoinResult> AddOpponent(GameState& game, const std::string& username,
                                        const std::string& token, const std::string& request_id);
   /// @brief Читает доску, последние ходы и сообщения в одном снимке PostgreSQL.
-  drogon::Task<bool> LoadSnapshot(const std::string& game_id, Json::Value& body);
+  drogon::Task<bool> LoadSnapshot(const std::string& game_id, Json::Value& body, std::string& timeline);
   /// @brief Загружает состояние из PostgreSQL. Возвращает false для неизвестного UUID.
   drogon::Task<bool> LoadGame(const std::string& game_id, GameState& game);
   /// @brief Считает первую десятку по числу побед в партиях разных пользователей.
