@@ -15,6 +15,8 @@ define PUBLIC_BRIDGE = "mc-public"
 define DATA_BRIDGE = "mc-data"
 define MESSAGING_BRIDGE = "mc-msg"
 define MONITOR_BRIDGE = "mc-monitor"
+define SECURITY_BRIDGE = "mc-security"
+define LOG_DATA_BRIDGE = "mc-sec-data"
 
 # IP plan from the Compose files included by docker-compose.yml.
 define FRONTEND = 10.10.1.3
@@ -34,6 +36,12 @@ define PROMETHEUS_PUBLIC = 10.10.1.5
 define PROMETHEUS_MESSAGING = 10.10.3.7
 define PROMETHEUS = 10.10.4.2
 define GRAFANA = 10.10.4.3
+define GRAYLOG = 10.10.5.2
+define NOTIFICATIONS = 10.10.5.3
+define POD_LOGS = 10.10.5.4
+define GRAYLOG_DATA = 10.10.6.2
+define MONGODB = 10.10.6.3
+define OPENSEARCH = 10.10.6.4
 
 table bridge mini_checkers
 delete table bridge mini_checkers
@@ -43,7 +51,7 @@ table bridge mini_checkers {
     type filter hook forward priority filter; policy accept;
 
     # Other bridges on the host are not ours: leave them alone.
-    meta ibrname != { $PUBLIC_BRIDGE, $DATA_BRIDGE, $MESSAGING_BRIDGE, $MONITOR_BRIDGE } accept
+    meta ibrname != { $PUBLIC_BRIDGE, $DATA_BRIDGE, $MESSAGING_BRIDGE, $MONITOR_BRIDGE, $SECURITY_BRIDGE, $LOG_DATA_BRIDGE } accept
 
     # Address resolution and replies to allowed connections.
     ether type arp accept
@@ -79,6 +87,12 @@ table bridge mini_checkers {
     meta ibrname $MONITOR_BRIDGE ip saddr $PROMETHEUS ip daddr 10.10.4.4 tcp dport 9100 ct state new counter accept comment "ALLOW Prometheus -> Linux metrics"
     meta ibrname $MONITOR_BRIDGE ip saddr $PROMETHEUS ip daddr { 10.10.4.10, 10.10.4.11 } tcp dport 9187 ct state new counter accept comment "ALLOW Prometheus -> postgres exporters"
     meta ibrname $MONITOR_BRIDGE ip saddr $PROMETHEUS ip daddr 10.10.4.12 tcp dport 9121 ct state new counter accept comment "ALLOW Prometheus -> redis exporter"
+
+    # Docker sends logs from the host. Only traffic between containers crosses forward.
+    meta ibrname $SECURITY_BRIDGE ip saddr $GRAYLOG ip daddr $NOTIFICATIONS tcp dport 8080 ct state new counter accept comment "ALLOW Graylog -> notifications"
+    meta ibrname $SECURITY_BRIDGE ip saddr { $NOTIFICATIONS, $POD_LOGS } ip daddr $GRAYLOG udp dport 1514 ct state new counter accept comment "ALLOW syslog -> Graylog"
+    meta ibrname $LOG_DATA_BRIDGE ip saddr $GRAYLOG_DATA ip daddr $MONGODB tcp dport 27017 ct state new counter accept comment "ALLOW Graylog -> MongoDB"
+    meta ibrname $LOG_DATA_BRIDGE ip saddr $GRAYLOG_DATA ip daddr $OPENSEARCH tcp dport 9200 ct state new counter accept comment "ALLOW Graylog -> OpenSearch"
 
     # Explicit DENY: everything else inside the segments.
     limit rate 10/second burst 20 packets log prefix "mc-fw-drop: " level info
