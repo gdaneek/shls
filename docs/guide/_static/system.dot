@@ -8,59 +8,59 @@ digraph MiniCheckers {
   {rank=same; browser; operator;}
 
   subgraph cluster_public {
-    label="public"; labeljust=l;
+    label="public · 10.10.1.0/24"; labeljust=l;
     color="#a7c1d4"; style="rounded";
-    frontend [label="Nginx · WAF\nIP, TLS, квота"];
-    haproxy [label="HAProxy\nround robin"];
-    a [label="frontend-0\nNginx · K3s"];
-    b [label="frontend-1\nNginx · K3s"];
-    api [label="Game API\nC++20 · Drogon", fillcolor="#dfeffa"];
-    {rank=same; a; b;}
-    frontend -> haproxy [label="HTTPS :8080"];
-    haproxy -> a [label=":30080"];
-    haproxy -> b [label=":30081"];
-    {a b} -> api [label="HTTP :8000"];
+    frontend [label="Nginx  ·  .3\nСайт, TLS, ACL, WAF"];
+    nginx_exporter [label="Nginx Exporter  ·  .6", fillcolor="#edf7f5"];
+    haproxy [label="HAProxy  ·  .8\nstatic-rr"];
+    api [shape=Mrecord, label="{K3s  ·  10.10.1.4|{<a>game-api-0|<b>game-api-1}|Drogon  ·  HTTP 8000}", fillcolor="#dfeffa"];
+    {rank=same; haproxy; nginx_exporter;}
+    haproxy -> nginx_exporter [style=invis];
+    frontend -> nginx_exporter [dir=back, label="статус"];
+    frontend -> haproxy [label="HTTPS :8080\n/api/* и /hello"];
+    haproxy -> api:a [label=":30080"];
+    haproxy -> api:b [label=":30081"];
   }
 
   subgraph cluster_data {
-    label="data"; labelloc=b;
+    label="data · 10.10.2.0/24"; labelloc=b;
     color="#a7c1d4"; style="rounded";
     node [fillcolor="#f1f7e8"];
-    init [label="postgres-init\nпри запуске"];
+    init [label="postgres-init  ·  .7"];
     pg [label="PostgreSQL\nprimary"];
     pg2 [label="PostgreSQL\nstandby"];
-    redis [label="Redis\nкеш партий"];
+    redis [label="Redis  ·  .4\nкеш партий"];
     init -> pg [label="схема и права", style=dashed];
     pg -> pg2 [label="WAL", style=dashed];
   }
 
   subgraph cluster_messaging {
-    label="messaging"; labelloc=b;
+    label="messaging · 10.10.3.0/24"; labelloc=b;
     color="#a7c1d4"; style="rounded";
-    mq [label="RabbitMQ · 3 узла\nquorum queue", fillcolor="#fff4e5"];
+    mq [label="RabbitMQ  ·  .3, .5, .6\nquorum queue", fillcolor="#fff4e5"];
     mqinit [label="rabbitmq-init\nпри запуске", fillcolor="#fff4e5"];
     mqinit -> mq [label="права и очередь", style=dashed];
-    worker [label="Event Worker\nC++20", fillcolor="#fff4e5"];
+    worker [label="Event Worker  ·  .4\nC++20", fillcolor="#fff4e5"];
     mq -> worker [dir=both, label="доставка / ACK"];
   }
 
   subgraph cluster_monitoring {
-    label="monitoring"; labeljust=l;
+    label="monitoring · 10.10.4.0/24"; labelloc=b; labeljust=l;
     color="#a7c1d4"; style="rounded";
     node [fillcolor="#edf7f5"];
-    grafana [label="Grafana"];
-    prom [label="Prometheus\n15 целей · каждые 15 с"];
-    exporters [label="7 экспортёров\nLinux, 3 Nginx, 2 PostgreSQL, Redis"];
+    grafana [label="Grafana  ·  .3"];
+    prom [label="Prometheus  ·  .2\n14 целей · каждые 15 с"];
+    exporters [label="4 экспортёра\nLinux, 2 PostgreSQL, Redis"];
     grafana -> prom [label="PromQL"];
     prom -> exporters [label="метрики"];
   }
 
   subgraph cluster_security {
-    label="security"; labelloc=b;
+    label="security · 10.10.5.0/24"; labelloc=b;
     color="#a7c1d4"; style="rounded";
     node [fillcolor="#f3effa"];
-    graylog [label="Graylog"];
-    notifications [label="Уведомления\n/alert · /warning"];
+    graylog [label="Graylog  ·  .2"];
+    notifications [label="Уведомления  ·  .3\n/alert · /warning"];
     graylog -> notifications [label="HTTP"];
   }
   subgraph cluster_logs {
@@ -75,13 +75,14 @@ digraph MiniCheckers {
   browser -> frontend [label="HTTPS :8000"];
   operator -> grafana [label="HTTPS :3000"];
   operator -> graylog [label="HTTPS :9000"];
-  api -> pg [label="SQL :5432   "];
-  api -> redis [dir=both, label=" :6379"];
+  api -> pg [label="SQL :5432"];
+  api -> redis [dir=both, label=":6379"];
   api -> mq [label="AMQP :5672"];
-  docker [label="Журналы контейнеров\nDocker syslog", fillcolor="#ffffff"];
+  docker [label="Журналы подов и контейнеров\nFluent Bit и Docker syslog", fillcolor="#ffffff"];
   docker -> graylog [label="UDP :1514"];
   graylog -> {mongo search} [minlen=3];
-  prom -> haproxy [style=dashed, constraint=false];
+  prom -> nginx_exporter [style=dashed, constraint=false];
+  prom:s -> haproxy:e [style=dashed, constraint=false];
   prom -> api [style=dashed, constraint=false];
   prom -> mq [style=dashed, constraint=false];
 }
