@@ -15,5 +15,6 @@ user maintenance on #$(digest "$REDIS_MAINTENANCE_PASSWORD") ~game:* +ping +scan
 EOF
 unset REDIS_API_PASSWORD REDIS_EXPORTER_PASSWORD REDIS_MAINTENANCE_PASSWORD
 
-# PostgreSQL holds the durable state.
-exec redis-server --aclfile /tmp/users.acl --save '' --appendonly no
+# Leave room for allocator overhead and clients below the 256 MiB container limit.
+exec redis-server --aclfile /tmp/users.acl --save '' --appendonly no \
+    --maxmemory 128mb --maxmemory-policy allkeys-lru
