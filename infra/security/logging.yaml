@@ -15,9 +15,6 @@ services:
     # Read the pod log backlog only once Graylog can receive it.
     depends_on:
       graylog-setup: {condition: service_completed_successfully}
-  frontend-a-exporter: *source
-  frontend-b-exporter: *source
-  game-api: *source
   event-worker: *source
   postgres: *source
   postgres-standby: *source

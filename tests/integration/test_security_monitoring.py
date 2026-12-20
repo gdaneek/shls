@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from support import DISRUPTIVE, ROOT, SERVICES, client_tls, compose, healthy, run, stopped, wait_for
 
 
-def indexed_sources(field):
+def indexed_sources(field, query=None):
     url = urlsplit(os.getenv("GRAYLOG_URL", "https://localhost:" + os.getenv("GRAYLOG_PORT", "9000")))
     if url.scheme != "https":
         raise ValueError("GRAYLOG_URL must use HTTPS")
@@ -26,7 +26,7 @@ def indexed_sources(field):
     ca = os.getenv("GRAYLOG_CA")
     context = ssl.create_default_context(cafile=ca) if ca else client_tls()
     payload = {
-        "query": "_exists_:" + field,
+        "query": query or "_exists_:" + field,
         "timerange": {"type": "relative", "range": 0},
         "group_by": [{"field": field, "limit": 100}],
         "metrics": [{"function": "count"}],
@@ -53,7 +53,7 @@ class SecurityMonitoring(unittest.TestCase):
         services = set(SERVICES) | {"prometheus", "grafana", "node-exporter", "nginx-exporter",
                                     "postgres-exporter", "postgres-standby-exporter", "redis-exporter",
                                     "graylog", "mongodb", "opensearch", "notifications",
-                                    "haproxy", "k3s", "pod-logs", "frontend-a-exporter", "frontend-b-exporter"}
+                                    "haproxy", "k3s", "pod-logs"}
         running = dict(line.split() for line in compose("ps", "--format", "{{.Service}} {{.Name}}").splitlines())
         self.assertFalse(services - running.keys(), f"missing running services: {services - running.keys()}")
         hello_status()
@@ -67,6 +67,8 @@ class SecurityMonitoring(unittest.TestCase):
             # Nginx sends its own receipts as RFC 3164 with its hostname in source.
             if "notifications" not in indexed_sources("source"):
                 missing.add("notifications")
+            pods = indexed_sources("api_pod", f'application_name:"{running["pod-logs"]}" AND _exists_:api_pod')
+            missing.update({"game-api-0", "game-api-1"} - pods)
             if missing:
                 raise RuntimeError("no indexed logs for: " + ", ".join(sorted(missing)))
             return True
@@ -82,7 +84,7 @@ class SecurityMonitoring(unittest.TestCase):
                 status = hello_status()
                 if status == 429:  # A previous demo may have used the client's quota.
                     return False
-                self.assertIn(status, (502, 504))
+                self.assertIn(status, (502, 503, 504))
                 return True
 
             wait_for(upstream_unavailable, seconds=75, interval=5)

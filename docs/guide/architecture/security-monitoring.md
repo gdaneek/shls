@@ -15,7 +15,8 @@ OpenSearch — индексы. Их порты доступны только в�
 Сам хеш для входа в веб-интерфейс не подходит.
 
 Контейнер `graylog-setup` дожидается HTTPS-интерфейса, настраивает вход
-syslog, извлечение полей Nginx и два правила уведомлений. Код выхода 0
+syslog, извлечение полей Nginx и подов Game API, а также два правила уведомлений.
+При повторном запуске он обновляет правила по названию. Код выхода 0
 означает успешную настройку. После этого `pod-logs` начинает читать журналы подов.
 Журнал настройки доступен по команде `docker compose logs graylog-setup`.
 Настройки и индексы сохраняются в именованных томах.
@@ -43,9 +44,10 @@ socat TCP-LISTEN:19000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -
 
 | Что искать в Graylog | Как интерпретировать |
 |---|---|
-| `application_name:"mini-checkers-frontend-1" AND http_event:http_access` | Только запросы на входе. У реплик собственные журналы, включая проверки HAProxy. |
+| `application_name:"mini-checkers-frontend-1" AND http_event:http_access` | Журнал входного Nginx с HTTP-статусами, включая блокировки WAF. |
 | `application_name:"mini-checkers-event-worker-1"` | Сообщения обработчика игровых событий. При другом имени проекта подставьте имя контейнера из `docker compose ps`. |
-| `http_event:http_access AND http_status:(502 OR 504)` | Nginx получил ошибку шлюза при обращении к приложению. Правило **Mini Checkers: upstream failure** отправляет POST на `/alert`. |
+| `api_pod:"game-api-0"` | Журнал первой реплики API. Для второй укажите `game-api-1`. |
+| `http_event:http_access AND http_status:(502 OR 503 OR 504)` | Ошибка шлюза, недоступность API или истечение времени ожидания. Правило **Mini Checkers: upstream failure** отправляет POST на `/alert`. |
 | `http_event:http_access AND http_status:429` | WAF ограничил запрос клиента. Правило **Mini Checkers: WAF rate limit** отправляет POST на `/warning`. |
 
 Graylog проверяет последнюю минуту раз в минуту. Получатель работает
@@ -60,7 +62,8 @@ CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monito
 ```
 
 На демонстрационном стенде добавьте `CHECKERS_DISRUPTIVE=1` к команде теста,
-чтобы воспроизвести оба условия. Тест останавливает и возвращает Game API,
+чтобы воспроизвести оба условия. Тест останавливает обе реплики Game API,
+проверяет ошибку при запросе к приложению, возвращает поды,
 вызывает лимит WAF и дожидается ответов `POST /alert 204` и `POST /warning 204`.
 
 ## Откуда приходят записи
@@ -75,10 +78,12 @@ Nginx в сервисе `notifications`
 принимает уведомления по HTTP и отправляет копию журнала доставки в Graylog.
 Диагностика доступна через `docker compose logs notifications`.
 
-Fluent Bit в контейнере `pod-logs` читает журналы двух подов Nginx
-из тома `/var/log/pods`. Docker передаёт их в Graylog через syslog.
-Для поиска используйте `application_name:"mini-checkers-pod-logs-1"`.
-Путь `pod_log` в сообщении содержит имя пода.
+Fluent Bit в контейнере `pod-logs` читает журналы двух подов Game API
+из тома `/var/log/pods`. При первом чтении он забирает записи с начала файла,
+затем продолжает с сохранённого места. Docker передаёт их в Graylog через
+syslog. Graylog извлекает имя пода из пути `pod_log` и записывает его
+в поле `api_pod`. Для поиска обеих реплик используйте
+`application_name:"mini-checkers-pod-logs-1"` с именем вашего контейнера.
 
 Если на машине включены таймер бэкапов или проектный firewall, их сообщения
 пишутся в systemd journal. Чтобы передавать новые записи при демонстрации,

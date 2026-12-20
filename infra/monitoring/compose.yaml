@@ -91,10 +91,6 @@ services:
     networks:
       public: {ipv4_address: 10.10.1.6}
 
-  game-api:
-    environment:
-      PROMETHEUS_IP: 10.10.1.5
-
   postgres:
     environment: &monitor-secret
       POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?set POSTGRES_EXPORTER_PASSWORD in .env}
