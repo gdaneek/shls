@@ -33,16 +33,6 @@ loopback хоста. Команда `curl --fail --cacert .local/tls/ca.crt http
 сертификата пересоздайте также Grafana командой
 `docker compose up -d --no-deps --force-recreate grafana`.
 
-Если соединение с опубликованным портом сбрасывается, Grafana доступна через
-локальный TCP-туннель. Запустите его в отдельном терминале.
-
-```bash
-socat TCP-LISTEN:13000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -T grafana nc 127.0.0.1 3000'
-```
-
-Откройте `https://localhost:13000` с тем же CA. Для проверки через этот адрес
-передайте тесту `GRAFANA_PORT=13000`. Туннель работает до Ctrl+C.
-
 ## Дашборд Mini Checkers
 
 Grafana автоматически загружает источник Prometheus и
@@ -97,8 +87,9 @@ docker compose exec -T prometheus wget -qO- 'http://10.10.4.2:9090/api/v1/target
 Войдите с [ключом игрока](../development/api.md#вход-на-сайте) и создайте
 партию. После следующего сбора счётчик созданных партий вырастет на единицу.
 История хранится в томе Prometheus семь дней.
-Для автоматической проверки базовых целей через Grafana выполните после первого сбора
+Для проверки через Grafana дождитесь двух интервалов сбора и выполните
 `CHECKERS_MONITORING=1 python3 -B tests/integration/test_monitoring.py -v`.
+Тест учитывает данные за последние 30 секунд.
 Если порт или пароль администратора менялись, передайте тесту действующие
 значения в переменных окружения `GRAFANA_PORT` и `GRAFANA_ADMIN_PASSWORD`.
 

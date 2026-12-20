@@ -131,7 +131,7 @@ infra/firewall/firewall.sh status
 `status` выводит таблицу `bridge mini_checkers` и на хосте с systemd
 статус автозапуска `enabled`. Служба выполняется однократно.
 Если она завершится с ошибкой, Docker всё равно сможет запуститься.
-Проверьте таблицу и журнал до демонстрации.
+Если правила не загрузились, проверьте журнал обеих служб.
 
 ```bash
 journalctl -b -u mini-checkers-firewall.service -u docker.service

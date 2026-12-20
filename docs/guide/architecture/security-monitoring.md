@@ -25,7 +25,7 @@ syslog по TCP и UDP, извлечение полей Nginx и два прав
 командой `sysctl vm.max_map_count`. Документация OpenSearch указывает
 значение 262144 или выше. [Настройки OpenSearch](https://docs.opensearch.org/2.19/install-and-configure/install-opensearch/index/#important-settings)
 
-## Что видно на стенде
+## Поиск событий
 
 У строки Nginx Graylog сначала отделяет JSON от префикса syslog, затем
 извлекает поля `http_method`, `http_path` и числовой `http_status`.
@@ -49,7 +49,7 @@ docker compose logs --since 10m notifications
 CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monitoring.py -v
 ```
 
-На демонстрационном стенде добавьте `CHECKERS_DISRUPTIVE=1` к команде теста,
+На отдельном тестовом стенде добавьте `CHECKERS_DISRUPTIVE=1` к команде теста,
 чтобы воспроизвести оба условия. Тест останавливает обе реплики Game API,
 проверяет ошибку при запросе к приложению, возвращает поды,
 вызывает лимит WAF и дожидается ответов `POST /alert 204` и `POST /warning 204`.
@@ -82,14 +82,6 @@ Graylog разбирать JSON Nginx и проверять правила 429 �
 Диагностика самого сборщика и квитанции `notifications` передаются по
 UDP на порт 1514. При этом возможна потеря пакетов.
 
-Если на машине включены таймер бэкапов или проектный firewall, их сообщения
-пишутся в systemd journal. Чтобы передавать новые записи при демонстрации,
-запустите соответствующую команду на хосте. Для чтения журнала ядра нужны
-права на этот журнал.
-
-```bash
-journalctl --user -fu mini-checkers-backup.service -n 0 -o cat |
-  logger --rfc5424 --udp --server 10.10.5.2 --port 1514 --tag checkers-backup
-journalctl -kf -n 0 -o cat --grep='mc-fw-drop:' |
-  logger --rfc5424 --udp --server 10.10.5.2 --port 1514 --tag checkers-firewall
-```
+Сообщения службы резервного копирования и записи об отброшенных пакетах
+с префиксом `mc-fw-drop:` остаются в журнале хоста. В штатной конфигурации
+они не пересылаются в Graylog.

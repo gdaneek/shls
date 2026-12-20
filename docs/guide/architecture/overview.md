@@ -91,7 +91,7 @@ Nginx проверяет сертификат по имени `game-api`, цеп
 | Путь | Содержимое |
 |---|---|
 | `frontend/` | Интерфейс игры, страница управления и Nginx с WAF. Видимая вкладка открытой партии получает доску, последние ходы и чат каждые 3 секунды по одному соединению. |
-| `infra/balancing/edge.yaml`, `keepalived/` | Пара балансировщиков и передача адреса по VRRP. |
+| `infra/balancing/edge.yaml`, `infra/balancing/keepalived/` | Пара балансировщиков и передача адреса по VRRP. |
 | `infra/balancing/haproxy.cfg` | Выбор Nginx, проверка готовности, передача IP клиента через PROXY v2. |
 | `infra/balancing/workloads.yaml` | Поды приложений, сервисы, порты и сетевые политики. |
 | `infra/balancing/api.sh` | Подготовка учётных данных и сертификатов через Kubernetes Secret, применение манифеста. |
