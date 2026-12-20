@@ -16,6 +16,20 @@ class Startup(unittest.TestCase):
                     "JOIN pg_roles ON rolname = usename WHERE application_name = 'game-api'")
         self.assertEqual(roles, "mini_checkers_api|f")
 
+    def test_redis_permissions(self):
+        self.assertIn("NOAUTH", compose("exec", "-T", "redis", "redis-cli", "PING"))
+        self.assertIn("redis_version:", redis("INFO", "server", user="exporter"))
+        for user, args in (
+            ("api", ("GET", "unrelated")),
+            ("api", ("INFO",)),
+            ("exporter", ("GET", "game:acl-probe")),
+            ("exporter", ("SET", "game:acl-probe", "x", "EX", 1)),
+            ("maintenance", ("GET", "game:acl-probe")),
+            ("maintenance", ("UNLINK", "test:postgres-failover:acl-probe")),
+        ):
+            with self.subTest(user=user, command=args[0]):
+                self.assertIn("NOPERM", redis(*args, user=user))
+
     def test_startup_dependencies(self):
         for node in ("postgres", "postgres-standby"):
             config = compose("config", "--format", "json", env={"POSTGRES_PRIMARY_HOST": node})
@@ -48,7 +62,7 @@ class Startup(unittest.TestCase):
             status, _, body = request("GET", "/hello", via_frontend=frontend)
             self.assertEqual((status, body), (200, {"message": "hello-world"}))
         self.assertEqual(sql("SELECT 1"), "1")
-        self.assertEqual(redis("PING"), "PONG")
+        self.assertEqual(redis("PING", user="maintenance"), "PONG")
         state = queue()
         self.assertEqual((state["type"], len(state["members"]), len(state["online"])), ("quorum", 3, 3))
 

@@ -126,8 +126,12 @@ def sql(query, database="mini_checkers", node=None):
     )
 
 
-def redis(*args):
-    return compose("exec", "-T", "redis", "redis-cli", *map(str, args))
+def redis(*args, user="api"):
+    password = {"api": "REDIS_API_PASSWORD", "exporter": "REDIS_EXPORTER_PASSWORD",
+                "maintenance": "REDIS_MAINTENANCE_PASSWORD"}[user]
+    return compose("exec", "-T", "redis", "sh", "-c",
+                   f'REDISCLI_AUTH="${password}" exec redis-cli --user "$@"',
+                   "redis-cli", user, *map(str, args))
 
 
 @lru_cache(maxsize=1)

@@ -34,12 +34,10 @@ class Recovery(unittest.TestCase):
 
     def restart_process(self, service, seconds):
         before = inspect(service)
-        if service == "event-worker":
+        if service in ("event-worker", "redis"):
             command = [service, "sh", "-c", "kill -TERM 1"]
         elif service.startswith("postgres"):
             command = ["--user", "postgres", service, "sh", "-c", "kill -QUIT 1"]
-        elif service == "redis":
-            command = [service, "redis-cli", "shutdown", "nosave"]
         else:
             command = [service, "rabbitmqctl", "stop"]
         start = time.monotonic()
