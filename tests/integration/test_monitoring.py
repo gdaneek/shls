@@ -29,7 +29,10 @@ class Monitoring(unittest.TestCase):
         names += ["up", "pg_up", "pg_replication_is_replica", "redis_up", "nginx_up"]
         query = ('{__name__=~"' + "|".join(names) + '"} or '
                  'haproxy_server_status{proxy="replicas",state="UP"}')
-        path = "/api/datasources/proxy/uid/prometheus/api/v1/query?" + urlencode({"query": query})
+        # Only count the last two scrape intervals. A preserved volume may
+        # still contain samples from addresses retired during deployment.
+        path = "/api/datasources/proxy/uid/prometheus/api/v1/query?" + urlencode(
+            {"query": query, "lookback_delta": "30s"})
         password = os.getenv("GRAFANA_ADMIN_PASSWORD") or compose(
             "exec", "-T", "grafana", "printenv", "GF_SECURITY_ADMIN_PASSWORD")
         auth = base64.b64encode(("admin:" + password).encode()).decode()
