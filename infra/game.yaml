@@ -93,11 +93,12 @@ services:
     image: mini-checkers-game-api:latest
     environment:
       <<: *rabbitmq-client
-      POSTGRES_HOST: ${POSTGRES_PRIMARY_HOST:-postgres}
+      POSTGRES_HOST: &primary ${POSTGRES_PRIMARY_HOST:-postgres}
       POSTGRES_DB: mini_checkers
       POSTGRES_USER: mini_checkers
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      REDIS_HOST: redis
+      # Drogon resolves the host once, even if Redis hasn't started yet.
+      REDIS_HOST: 10.10.2.4
       CACHE_TTL_SECONDS: 60
     networks:
       public:
@@ -106,14 +107,8 @@ services:
         ipv4_address: 10.10.2.2
       messaging:
         ipv4_address: 10.10.3.2
-    depends_on:
-      <<: *rabbitmq-dependencies
-      postgres:
-        condition: service_healthy
-      postgres-standby:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    # Only the selected primary is required. The client retries during startup.
+    depends_on: [*primary]
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "--max-time", "6", "http://127.0.0.1:8000/health/ready"]
       interval: 10s
@@ -176,9 +171,7 @@ services:
     networks:
       data:
         ipv4_address: 10.10.2.5
-    depends_on:
-      postgres:
-        condition: service_healthy
+    # start-postgres.sh waits for the source only on the first clone.
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "mini_checkers", "-d", "mini_checkers"]
       interval: 5s
