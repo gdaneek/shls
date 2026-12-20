@@ -3,8 +3,8 @@
 import json
 import unittest
 
-from support import (DISRUPTIVE, joined_game, kubectl, outbox_empty,
-                     redis, request, sql, wait_for, worker_events)
+from support import (DISRUPTIVE, game_events, joined_game, kubectl, outbox_empty,
+                     redis, request, sql, wait_for)
 
 
 class Captures(unittest.TestCase):
@@ -33,12 +33,11 @@ class Captures(unittest.TestCase):
         self.assertEqual(steps, final["recent_moves"])
         self.assertEqual([(m["move_no"], m["capture"], m["promoted"]) for m in steps],
                          [(1, [1, 2], True), (2, [3, 6], False)])
-        events = wait_for(lambda: worker_events(self.game, "game.finished"))
-        self.assertEqual(json.loads(events[0]["payload"])["data"]["winner"], "white")
-        # A retried publication keeps its event ID. Check first deliveries in order.
-        types = {e["event_id"]: e["event_type"] for e in worker_events(self.game)}
-        self.assertEqual(list(types.values()),
-                         ["game.created", "player.joined", "move.made", "move.made", "game.finished"])
+        events = game_events(self.game, expected=5)
+        self.assertCountEqual([e["event_type"] for e in events],
+                              ["game.created", "player.joined", "move.made", "move.made", "game.finished"])
+        finished = next(e for e in events if e["event_type"] == "game.finished")
+        self.assertEqual(json.loads(finished["payload"])["data"]["winner"], "white")
 
     @DISRUPTIVE
     def test_chain_survives_api_restart(self):

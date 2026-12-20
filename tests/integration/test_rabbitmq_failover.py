@@ -5,26 +5,29 @@
 
 from contextlib import ExitStack
 import json
-import re
 import time
 import unittest
 
-from support import (BROKERS, DISRUPTIVE, api_exec, api_pods, compose, crashed, create_game,
-                     inspect, interruptible, outbox_empty, queue, stopped, wait_for, worker_events)
+from support import (BROKERS, DISRUPTIVE, api_exec, compose, crashed, create_game, inspect,
+                     interruptible, kubectl, outbox_empty, queue, stopped, wait_for, worker_events, worker_uids)
 
 
 def snapshot(service):
-    if service == "game-api":
-        replicas = {}
-        for pod in api_pods():
-            metadata = pod["metadata"]
-            restarts = pod["status"]["containerStatuses"][0]["restartCount"]
-            replicas[metadata["name"]] = metadata["uid"], restarts
-        if set(replicas) != {"game-api-0", "game-api-1"}:
-            raise RuntimeError("expected two Game API pods")
-        return replicas
-    state = inspect(service)
-    return state["Id"], state["State"]["StartedAt"], state["RestartCount"]
+    pods = json.loads(kubectl("get", "pods", "-l", f"app={service}", "-o", "json"))["items"]
+    replicas = {}
+    for pod in pods:
+        metadata = pod["metadata"]
+        restarts = pod["status"]["containerStatuses"][0]["restartCount"]
+        replicas[metadata["name"]] = metadata["uid"], restarts
+    if len(replicas) != 2:
+        raise RuntimeError(f"expected two {service} pods")
+    return replicas
+
+
+def consumer_hosts(node="rabbitmq"):
+    connections = json.loads(compose("exec", "-T", node, "rabbitmqctl", "-q",
+                                     "list_connections", "host", "user", "--formatter", "json"))
+    return [row["host"] for row in connections if row["user"] == "consumer"]
 
 
 class RabbitAccess(unittest.TestCase):
@@ -36,7 +39,10 @@ class RabbitAccess(unittest.TestCase):
         self.assertEqual(permissions["consumer"], ("^$", "^$", "^game[.]events[.]quorum$"))
         for pod in ("game-api-0", "game-api-1"):
             self.assertEqual(api_exec("printenv", "RABBITMQ_USER", pod=pod), "publisher")
-        self.assertEqual(compose("exec", "-T", "event-worker", "printenv", "RABBITMQ_USER"), "consumer")
+        workers = worker_uids()
+        self.assertEqual(len(workers), 2)
+        for pod in workers:
+            self.assertEqual(kubectl("exec", pod, "--", "printenv", "RABBITMQ_USER"), "consumer")
 
 
 @DISRUPTIVE
@@ -97,18 +103,22 @@ class RabbitFailover(unittest.TestCase):
 
     def test_consumer_reconnect_without_client_restarts(self):
         self.cluster_ready()
-        connections = json.loads(compose("exec", "-T", "rabbitmq", "rabbitmqctl", "-q",
-                                         "list_connections", "name", "--formatter", "json"))
-        addresses = [re.search(r" -> ([^:]+):", row["name"])[1] for row in connections
-                     if row["name"].startswith("10.10.3.4:")]
-        self.assertEqual(len(addresses), 1)
+        addresses = consumer_hosts()
+        self.assertEqual(len(addresses), 2)
         old = dict(zip(("10.10.3.3", "10.10.3.5", "10.10.3.6"), BROKERS))[addresses[0]]
+        control = next(node for node in BROKERS if node != old)
         before = [snapshot(service) for service in ("game-api", "event-worker")]
         start = time.monotonic()
         with crashed(old):
             game = create_game()["game_id"]
             wait_for(lambda: worker_events(game), seconds=60)
             wait_for(lambda: outbox_empty(game))
+            # One worker may have stayed connected throughout. Wait for both.
+            def reconnected():
+                hosts = consumer_hosts(control)
+                return len(hosts) == 2 and addresses[0] not in hosts
+
+            wait_for(reconnected, seconds=30)
             self.assertEqual([snapshot(service) for service in ("game-api", "event-worker")], before)
             self.assertFalse(inspect(old)["State"]["Running"])
             self.assertLessEqual(time.monotonic() - start, 60)
