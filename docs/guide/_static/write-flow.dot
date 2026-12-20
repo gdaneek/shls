@@ -2,7 +2,7 @@ digraph WriteFlow {
   graph [rankdir=TB, bgcolor="transparent", pad="0.25", nodesep="0.4", ranksep="0.55", fontname="DejaVu Sans"];
   node [shape=box, style="rounded,filled", color="#56728a", fillcolor="#eef4f8", fontname="DejaVu Sans", fontsize=11, margin="0.16,0.1"];
   edge [color="#587083", fontname="DejaVu Sans", fontsize=10, arrowsize=0.7];
-  request [label="HTTPS → Nginx с WAF\nHAProxy → реплика API", fillcolor="#ffffff"];
+  request [label="HAProxy → Nginx с WAF\nService → реплика API", fillcolor="#ffffff"];
   validate [label="Game API\nроль учётной записи, токен стороны,\nсостояние и правила хода"];
   tx [label="Транзакция PostgreSQL\nигра / ход + запись outbox", fillcolor="#f1f7e8"];
   cache [label="Redis\nDEL game:{id}", fillcolor="#f1f7e8"];

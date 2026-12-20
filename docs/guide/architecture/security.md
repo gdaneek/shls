@@ -2,56 +2,60 @@
 
 ## Сети и правила
 
-Корневой `docker-compose.yml` подключает файлы игры, балансировки, метрик
-и журналов из `infra/`. Правила для шести мостов находятся
-в `infra/firewall/mini-checkers.nft` (таблица `bridge mini_checkers`).
+Корневой `docker-compose.yml` объединяет настройки игры, балансировщиков,
+K3s, метрик и журналов. Правила для семи мостов хранятся в
+`infra/firewall/mini-checkers.nft` (таблица `bridge mini_checkers`).
 
-| Сеть / мост | Подсеть | Узлы: последний октет |
+| Сеть / мост | Подсеть | Последний октет IP |
 |---|---|---|
-| `public` / `mc-public` | `10.10.1.0/24` | frontend `.3`, K3s `.4`, Prometheus `.5`, Nginx Exporter `.6`, Grafana `.7`, HAProxy `.8` |
-| `data` / `mc-data` | `10.10.2.0/24` | K3s `.2`, PostgreSQL `.3` и `.5`, Redis `.4`, postgres-maintenance `.6`, postgres-init `.7`, экспортёры PostgreSQL `.8` и `.9`, Redis Exporter `.10` |
-| `messaging` / `mc-msg` | `10.10.3.0/24` | K3s `.2`, RabbitMQ `.3` / `.5` / `.6`, worker `.4`, Prometheus `.7` |
-| `monitoring` / `mc-monitor` | `10.10.4.0/24` | Prometheus `.2`, Grafana `.3`, Node Exporter `.4`, экспортёры PostgreSQL `.10` и `.11`, Redis Exporter `.12` |
+| `public` / `mc-public` | `10.10.1.0/24` | Prometheus `.5`, Grafana `.7`, пары HAProxy и Keepalived `.8` и `.13`, рабочие узлы `.9` и `.10`, виртуальный IP `.20` |
+| `data` / `mc-data` | `10.10.2.0/24` | Рабочие узлы `.2` и `.11`, PostgreSQL `.3` и `.5`, Redis `.4`, postgres-maintenance `.6`, postgres-init `.7`, экспортёры PostgreSQL `.8` и `.9`, Redis Exporter `.10` |
+| `messaging` / `mc-msg` | `10.10.3.0/24` | Рабочие узлы `.2` и `.8`, RabbitMQ `.3`, `.5` и `.6`, Prometheus `.7` |
+| `monitoring` / `mc-monitor` | `10.10.4.0/24` | Prometheus `.2`, Grafana `.3`, Node Exporter `.4`, сервер K3s `.5`, экспортёры PostgreSQL `.10` и `.11`, Redis Exporter `.12` |
 | `security` / `mc-security` | `10.10.5.0/24` | Graylog `.2`, notifications `.3`, Fluent Bit (`pod-logs`) `.4` |
 | `security-data` / `mc-sec-data` | `10.10.6.0/24` | Graylog `.2`, MongoDB `.3`, OpenSearch `.4` |
+| `cluster` / `mc-cluster` | `10.10.7.0/24` | Сервер K3s `.2`, рабочие узлы `.3` и `.4` |
 
-`data`, `messaging`, `monitoring` и `security-data` — внутренние Docker-сети. По умолчанию
-игра с балансировкой доступна на `https://localhost:8000`. [Grafana](monitoring.md) использует
-`https://localhost:3000`, [Graylog](security-monitoring.md) —
-`https://localhost:9000`. Все эти порты привязаны к `127.0.0.1` хоста.
+Сети `data`, `messaging`, `monitoring`, `security-data` и `cluster` внутренние.
+Хост открывает игру по `https://10.10.1.20:8000/` через мост `mc-public`.
+Docker публикует на `127.0.0.1` только [Grafana](monitoring.md) на порту 3000
+и [Graylog](security-monitoring.md) на порту 9000.
 
 | Новое соединение | Порт назначения (по умолчанию TCP) | Решение |
 |---|---|---|
-| frontend → HAProxy | 8080 | ALLOW для HTTPS |
-| HAProxy → K3s | 30080, 30081 | ALLOW для HTTPS |
-| frontend → поды в обход HAProxy | 30080, 30081 | DROP |
-| Prometheus → K3s | 6443 | ALLOW для метрик по HTTPS |
-| Prometheus → HAProxy | 8405 | ALLOW |
+| Keepalived ↔ Keepalived | IP-протокол 112 | ALLOW для VRRP между двумя адресами |
+| HAProxy → рабочие узлы | 30080, 30082 | ALLOW для Nginx и проверки готовности |
+| Рабочие узлы → сервер K3s | 6443 | ALLOW |
+| Сервер K3s → рабочие узлы | 10250 | ALLOW для kubelet |
+| `10.10.7.3` ↔ `10.10.7.4` | 8472/UDP | ALLOW для Flannel VXLAN на мосту `mc-cluster` |
+| Nginx → Game API | 8000 | ALLOW для HTTPS внутри кластера |
+| Worker → PostgreSQL, Redis | 5432, 6379 | Запрет NetworkPolicy |
+| Nginx → PostgreSQL, RabbitMQ | 5432, 5672 | Запрет NetworkPolicy |
 | API → оба PostgreSQL | 5432 | ALLOW |
 | postgres-init → оба PostgreSQL | 5432 | ALLOW для подготовки БД |
-| PostgreSQL ↔ PostgreSQL | 5432 | ALLOW: репликация/rejoin |
+| PostgreSQL ↔ PostgreSQL | 5432 | ALLOW для репликации и возврата узла |
 | postgres-maintenance → оба PostgreSQL | 5432 | ALLOW для обслуживания |
-| API → Redis | 6379 | ALLOW |
-| API / worker → все RabbitMQ | 5672 | ALLOW |
-| RabbitMQ ↔ RabbitMQ | 4369, 25672, 35672–35682 | ALLOW: cluster и CLI |
+| API и Nginx → Redis | 6379 | ALLOW с [раздельными правами](storage.md#доступ-к-redis) |
+| API и worker → все RabbitMQ | 5672 | ALLOW |
+| RabbitMQ ↔ RabbitMQ | 4369, 25672, 35672–35682 | ALLOW для обмена и CLI |
 | Grafana → Prometheus | 9090 | ALLOW |
-| Prometheus → поды API и RabbitMQ | 30080 и 30081, 15692 соответственно | ALLOW |
-| Prometheus → Grafana, Node Exporter | 3000, 9100 соответственно | ALLOW |
-| Prometheus → экспортёры Nginx, PostgreSQL, Redis | 9113, 9187, 9121 соответственно | ALLOW |
-| Экспортёры → свои сервисы | Nginx 8082, PostgreSQL 5432, Redis 6379 | ALLOW |
+| Prometheus → сервер K3s, два HAProxy | 6443, 8405 | ALLOW |
+| Prometheus → рабочие узлы | 30081, 30083 | ALLOW для метрик API и Nginx |
+| Prometheus → RabbitMQ, Grafana, Node Exporter | 15692, 3000, 9100 | ALLOW |
+| Prometheus → экспортёры PostgreSQL, Redis | 9187, 9121 | ALLOW |
+| Экспортёры → PostgreSQL, Redis | 5432, 6379 | ALLOW для каждого своего сервиса |
 | Graylog → notifications | 8080 | ALLOW для уведомлений |
-| Fluent Bit → Graylog | 1514/TCP | ALLOW для журналов контейнеров Compose |
-| notifications и pod-logs → Graylog | 1514/UDP | ALLOW для квитанций и журналов подов |
+| Fluent Bit → Graylog | 1514/TCP | ALLOW для журналов Compose и подов |
+| notifications и pod-logs → Graylog | 1514/UDP | ALLOW для квитанций и диагностики |
 | Graylog → MongoDB | 27017 | ALLOW |
 | Graylog → OpenSearch | 9200 | ALLOW |
-| Остальные связи между контейнерами на шести мостах | любые | DROP |
+| Остальные связи между контейнерами на семи мостах | любые | DROP |
 
-Матрица описывает действующую политику после `infra/firewall/firewall.sh apply`.
-Проверить её наличие и счётчики можно командой `infra/firewall/firewall.sh status`.
-ARP и ответы установленных соединений разрешены. Чужие мосты пропускаются
-без фильтрации этой таблицей. Остальной трафик проектных мостов учитывается
-DROP-счётчиком и логируется с ограничением частоты. Worker → PostgreSQL/Redis
-не имеет прямого маршрута: это сегментация, а не доказательство срабатывания DROP.
+Таблицу и счётчики после применения правил показывает
+`infra/firewall/firewall.sh status`. Разрешены ARP и ответы установленных
+соединений. Правила проекта пропускают чужие мосты. Остальной трафик
+проектных мостов учитывается DROP-счётчиком и логируется с ограничением частоты.
+Отказ NetworkPolicy внутри K3s может произойти до выхода пакета на мост.
 
 В [сетях мониторинга ИБ](security-monitoring.md) только Graylog
 обращается к обеим системам хранения журналов и настроек. У `security-data`
@@ -67,35 +71,41 @@ DROP-счётчиком и логируется с ограничением ча
 
 ## Границы доверия и потеря связи
 
-Входной Nginx сам отдаёт файлы сайта. Для API он подключается по HTTPS к HAProxy.
-HAProxy проверяет сертификат выбранной реплики API и передаёт запрос
-по HTTPS. Порты подов на хост не опубликованы.
+HAProxy принимает соединения только с адреса хоста `10.10.1.1`
+на виртуальный IP. Он передаёт TLS-поток и адрес клиента через PROXY v2.
+Nginx доверяет этому адресу только при подключении от одного из двух
+балансировщиков. Служебный порт проверки Nginx доступен им отдельно.
 
-На мостах nftables видит исходящий адрес узла K3s. Внутри узла действуют
-[сетевые политики Kubernetes](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
-из `infra/balancing/workloads.yaml`. Для подов в пространстве `default`
-входящие и исходящие соединения по умолчанию закрыты. У Game API есть
-разрешения на обращения к PostgreSQL, Redis и AMQP. На порт 8000 поступают
-запросы HAProxy и Prometheus. `externalTrafficPolicy: Local` сохраняет
-их исходные адреса. Проверки с самого узла разрешены Kubernetes.
+На мостах `data` и `messaging` nftables видит адрес рабочего узла.
+За разграничение прав его подов отвечают [сетевые политики Kubernetes](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+из `infra/balancing/workloads.yaml`. В пространстве `default` действует
+запрет входящих и исходящих соединений по умолчанию. Для worker разрешён
+только выход к трём RabbitMQ. Nginx может обращаться к Game API и Redis.
+Доступ к PostgreSQL, Redis и RabbitMQ одновременно нужен только Game API.
 
-Контейнер K3s остаётся привилегированным. Оба пода работают от UID 10001,
-без токена Kubernetes и дополнительных Linux capabilities. Скрипт
-`infra/balancing/api.sh` подготавливает адрес primary и учётные данные
-приложения в Kubernetes Secret. Шифрование секретов в хранилище K3s включено.
-API проверяет доменные права и обращается к хранилищам; worker получает только
-события. Сетевая доступность не заменяет авторизацию конкретного игрового действия.
+У сервисов с NodePort политика `externalTrafficPolicy: Local` сохраняет
+исходный IP клиента. Порты обслуживает местный под. Nginx обращается к сервису
+на `10.43.0.80:8000`. Если выбранная реплика API находится на другом узле,
+Flannel передаёт пакеты между подами сети `10.42.0.0/16` через VXLAN.
+На мосту `mc-cluster` для этого разрешён UDP 8472 между адресами рабочих
+узлов `10.10.7.3` и `10.10.7.4`. Порт на хосте не публикуется.
 
-Оба узла PostgreSQL принимают подключения Game API с `10.10.2.2` только
-к базе `mini_checkers` под ролью `mini_checkers_api`. Это ограничение задаёт
-`infra/postgres/pg_hba.conf`. Для [подготовки схемы](storage.md#схема-и-владение-данными)
+Три узла K3s работают в привилегированных контейнерах. Поды приложений
+запускаются без прав root, токена Kubernetes и дополнительных Linux
+capabilities. Скрипт `infra/balancing/api.sh` создаёт отдельные Secret
+для трёх приложений и две пары TLS-файлов. В K3s включено шифрование Secret.
+Для регистрации рабочих узлов используется отдельный `K3S_AGENT_TOKEN`.
+
+Оба PostgreSQL принимают подключения Game API с `10.10.2.2` и `10.10.2.11`
+только к базе `mini_checkers` под ролью `mini_checkers_api`. Настройки
+лежат в `infra/postgres/pg_hba.conf`. Для [подготовки схемы](storage.md#схема-и-владение-данными)
 `postgres-init` подключается с отдельного адреса `10.10.2.7`.
 
-Если firewall блокирует API → PostgreSQL, процесс API остаётся живым, но
-readiness и запросы, которым нужна БД, возвращают **503**. Чтение из ещё
-доступного кеша может продолжиться. PostgreSQL при этом может быть исправен:
-причина отказа — потеря необходимой связи. После снятия блокировки клиент БД
-восстанавливает соединение.
+При потере связи с primary процесс API остаётся живым, но его проверка
+готовности возвращает 503. Даже при заполненном кеше чтение партии
+требует проверки версии в PostgreSQL. Если у сервиса нет готовых реплик,
+Nginx может вернуть 502 или 504. После восстановления связи пул БД
+переподключается.
 
 ## Применение и откат правил
 
@@ -152,12 +162,13 @@ CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_firewall_failure.py -v
 
 ## Прикладные ограничения доступа
 
-На входе Nginx проверяет IP TCP-соединения по `frontend/access/clients.conf`.
-После проверок WAF он передаёт запрос в HAProxy по TLS.
-Клиенты за NAT видны под адресом трансляции. Входной Nginx принимает TLS 1.2/1.3.
-У Nginx, HAProxy, Grafana, Graylog и Game API отдельные ключи и сертификаты
-от общего локального CA. Реплики API используют одну сервисную пару.
-Выпуск, замена и отзыв описаны в `infra/tls/README.md`.
+Nginx применяет правила `frontend/access/clients.conf` к адресу клиента,
+который передал HAProxy. Подменить его заголовком `X-Forwarded-For`
+нельзя. TLS 1.2 и 1.3 завершаются на Nginx. Для обращения к Game API
+Nginx открывает отдельное HTTPS-соединение и проверяет сертификат,
+имя сервиса и список отзыва. У сайта, API, Grafana и Graylog свои
+ключи и сертификаты общего локального CA. Выпуск, замена и отзыв
+описаны в `infra/tls/README.md`.
 
 При входе и перезагрузке страницы браузер запрашивает `GET /api/me`
 и показывает доступные действия. Game API заново проверяет ключ и права
@@ -181,7 +192,7 @@ CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_firewall_failure.py -v
 
 ## Правила WAF
 
-Входной Nginx проверяет запросы на порту 8000 по правилам из `frontend/waf/`.
+Оба Nginx проверяют запросы по правилам из `frontend/waf/`.
 Статика и API делят одну квоту на IP независимо от выбранного пода.
 
 | Условие | Ответ |
@@ -190,10 +201,16 @@ CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_firewall_failure.py -v
 | Метод отличается от GET, HEAD, POST или PATCH | 405 |
 | Управление пользователями, ход, сообщение или блокировка без `Content-Type: application/json` | 415 |
 
-Квота хранится в общей памяти входного Nginx. Каждый принятый запрос занимает
-одно место на 60 секунд. Перезапуск контейнера сбрасывает счётчик.
-Внутренняя проверка живости frontend на порту 8081 и проверки HAProxy
-на репликах проходят вне этой квоты.
+Оба Nginx используют общий ключ `waf:{ip}` в Redis. Lua-скрипт атомарно
+удаляет отметки старше 60 секунд, проверяет число остальных и добавляет
+отметку для принятого запроса. Проверка готовности на отдельном порту
+и сбор метрик обходят квоту.
+
+Каждый Nginx также помнит локально запросы, которые принял сам.
+При потере связи с Redis или отказе записи из-за заполненной памяти
+действуют локальные счётчики. В этот период суммарное число допущенных
+запросов с IP может превысить 20. После восстановления связи Nginx снова
+используют общий счётчик. При перезапуске Redis квота сбрасывается.
 
 Открытие потока `GET /api/games/{id}/updates` расходует один запрос.
 Снимки доски и чата приходят в теле этого ответа. Переподключение,
