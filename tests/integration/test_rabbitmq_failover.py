@@ -9,11 +9,20 @@ import re
 import time
 import unittest
 
-from support import (BROKERS, DISRUPTIVE, compose, crashed, create_game, inspect, interruptible,
-                     outbox_empty, queue, stopped, wait_for, worker_events)
+from support import (BROKERS, DISRUPTIVE, api_exec, api_pods, compose, crashed, create_game,
+                     inspect, interruptible, outbox_empty, queue, stopped, wait_for, worker_events)
 
 
 def snapshot(service):
+    if service == "game-api":
+        replicas = {}
+        for pod in api_pods():
+            metadata = pod["metadata"]
+            restarts = pod["status"]["containerStatuses"][0]["restartCount"]
+            replicas[metadata["name"]] = metadata["uid"], restarts
+        if set(replicas) != {"game-api-0", "game-api-1"}:
+            raise RuntimeError("expected two Game API pods")
+        return replicas
     state = inspect(service)
     return state["Id"], state["State"]["StartedAt"], state["RestartCount"]
 
@@ -25,8 +34,9 @@ class RabbitAccess(unittest.TestCase):
         permissions = {row["user"]: (row["configure"], row["write"], row["read"]) for row in rows}
         self.assertEqual(permissions["publisher"], ("^$", "^game[.]events$", "^$"))
         self.assertEqual(permissions["consumer"], ("^$", "^$", "^game[.]events[.]quorum$"))
-        for service, user in (("game-api", "publisher"), ("event-worker", "consumer")):
-            self.assertEqual(compose("exec", "-T", service, "printenv", "RABBITMQ_USER"), user)
+        for pod in ("game-api-0", "game-api-1"):
+            self.assertEqual(api_exec("printenv", "RABBITMQ_USER", pod=pod), "publisher")
+        self.assertEqual(compose("exec", "-T", "event-worker", "printenv", "RABBITMQ_USER"), "consumer")
 
 
 @DISRUPTIVE

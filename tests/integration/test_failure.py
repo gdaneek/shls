@@ -3,18 +3,38 @@
 Остановки сервисов выполняются только при CHECKERS_DISRUPTIVE=1.
 """
 
+import json
 import time
 import unittest
 
-from support import (BROKERS, DISRUPTIVE, compose, create_game, healthy, inspect,
-                     outbox_empty, primary, queue, request, run, sql, stopped, wait_for, worker_events)
+from support import (BROKERS, DISRUPTIVE, api_exec, create_game, healthy, inspect,
+                     kubectl, outbox_empty, primary, queue, ready_api_uids, request, run, sql, stopped,
+                     wait_for, worker_events)
 
 
 @DISRUPTIVE
 class Recovery(unittest.TestCase):
+    def replace_api_pod(self, game):
+        before = ready_api_uids()
+        self.assertEqual(set(before), {"game-api-0", "game-api-1"})
+        start = time.monotonic()
+        kubectl("delete", "pod", "game-api-0", "--wait=false")
+        raw = api_exec("curl", "-fsS", "--max-time", "5",
+                       f"http://127.0.0.1:8000/games/{game}", pod="game-api-1")
+        self.assertEqual(json.loads(raw)["game_id"], game)
+
+        def recovered():
+            current = ready_api_uids()
+            if current.keys() == before.keys() and current["game-api-0"] != before["game-api-0"]:
+                self.assertEqual(current["game-api-1"], before["game-api-1"])
+                return True
+
+        wait_for(recovered, seconds=max(0, 30 - (time.monotonic() - start)))
+        print(f"game-api-0 replaced in {time.monotonic() - start:.2f}s <= 30s")
+
     def restart_process(self, service, seconds):
         before = inspect(service)
-        if service in ("game-api", "event-worker"):
+        if service == "event-worker":
             command = [service, "sh", "-c", "kill -TERM 1"]
         elif service.startswith("postgres"):
             command = ["--user", "postgres", service, "sh", "-c", "kill -QUIT 1"]
@@ -37,7 +57,8 @@ class Recovery(unittest.TestCase):
         game = create_game()["game_id"]
         wait_for(lambda: worker_events(game))
         wait_for(lambda: outbox_empty(game))
-        for service, limit in (("game-api", 30), ("event-worker", 30), ("redis", 30), (primary(), 60), ("rabbitmq", 60)):
+        self.replace_api_pod(game)
+        for service, limit in (("event-worker", 30), ("redis", 30), (primary(), 60), ("rabbitmq", 60)):
             with self.subTest(service=service):
                 self.assertTrue(healthy(service))
                 self.restart_process(service, limit)
@@ -87,7 +108,7 @@ class Recovery(unittest.TestCase):
                     game = create_game()["game_id"]
                     self.assertEqual(sql(f"SELECT count(*) FROM outbox_events WHERE game_id = '{game}'"), "1")
                     if len(nodes) == 3:
-                        self.restart_process("game-api", 30)
+                        self.replace_api_pod(game)
                     else:
                         time.sleep(7)  # Longer than publisher confirm timeout.
                     self.assertEqual(sql(f"SELECT count(*) FROM outbox_events WHERE game_id = '{game}'"), "1")
