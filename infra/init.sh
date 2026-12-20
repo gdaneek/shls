@@ -39,15 +39,19 @@ if [[ "$(value RABBITMQ_PUBLISHER_PASSWORD)" == "$(value RABBITMQ_CONSUMER_PASSW
   echo "Use distinct passwords for the RabbitMQ administrator, publisher and consumer" >&2
   exit 1
 fi
-for role in API EXPORTER MAINTENANCE; do
+redis_passwords=()
+for role in API WAF EXPORTER MAINTENANCE; do
   set_missing "REDIS_${role}_PASSWORD" "$(openssl rand -hex 32)"
+  password=$(value "REDIS_${role}_PASSWORD")
+  for other in "${redis_passwords[@]}"; do
+    if [[ "$password" == "$other" ]]; then
+      echo "Use distinct passwords for Redis clients" >&2
+      exit 1
+    fi
+  done
+  redis_passwords+=("$password")
 done
-if [[ "$(value REDIS_API_PASSWORD)" == "$(value REDIS_EXPORTER_PASSWORD)" ||
-      "$(value REDIS_API_PASSWORD)" == "$(value REDIS_MAINTENANCE_PASSWORD)" ||
-      "$(value REDIS_EXPORTER_PASSWORD)" == "$(value REDIS_MAINTENANCE_PASSWORD)" ]]; then
-  echo "Use distinct passwords for the Redis API, exporter and maintenance users" >&2
-  exit 1
-fi
+unset redis_passwords password other
 set_missing LOCAL_UID "$(id -u)"
 set_missing POSTGRES_EXPORTER_PASSWORD "$(openssl rand -hex 32)"
 set_missing GRAFANA_ADMIN_PASSWORD "$(openssl rand -hex 32)"

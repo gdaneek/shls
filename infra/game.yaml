@@ -190,6 +190,7 @@ services:
       - ./infra/redis/start.sh:/opt/start-redis.sh:ro
     environment:
       REDIS_API_PASSWORD: ${REDIS_API_PASSWORD:?run infra/init.sh first}
+      REDIS_WAF_PASSWORD: ${REDIS_WAF_PASSWORD:?run infra/init.sh first}
       REDIS_EXPORTER_PASSWORD: ${REDIS_EXPORTER_PASSWORD:?run infra/init.sh first}
       REDIS_MAINTENANCE_PASSWORD: ${REDIS_MAINTENANCE_PASSWORD:?run infra/init.sh first}
     networks:
