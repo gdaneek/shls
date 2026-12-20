@@ -16,8 +16,8 @@ from uuid import uuid4
 DEFAULT_STREAM = "000000000000000000000001"
 EVENTS_STREAM = "000000000000000000000002"
 RULES = (
-    ("alert", "Mini Checkers: upstream failure", "(502 OR 504)", 3,
-     "Nginx could not reach the Game API. Check the API health and logs."),
+    ("alert", "Mini Checkers: upstream failure", "(502 OR 503 OR 504)", 3,
+     "Game API is unavailable. Check HAProxy and the API pods."),
     ("warning", "Mini Checkers: WAF rate limit", "429", 2,
      "The WAF limited client requests. Check the client and path in the access log."),
 )
@@ -99,6 +99,13 @@ def configure_input(api):
         "target_field": "http_access", "extractor_config": {"key_prefix": "http_"},
         "condition_type": "none", "condition_value": "",
         "order": 1, "cursor_strategy": "copy", "converters": [],
+    })
+    # Fluent Bit includes the pod directory in its pod_log field.
+    api.save(extractors, "extractors", {
+        "title": "Game API pod", "extractor_type": "regex", "source_field": "message",
+        "target_field": "api_pod", "extractor_config": {"regex_value": r'default_(game-api-[0-9]+)_'},
+        "condition_type": "string", "condition_value": "default_game-api-",
+        "order": 2, "cursor_strategy": "copy", "converters": [],
     })
     return input_id
 
