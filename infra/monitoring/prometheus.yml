@@ -28,8 +28,8 @@ scrape_configs:
     tls_config:
       ca_file: /metrics-reader/ca.crt
       server_name: kubernetes.default.svc
-    static_configs:
-      - targets: ['k3s:6443']
+    file_sd_configs:
+      - files: ['/metrics-reader/k3s.json']
   - job_name: frontend
     static_configs:
       - targets: ['frontend-a-exporter:9113', 'frontend-b-exporter:9113']

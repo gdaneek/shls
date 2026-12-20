@@ -16,8 +16,6 @@ services:
   prometheus:
     <<: *exporter
     image: prom/prometheus:v3.17.0
-    depends_on:
-      k3s: {condition: service_healthy}
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
