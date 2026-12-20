@@ -14,6 +14,7 @@ services:
     depends_on:
       postgres-init: {condition: service_completed_successfully}
     environment:
+      REDIS_API_PASSWORD: ${REDIS_API_PASSWORD:?run infra/init.sh first}
       POSTGRES_API_PASSWORD: ${POSTGRES_API_PASSWORD:?run infra/init.sh first}
       RABBITMQ_PUBLISHER_PASSWORD: ${RABBITMQ_PUBLISHER_PASSWORD:?run infra/init.sh first}
     tmpfs: [/run, /var/run]
