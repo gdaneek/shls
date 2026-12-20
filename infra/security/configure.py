@@ -75,8 +75,10 @@ class Graylog:
         return created["extractor_id"] if key == "extractors" else created["id"]
 
 
-def configure_input(api):
-    input_id = api.save("/system/inputs", "inputs", {
+def configure_inputs(api):
+    # Pod stdout and notification receipts use UDP. The Docker startup burst
+    # needs TCP backpressure when Fluent Bit drains the containers' buffers.
+    udp_id = api.save("/system/inputs", "inputs", {
         "title": "Mini Checkers syslog",
         "type": "org.graylog2.inputs.syslog.udp.SyslogUDPInput", "global": True,
         "configuration": {
@@ -85,7 +87,17 @@ def configure_input(api):
             "store_full_message": False, "expand_structured_data": False,
         },
     })
-    extractors = f"/system/inputs/{input_id}/extractors"
+    tcp_id = api.save("/system/inputs", "inputs", {
+        "title": "Mini Checkers containers",
+        "type": "org.graylog2.inputs.syslog.tcp.SyslogTCPInput", "global": True,
+        "configuration": {
+            "bind_address": "0.0.0.0", "port": 1514, "recv_buffer_size": 1048576,
+            "number_worker_threads": 2, "force_rdns": False, "allow_override_date": True,
+            "store_full_message": False, "expand_structured_data": False,
+            "tls_enable": False, "use_null_delimiter": False, "max_message_size": 65536,
+        },
+    })
+    extractors = f"/system/inputs/{tcp_id}/extractors"
     # Graylog can include the RFC 5424 application name and "-" before the Nginx JSON.
     api.save(extractors, "extractors", {
         "title": "Nginx access payload", "extractor_type": "regex", "source_field": "message",
@@ -101,13 +113,13 @@ def configure_input(api):
         "order": 1, "cursor_strategy": "copy", "converters": [],
     })
     # Fluent Bit includes the pod directory in its pod_log field.
-    api.save(extractors, "extractors", {
+    api.save(f"/system/inputs/{udp_id}/extractors", "extractors", {
         "title": "Game API pod", "extractor_type": "regex", "source_field": "message",
         "target_field": "api_pod", "extractor_config": {"regex_value": r'default_(game-api-[0-9]+)_'},
         "condition_type": "string", "condition_value": "default_game-api-",
         "order": 2, "cursor_strategy": "copy", "converters": [],
     })
-    return input_id
+    return tcp_id
 
 
 def allow_webhooks(api):
@@ -152,9 +164,9 @@ def configure_rules(api, input_id):
 if __name__ == "__main__":
     try:
         graylog = Graylog()
-        syslog_id = configure_input(graylog)
+        syslog_id = configure_inputs(graylog)
         allow_webhooks(graylog)
         configure_rules(graylog, syslog_id)
-        print("Graylog configured: syslog/udp, upstream failure alert, WAF warning.")
+        print("Graylog configured: syslog/tcp and udp, upstream failure alert, WAF warning.")
     except (OSError, http.client.HTTPException, ValueError, RuntimeError) as error:
         sys.exit(str(error))

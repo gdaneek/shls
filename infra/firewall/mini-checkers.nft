@@ -90,6 +90,7 @@ table bridge mini_checkers {
 
     # Docker sends logs from the host. Only traffic between containers crosses forward.
     meta ibrname $SECURITY_BRIDGE ip saddr $GRAYLOG ip daddr $NOTIFICATIONS tcp dport 8080 ct state new counter accept comment "ALLOW Graylog -> notifications"
+    meta ibrname $SECURITY_BRIDGE ip saddr $POD_LOGS ip daddr $GRAYLOG tcp dport 1514 ct state new counter accept comment "ALLOW Fluent Bit -> Graylog"
     meta ibrname $SECURITY_BRIDGE ip saddr { $NOTIFICATIONS, $POD_LOGS } ip daddr $GRAYLOG udp dport 1514 ct state new counter accept comment "ALLOW syslog -> Graylog"
     meta ibrname $LOG_DATA_BRIDGE ip saddr $GRAYLOG_DATA ip daddr $MONGODB tcp dport 27017 ct state new counter accept comment "ALLOW Graylog -> MongoDB"
     meta ibrname $LOG_DATA_BRIDGE ip saddr $GRAYLOG_DATA ip daddr $OPENSEARCH tcp dport 9200 ct state new counter accept comment "ALLOW Graylog -> OpenSearch"
