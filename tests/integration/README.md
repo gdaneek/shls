@@ -15,9 +15,12 @@ GoogleTest. Для них достаточно [сборки C++ и CTest](../..
 Убедитесь, что на каждом из двух рабочих узлов готовы Nginx, Game API и Event Worker.
 Обычные проверки API выполняют `curl` внутри выбранного пода через `kubectl exec`.
 Сквозные проверки проходят через HAProxy, HTTPS и WAF.
+Перед общим запуском подготовьте образ сайта для [проверки WAF](#проверка-waf).
+Вместо сборки можно задать в `CHECKERS_WAF_TEST_IMAGE` имя и тег уже собранного образа.
 
 ```bash
 docker compose exec -T k3s kubectl get pods -o wide
+docker build -t mini-checkers-frontend:latest frontend
 python3 -B -m unittest discover -s tests/integration -p 'test_*.py' -v
 ```
 
@@ -47,9 +50,9 @@ CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_firewall_failure.py -v
 CHECKERS_DISRUPTIVE=1 python3 -B tests/integration/test_captures.py Captures.test_chain_survives_api_restart -v
 ```
 
-`Startup.test_replica_recovery` уменьшает число реплик до одной, проводит ход
-через HTTPS и возвращает вторую реплику. На стенде ход принял `game-api-0`,
-а вернувшийся `game-api-1` прочитал версию 3. В БД сохранился один ход.
+`Startup.test_replica_recovery` оставляет одну реплику API, отправляет ход
+через HTTPS и возвращает вторую реплику. Тест сверяет версию партии
+в потоке зрителя и на вернувшемся поде. В БД должен сохраниться ровно один ход.
 
 `test_postgres_failover.py` требует запущенный на хосте
 [наблюдатель PostgreSQL](../../docs/guide/architecture/reliability.md#postgresql-primary-и-standby).
@@ -157,10 +160,11 @@ docker build -t mini-checkers-frontend:latest frontend
 python3 -B tests/integration/test_waf.py -v
 ```
 
-Тест запускает временные контейнеры в отдельной сети без опубликованных портов.
-Проверяются HTTPS-вход, граница 20 запросов, восстановление квоты через 60 с,
-статусы 405 и 415, локальная раздача сайта и передача запросов `/hello`
-и `/api/*` в тестовый HTTPS-сервер.
+Тест запускает два Nginx, тестовый HTTPS-сервер и Redis в отдельной сети
+без опубликованных портов. Образ `redis:7.4-bookworm` должен быть доступен
+в Docker после запуска проекта. Тест проверяет общую квоту двух Nginx,
+скользящее окно в 60 секунд, работу при отказе Redis, ответы 405 и 415,
+раздачу сайта и передачу запросов `/hello` и `/api/*` в тестовый API.
 
 ## Балансировка и мониторинг
 
@@ -171,9 +175,10 @@ CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monito
 ```
 
 По умолчанию четыре клиента выполняют по три запроса к
-`https://10.10.1.20:8000/api/hello`. На запрос отвечают поды Nginx и Game API. Их имена содержатся
-в заголовках `X-Frontend-Pod` и `X-API-Pod`. Ожидаются 12 успешных ответов и оба пода в
-`reads_by_pod`. Для другого порта задайте `--port`.
+`https://10.10.1.20:8000/api/hello`. Поле `reads_by_pod` показывает число
+ответов каждого Nginx по заголовку `X-Frontend-Pod`. Ожидаются 12 успешных
+ответов и оба веб-пода. Реплику Game API можно определить по заголовку
+`X-API-Pod`. Для другого порта задайте `--port`.
 
 С `--scenario game` и ключом игрока в `CHECKERS_ACCESS_TOKEN` тест создаёт
 партию, читает её и закрывает. Нужны 14 свободных запросов.
@@ -199,7 +204,7 @@ CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monito
 | `test_access.py` | Версии TLS, допуск и отказ по IP, выдача ключей, применение ролей и конкурентная смена прав |
 | `test_bans.py` | Блокировки, решения администратора, технические поражения и таблица лидеров |
 | `test_certificates.py` | Выпуск, замена и отзыв в отдельном временном CA, проверка нового и отозванного сертификатов |
-| `test_edge_failover.py` | Продолжение партии при отказе активного HAProxy и каждого рабочего узла по очереди |
+| `test_edge_failover.py` | Продолжение партии при остановке активного HAProxy, сервера K3s и каждого рабочего узла по очереди |
 | `test_startup.py` | Готовность сервисов, порты, ответы обеих реплик, БД, кеш и quorum. С `CHECKERS_DISRUPTIVE=1` также проверяется возврат реплики. |
 | `test_flows.py` | Запись и чтение партии, кеш, чат, авторизация, конкурентные ходы через разные поды (один 200 и один 409) и события |
 | `test_updates.py` | Публичный HTTPS-поток, интервал обновления и закрытие после окончания партии |
