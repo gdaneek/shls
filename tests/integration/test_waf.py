@@ -56,6 +56,18 @@ class Waf(unittest.TestCase):
         self.assertEqual(headers["X-Test-Origin"], "game-api")
         self.assertEqual(headers["X-Test-Origin-Transport"], "https")
 
+    def test_only_api_calls_reach_the_balancer(self):
+        ip = "127.0.0.3"
+        for path in ("/", "/admin", "/style.css", "/app.js"):
+            with self.subTest(path=path):
+                status, headers = self.request(ip, path)
+                self.assertEqual(status, 200)
+                self.assertIsNone(headers["X-Test-Origin"])
+                self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assert_blocked(self.request(ip, "/games"), 404)
+        for path in ("/hello", "/api/hello", "/api/games"):
+            self.assert_proxied(self.request(ip, path))
+
     def test_methods(self):
         self.assert_blocked(self.request("127.0.0.2", "/hello", method="OPTIONS"), 405)
         self.assert_proxied(self.request("127.0.0.2", "/hello"))
