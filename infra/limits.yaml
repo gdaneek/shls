@@ -26,6 +26,8 @@ services:
   postgres-exporter: *small
   postgres-standby-exporter: *small
   redis-exporter: *small
+  mongodb-exporter: *small
+  opensearch-exporter: *small
 
   mongodb: {cpus: 1, mem_limit: 768m}
   opensearch: {cpus: 2, mem_limit: 2560m}

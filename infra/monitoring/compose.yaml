@@ -35,6 +35,7 @@ services:
       monitoring: {ipv4_address: 10.10.4.2}
       public: {ipv4_address: 10.10.1.5}
       messaging: {ipv4_address: 10.10.3.7}
+      security: {ipv4_address: 10.10.5.5}
 
   grafana:
     <<: *exporter
@@ -121,6 +122,28 @@ services:
     networks:
       monitoring: {ipv4_address: 10.10.4.12}
       data: {ipv4_address: 10.10.2.10}
+
+  mongodb-exporter:
+    <<: *exporter
+    image: percona/mongodb_exporter:0.56.0
+    command:
+      - --mongodb.uri=mongodb://mongodb:27017
+      - --web.listen-address=10.10.4.13:9216
+      - --log.level=info
+      - --collector.diagnosticdata
+    networks:
+      monitoring: {ipv4_address: 10.10.4.13}
+      security-data: {ipv4_address: 10.10.6.5}
+
+  opensearch-exporter:
+    <<: *exporter
+    image: prometheuscommunity/elasticsearch-exporter:v1.11.0
+    command:
+      - --es.uri=http://opensearch:9200
+      - --web.listen-address=10.10.4.14:9114
+    networks:
+      monitoring: {ipv4_address: 10.10.4.14}
+      security-data: {ipv4_address: 10.10.6.6}
 
 networks:
   monitoring:

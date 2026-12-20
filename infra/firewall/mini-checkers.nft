@@ -38,6 +38,7 @@ define GRAFANA = 10.10.4.3
 define GRAYLOG = 10.10.5.2
 define NOTIFICATIONS = 10.10.5.3
 define POD_LOGS = 10.10.5.4
+define PROMETHEUS_SECURITY = 10.10.5.5
 define GRAYLOG_DATA = 10.10.6.2
 define MONGODB = 10.10.6.3
 define OPENSEARCH = 10.10.6.4
@@ -89,6 +90,11 @@ table bridge mini_checkers {
     meta ibrname $MONITOR_BRIDGE ip saddr $PROMETHEUS ip daddr 10.10.4.4 tcp dport 9100 ct state new counter accept comment "ALLOW Prometheus -> Linux metrics"
     meta ibrname $MONITOR_BRIDGE ip saddr $PROMETHEUS ip daddr { 10.10.4.10, 10.10.4.11 } tcp dport 9187 ct state new counter accept comment "ALLOW Prometheus -> postgres exporters"
     meta ibrname $MONITOR_BRIDGE ip saddr $PROMETHEUS ip daddr 10.10.4.12 tcp dport 9121 ct state new counter accept comment "ALLOW Prometheus -> redis exporter"
+    meta ibrname $MONITOR_BRIDGE ip saddr $PROMETHEUS ip daddr 10.10.4.13 tcp dport 9216 ct state new counter accept comment "ALLOW Prometheus -> mongodb exporter"
+    meta ibrname $MONITOR_BRIDGE ip saddr $PROMETHEUS ip daddr 10.10.4.14 tcp dport 9114 ct state new counter accept comment "ALLOW Prometheus -> opensearch exporter"
+    meta ibrname $SECURITY_BRIDGE ip saddr $PROMETHEUS_SECURITY ip daddr $GRAYLOG tcp dport 9833 ct state new counter accept comment "ALLOW Prometheus -> Graylog metrics"
+    meta ibrname $LOG_DATA_BRIDGE ip saddr 10.10.6.5 ip daddr $MONGODB tcp dport 27017 ct state new counter accept comment "ALLOW exporter -> MongoDB"
+    meta ibrname $LOG_DATA_BRIDGE ip saddr 10.10.6.6 ip daddr $OPENSEARCH tcp dport 9200 ct state new counter accept comment "ALLOW exporter -> OpenSearch"
 
     # Docker sends logs from the host. Only traffic between containers crosses forward.
     meta ibrname $SECURITY_BRIDGE ip saddr $GRAYLOG ip daddr $NOTIFICATIONS tcp dport 8080 ct state new counter accept comment "ALLOW Graylog -> notifications"
