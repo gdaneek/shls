@@ -80,3 +80,4 @@ if [[ ! -s "$images/pause.tar" ]]; then
   docker image save -o "$images/pause.tar" "$pause"
 fi
 infra/balancing/build-api.sh
+infra/postgres/install-watch.sh
