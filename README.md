@@ -16,8 +16,8 @@ Mini Checkers — шашки для двоих в браузере. Можно �
 ## Быстрый старт
 
 Для локального запуска нужны Linux, Docker Engine с Compose, `nftables`,
-`sudo`, `flock` и `openssl`. Compose запускает узел K3s в привилегированном
-контейнере. [Требования и проверка запуска](https://gdaneek.github.io/shls/development/setup.html).
+`sudo`, `flock` и `openssl`. Compose запускает три узла K3s в привилегированных
+контейнерах. [Требования и проверка запуска](https://gdaneek.github.io/shls/development/setup.html).
 
 Запустите игру из корня проекта.
 
@@ -28,11 +28,11 @@ docker compose up --build -d --wait --wait-timeout 300
 ```
 
 Добавьте `.local/tls/ca.crt` в доверенные центры сертификации тестового
-профиля браузера и откройте [https://localhost:8000/](https://localhost:8000/).
+профиля браузера и откройте [https://10.10.1.20:8000/](https://10.10.1.20:8000/).
 
 Если администратора ещё нет, создайте его командой
 `infra/postgres/bootstrap-admin.sh admin`. Сохраните выданный ключ,
-войдите с ним в [панель управления](https://localhost:8000/admin)
+войдите с ним в [панель управления](https://10.10.1.20:8000/admin)
 и создайте двух пользователей с ролью **«Игрок»**. Каждый ключ показывается один раз.
 
 ## Как играть
