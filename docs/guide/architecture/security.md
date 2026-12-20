@@ -11,9 +11,9 @@ K3s, метрик и журналов. Правила для семи мосто
 | `public` / `mc-public` | `10.10.1.0/24` | Prometheus `.5`, Grafana `.7`, пары HAProxy и Keepalived `.8` и `.13`, рабочие узлы `.9` и `.10`, виртуальный IP `.20` |
 | `data` / `mc-data` | `10.10.2.0/24` | Рабочие узлы `.2` и `.11`, PostgreSQL `.3` и `.5`, Redis `.4`, postgres-maintenance `.6`, postgres-init `.7`, экспортёры PostgreSQL `.8` и `.9`, Redis Exporter `.10` |
 | `messaging` / `mc-msg` | `10.10.3.0/24` | Рабочие узлы `.2` и `.8`, RabbitMQ `.3`, `.5` и `.6`, Prometheus `.7` |
-| `monitoring` / `mc-monitor` | `10.10.4.0/24` | Prometheus `.2`, Grafana `.3`, Node Exporter `.4`, сервер K3s `.5`, экспортёры PostgreSQL `.10` и `.11`, Redis Exporter `.12` |
-| `security` / `mc-security` | `10.10.5.0/24` | Graylog `.2`, notifications `.3`, Fluent Bit (`pod-logs`) `.4` |
-| `security-data` / `mc-sec-data` | `10.10.6.0/24` | Graylog `.2`, MongoDB `.3`, OpenSearch `.4` |
+| `monitoring` / `mc-monitor` | `10.10.4.0/24` | Prometheus `.2`, Grafana `.3`, Node Exporter `.4`, сервер K3s `.5`, экспортёры PostgreSQL `.10` и `.11`, Redis Exporter `.12`, экспортёры MongoDB `.13` и OpenSearch `.14` |
+| `security` / `mc-security` | `10.10.5.0/24` | Graylog `.2`, notifications `.3`, Fluent Bit (`pod-logs`) `.4`, Prometheus `.5` |
+| `security-data` / `mc-sec-data` | `10.10.6.0/24` | Graylog `.2`, MongoDB `.3`, OpenSearch `.4`, экспортёры MongoDB `.5` и OpenSearch `.6` |
 | `cluster` / `mc-cluster` | `10.10.7.0/24` | Сервер K3s `.2`, рабочие узлы `.3` и `.4` |
 
 Сети `data`, `messaging`, `monitoring`, `security-data` и `cluster` внутренние.
@@ -44,6 +44,10 @@ Docker публикует на `127.0.0.1` только [Grafana](monitoring.md)
 | Prometheus → RabbitMQ, Grafana, Node Exporter | 15692, 3000, 9100 | ALLOW |
 | Prometheus → экспортёры PostgreSQL, Redis | 9187, 9121 | ALLOW |
 | Экспортёры → PostgreSQL, Redis | 5432, 6379 | ALLOW для каждого своего сервиса |
+| Prometheus → Graylog | 9833 | ALLOW для метрик |
+| Prometheus → экспортёры MongoDB, OpenSearch | 9216, 9114 | ALLOW |
+| Экспортёр MongoDB → MongoDB | 27017 | ALLOW |
+| Экспортёр OpenSearch → OpenSearch | 9200 | ALLOW |
 | Graylog → notifications | 8080 | ALLOW для уведомлений |
 | Fluent Bit → Graylog | 1514/TCP | ALLOW для журналов Compose и подов |
 | notifications и pod-logs → Graylog | 1514/UDP | ALLOW для квитанций и диагностики |
@@ -58,7 +62,8 @@ Docker публикует на `127.0.0.1` только [Grafana](monitoring.md)
 Отказ NetworkPolicy внутри K3s может произойти до выхода пакета на мост.
 
 В [сетях мониторинга ИБ](security-monitoring.md) только Graylog
-обращается к обеим системам хранения журналов и настроек. У `security-data`
+обращается к обеим системам хранения. Каждый экспортёр имеет доступ
+только к своему хранилищу. У `security-data`
 включён [режим isolated](https://docs.docker.com/engine/network/port-publishing/#gateway-modes),
 поэтому мосту не назначается адрес на хосте. MongoDB и OpenSearch
 не могут устанавливать соединения друг с другом.

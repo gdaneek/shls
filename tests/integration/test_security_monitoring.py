@@ -52,6 +52,7 @@ class SecurityMonitoring(unittest.TestCase):
         services = set(SERVICES) | {"prometheus", "grafana", "node-exporter",
                                     "postgres-exporter", "postgres-standby-exporter", "redis-exporter",
                                     "graylog", "mongodb", "opensearch", "notifications",
+                                    "mongodb-exporter", "opensearch-exporter",
                                     "haproxy", "haproxy-backup", "keepalived", "keepalived-backup",
                                     "k3s", "k3s-a", "k3s-b", "pod-logs"}
         running = dict(line.split() for line in compose("ps", "--format", "{{.Service}} {{.Name}}").splitlines())

@@ -43,3 +43,5 @@ services:
   postgres-exporter: *source
   postgres-standby-exporter: *source
   redis-exporter: *source
+  mongodb-exporter: *source
+  opensearch-exporter: *source

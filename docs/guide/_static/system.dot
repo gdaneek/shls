@@ -52,7 +52,7 @@ digraph MiniCheckers {
     node [fillcolor="#edf7f5"];
     grafana [label="Grafana  ·  .3"];
     prom [label="Prometheus  ·  .2\nметрики каждые 15 с"];
-    exporters [label="Linux, PostgreSQL × 2, Redis\nэкспортёры .4, .10, .11, .12"];
+    exporters [label="Linux, PostgreSQL × 2, Redis\nMongoDB, OpenSearch\nэкспортёры .4, .10–.14"];
     grafana -> prom [label="PromQL"];
     prom -> exporters;
   }
@@ -87,5 +87,7 @@ digraph MiniCheckers {
   graylog -> {mongo search} [minlen=3];
   prom -> agents [label=":30081, :30083",style=dashed, constraint=false];
   prom -> balancer [style=dashed, constraint=false];
+  prom -> graylog [label=":9833",style=dashed,constraint=false];
+  exporters -> {mongo search} [style=dashed,constraint=false];
   prom -> mq [style=dashed, constraint=false];
 }
