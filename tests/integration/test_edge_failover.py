@@ -1,10 +1,10 @@
-"""При остановке активного HAProxy партия продолжается по тому же HTTPS-адресу."""
+"""Проверяет продолжение партии при отказе HAProxy или одного узла K3s."""
 
 import time
 import unittest
 from urllib.parse import urlsplit
 
-from support import (DISRUPTIVE, api_pods, compose, joined_game, public_url, ready_api_uids,
+from support import (DISRUPTIVE, api_pods, compose, healthy, joined_game, public_url, ready_api_uids,
                      redis, request, sql, stopped, wait_for, worker_events)
 
 
@@ -15,6 +15,21 @@ def owns_address(service):
 
 @DISRUPTIVE
 class EdgeFailover(unittest.TestCase):
+    def test_continue_game_without_control_plane(self):
+        game, white, _ = joined_game()
+        self.addCleanup(redis, "DEL", f"game:{game}")
+        self.addCleanup(sql, f"DELETE FROM games WHERE id = '{game}'")
+        path = f"/games/{game}"
+        pods = ready_api_uids()
+        with stopped("k3s"):
+            move = {"from": [5, 0], "to": [4, 1]}
+            status, _, state = request("POST", path + "/moves", white, move, via_frontend=True)
+            self.assertEqual((status, state["version"]), (200, 3))
+            self.assertEqual(request("GET", path, via_frontend=True)[2]["version"], 3)
+        wait_for(lambda: healthy("k3s") and ready_api_uids() == pods, seconds=90, interval=2)
+        self.assertEqual(sql(f"SELECT count(*) FROM moves WHERE game_id = '{game}'"), "1")
+        wait_for(lambda: worker_events(game, "move.made"), seconds=30)
+
     def test_continue_game_on_backup(self):
         wait_for(lambda: owns_address("keepalived") and not owns_address("keepalived-backup"))
         game, white, _ = joined_game()
@@ -32,7 +47,6 @@ class EdgeFailover(unittest.TestCase):
         wait_for(lambda: owns_address("keepalived") and not owns_address("keepalived-backup"))
         self.assertEqual(request("GET", path, via_frontend=True)[2]["version"], 3)
         self.assertEqual(sql(f"SELECT count(*) FROM moves WHERE game_id = '{game}'"), "1")
-
 
     def test_continue_game_without_one_worker_node(self):
         for node in ("a", "b"):
@@ -57,9 +71,14 @@ class EdgeFailover(unittest.TestCase):
                     elapsed = time.monotonic() - start
                     self.assertLessEqual(elapsed, 60)
                     print(f"checkers-{node} stopped, move on {survivor} in {elapsed:.2f}s")
-                wait_for(lambda: len(ready_api_uids()) == 2, seconds=90)
-                for pod in ready_api_uids():
-                    self.assertEqual(request("GET", path, pod=pod)[2]["version"], 3)
+                # The control plane can still report Ready while kubelet is restarting.
+                def recovered():
+                    pods = ready_api_uids()
+                    return (len(pods) == 2 and healthy("k3s-" + node)
+                            and all(request("GET", path, pod=pod)[2]["version"] == 3 for pod in pods)
+                            and healthy("event-worker") and healthy("frontend"))
+
+                wait_for(recovered, seconds=90, interval=2)
                 self.assertEqual(sql(f"SELECT count(*) FROM moves WHERE game_id = '{game}'"), "1")
                 wait_for(lambda: worker_events(game, "move.made"), seconds=30)
 
