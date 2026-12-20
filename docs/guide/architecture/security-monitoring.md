@@ -25,18 +25,6 @@ syslog, извлечение полей Nginx и подов Game API, а так�
 командой `sysctl vm.max_map_count`. Документация OpenSearch указывает
 значение 262144 или выше. [Настройки OpenSearch](https://docs.opensearch.org/2.19/install-and-configure/install-opensearch/index/#important-settings)
 
-Если VPN блокирует опубликованный порт Docker, задайте в `.env`
-`GRAYLOG_HTTP_EXTERNAL_URI=https://localhost:19000/` до запуска Graylog.
-После изменения параметра выполните `docker compose up -d --wait --wait-timeout 300`.
-В отдельном терминале с установленным `socat` откройте локальный TLS-туннель.
-
-```bash
-socat TCP-LISTEN:19000,bind=127.0.0.1,reuseaddr,fork 'EXEC:docker compose exec -T notifications nc graylog 9000'
-```
-
-Для браузера используйте `https://localhost:19000`, а в терминале настройки
-и проверок задайте `GRAYLOG_URL=https://localhost:19000` и `GRAYLOG_ADMIN_PASSWORD`.
-
 ## Что видно на стенде
 
 У строки Nginx Graylog сначала отделяет JSON от префикса syslog, затем
@@ -68,12 +56,16 @@ CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monito
 
 ## Откуда приходят записи
 
-Драйвер Docker syslog передаёт записи на `10.10.5.2:1514/udp` в сети
-`security`. Порт syslog не публикуется на хосте. Первые UDP-сообщения
-могут потеряться, если сервисы уже запустились, а Graylog ещё не принимает
-записи. При первом запуске в поиске могут отсутствовать сервисы,
-которые пишут только при старте. Для диагностики используйте
-`docker compose logs postgres-init rabbitmq-init graylog-setup`.
+Пока Graylog запускается, [драйвер Docker Fluentd](https://docs.docker.com/engine/logging/drivers/fluentd/)
+хранит в памяти до 4096 сообщений на контейнер. Подключение асинхронное,
+поэтому игра не ждёт систему журналирования. После настройки Graylog
+контейнер `pod-logs` принимает эти записи на `10.10.5.4:24224/tcp`.
+Fluent Bit передаёт их в Graylog по syslog на `10.10.5.2:1514/udp`,
+сохраняя имя контейнера. Оба порта доступны только внутри стенда.
+
+При переполнении буфера, остановке источника до отправки или потере
+UDP-пакета сообщение может не попасть в индекс. Вывод разовых задач
+доступен через `docker compose logs postgres-init rabbitmq-init graylog-setup`.
 
 Nginx в сервисе `notifications`
 принимает уведомления по HTTP и отправляет копию журнала доставки в Graylog.

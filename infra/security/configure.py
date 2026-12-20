@@ -90,7 +90,7 @@ def configure_input(api):
     api.save(extractors, "extractors", {
         "title": "Nginx access payload", "extractor_type": "regex", "source_field": "message",
         "target_field": "nginx_access_json",
-        "extractor_config": {"regex_value": r'^\s*(?:[^\s{}]+ - )?(\{"event":"http_access",.*\})\s*$'},
+        "extractor_config": {"regex_value": r'^\s*(?:[^\s{}]+ - )?\uFEFF?(\{"event":"http_access",.*\})\s*$'},
         "condition_type": "string", "condition_value": '"event":"http_access"',
         "order": 0, "cursor_strategy": "copy", "converters": [],
     })

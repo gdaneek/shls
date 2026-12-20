@@ -69,9 +69,11 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    network_mode: none
+    networks:
+      security: {ipv4_address: 10.10.5.4}
     volumes:
       - ./infra/balancing/pod-logs.conf:/fluent-bit/etc/checkers.conf:ro
+      - ./infra/balancing/docker-parser.conf:/fluent-bit/etc/docker-parser.conf:ro
       - pod-logs:/var/log/pods:ro
       - log-offsets:/var/lib/fluent-bit
 
