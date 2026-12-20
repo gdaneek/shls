@@ -1,8 +1,9 @@
-"""Проверяет аварийное завершение PostgreSQL primary и управляемое переключение на standby.
+"""Проверяет автоматическое переключение после аварийного завершения PostgreSQL primary.
 Проверяет чтение и запись после переключения, очистку кеша и возврат старого узла через pg_rewind.
 Запуск с CHECKERS_DISRUPTIVE=1 меняет роли узлов и адрес базы в конфигурации.
 """
 
+import fcntl
 import time
 import unittest
 
@@ -12,6 +13,23 @@ from support import (DISRUPTIVE, ROOT, compose, inspect, interruptible, joined_g
 
 @DISRUPTIVE
 class PostgresFailover(unittest.TestCase):
+    def wait_for_supervisor(self, old, candidate):
+        directory = ROOT / ".local/security"
+        expected = [inspect(old)["Id"], inspect(candidate)["Id"]]
+
+        def watching_pair():
+            try:
+                with (directory / "postgres-watch.lock").open() as lock:
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        return (directory / "postgres.ready").read_text().split() == expected
+            except FileNotFoundError:
+                return False
+            return False
+
+        wait_for(watching_pair, seconds=20)
+
     def test_primary_crash_promotion_and_rejoin(self):
         old = primary()
         candidate = "postgres-standby" if old == "postgres" else "postgres"
@@ -30,6 +48,8 @@ class PostgresFailover(unittest.TestCase):
                 self.assertEqual(redis("SET", sentinel, "preserve", user="maintenance"), "OK")
                 self.assertEqual(request("GET", f"/games/{game}")[0], 200)
                 run(str(ROOT / "infra/backups/backup.sh"), env={"BACKUP_COPY_MOUNT": ""}, timeout=300)
+                # Never stop the primary on a demo without an armed supervisor.
+                self.wait_for_supervisor(old, candidate)
                 old_id = inspect(old)["Id"]
                 run("docker", "update", "--restart=no", old_id)
                 start = time.monotonic()
@@ -37,12 +57,15 @@ class PostgresFailover(unittest.TestCase):
                 state = inspect(old)["State"]
                 self.assertFalse(state["Running"])
                 self.assertEqual(state["ExitCode"], 137)
-                # These are the operational tools under test, not shell test wrappers.
-                run(str(ROOT / "infra/postgres/promote-postgres.sh"), candidate, timeout=120)
-                wait_for(lambda: request("GET", "/health/ready")[0] == 200, seconds=60)
+                # The test only observes promotion. The host supervisor must do all the work.
+                pending = ROOT / ".local/security/postgres.pending"
+                wait_for(lambda: f"POSTGRES_PRIMARY_HOST={candidate}" in (ROOT / ".env").read_text().splitlines()
+                         and not pending.exists(), seconds=55, interval=1)
+                self.assertEqual(request("GET", "/health/ready")[0], 200)
                 self.assertEqual(primary(), candidate)
                 self.assertEqual(request("GET", "/health/ready", pod="game-api-1")[0], 200)
                 self.assertFalse(inspect(old)["State"]["Running"])
+                self.assertEqual(inspect(old)["HostConfig"]["RestartPolicy"]["Name"], "no")
                 self.assertEqual(redis("GET", sentinel, user="maintenance"), "preserve")
                 self.assertEqual(redis("EXISTS", f"game:{game}", user="maintenance"), "0")
                 status, headers, state = request("GET", f"/games/{game}")

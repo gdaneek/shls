@@ -47,6 +47,7 @@ class FirewallFailure(unittest.TestCase):
                 if nft("list", "table", "bridge", table, check=False).returncode == 0:
                     nft("delete", "table", "bridge", table)
         wait_for(lambda: request("GET", "/health/ready")[0] == 200, seconds=30)
+        self.assertEqual(primary(), node)
         self.assertEqual(request("GET", f"/games/{game}")[0], 200)
         self.assertEqual(nft("-s", "list", "table", "bridge", "mini_checkers").stdout, before)
         print("HTTP 200 -> 503 -> 200; DROP observed; original firewall policy unchanged")

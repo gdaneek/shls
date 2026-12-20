@@ -96,6 +96,7 @@ class Recovery(unittest.TestCase):
             self.assertEqual(request("GET", "/health/ready")[0], 503)
             self.assertEqual(request("POST", "/games")[0], 503)
         wait_for(lambda: healthy(node), seconds=60)
+        self.assertEqual(primary(), node)
         wait_for(lambda: request("GET", "/health/ready")[0] == 200, seconds=30)
         self.assertEqual(sql(f"SELECT status FROM games WHERE id = '{game}'"), "finished")
 
