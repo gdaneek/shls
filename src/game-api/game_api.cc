@@ -330,7 +330,7 @@ Task<GameApi::Response> GameApi::GetGame(std::string raw_game_id) {
       // missed invalidation. The prefix stays private to the cache.
       const bool snapshot = value.size() > 9 && value[8] == ':' && !pending;
       const auto state = snapshot ? ParseJson(value.substr(9)) : Json::Value();
-      if (state["messages"].isArray() && state["recent_moves"].isArray() &&
+      if (state.isObject() && state["messages"].isArray() && state["recent_moves"].isArray() &&
           state["players"].isObject() &&
           state.get("rules_version", 0).asInt() == kRulesVersion) {
         const auto current = co_await db_->execSqlCoro(

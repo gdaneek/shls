@@ -48,13 +48,15 @@ int main() {
   // Container logs are read through a pipe; flush every line.
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
 
+  // A pending TCP handshake can outlive a primary switch. Bound kernel
+  // retries too: libpq connect_timeout alone does not stop an async poll.
   const std::string pg_connection =
       "host=" + PgQuote(Env("POSTGRES_HOST", "postgres")) +
       " port=" + PgQuote(Env("POSTGRES_PORT", "5432")) +
       " dbname=" + PgQuote(Env("POSTGRES_DB", "mini_checkers")) +
       " user=" + PgQuote(RequiredEnv("POSTGRES_USER")) +
       " password=" + PgQuote(RequiredEnv("POSTGRES_PASSWORD")) +
-      " connect_timeout=5 target_session_attrs=read-write application_name=game-api";
+      " connect_timeout=5 tcp_user_timeout=4000 target_session_attrs=read-write application_name=game-api";
   auto db = drogon::orm::DbClient::newPgClient(pg_connection, 2);
   db->setTimeout(5.0);
 

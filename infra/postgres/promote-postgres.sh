@@ -83,7 +83,7 @@ if grep -q '^POSTGRES_PRIMARY_HOST=' .env; then
 else
   printf '\nPOSTGRES_PRIMARY_HOST=%s\n' "$candidate" >> .env
 fi
-# The clients reconnect independently. Cached snapshots carry the old WAL
-# timeline, so even a disconnected cache is safe to reuse after promotion.
+# Only the Service endpoint changes. Leave the promotion pending until K3s accepts it.
+timeout 15 docker compose exec -T k3s sh /opt/primary.sh "$candidate"
 rm -f "$pending"
 echo "Primary: $candidate; $old is stopped and fenced. Rejoin it before normal compose up."

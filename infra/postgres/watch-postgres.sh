@@ -55,8 +55,13 @@ check_pair() {
     fi
     # Failure to run SQL (e.g. too many clients) alone must not stop a server.
     local rc=0
-    timeout 4 docker exec "$old" pg_isready -qt 2 -U mini_checkers -d mini_checkers || rc=$?
-    [[ $rc == 2 ]] || return 1
+    timeout 4 docker exec "$old" pg_isready -qt 2 -U mini_checkers -d mini_checkers 2>/dev/null || rc=$?
+    if [[ $rc != 2 ]]; then
+      # It can exit between the Compose snapshot and the socket probe.
+      # Count a confirmed crash of this exact container, never a Docker error.
+      state=$(timeout 4 docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$old") || return 1
+      [[ $state == "restarting "* || $state =~ ^exited\ [1-9][0-9]*$ ]] || return 1
+    fi
   elif [[ $status != restarting && ! ( $status == exited && $code != 0 ) ]]; then
     return 1
   fi

@@ -8,7 +8,7 @@ import time
 import unittest
 
 from support import (DISRUPTIVE, ROOT, compose, inspect, interruptible, joined_game,
-                     primary, ready_api_uids, redis, request, run, sql, wait_for)
+                     outbox_empty, primary, ready_api_uids, redis, request, run, sql, wait_for)
 
 
 @DISRUPTIVE
@@ -46,6 +46,7 @@ class PostgresFailover(unittest.TestCase):
         with interruptible():
             try:
                 self.assertEqual(redis("SET", sentinel, "preserve", user="maintenance"), "OK")
+                wait_for(lambda: outbox_empty(game))
                 self.assertEqual(request("GET", f"/games/{game}")[0], 200)
                 run(str(ROOT / "infra/backups/backup.sh"), env={"BACKUP_COPY_MOUNT": ""}, timeout=300)
                 # Never stop the primary on a demo without an armed supervisor.
