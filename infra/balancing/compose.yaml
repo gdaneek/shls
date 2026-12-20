@@ -14,7 +14,6 @@ services:
     depends_on:
       postgres-init: {condition: service_completed_successfully}
     environment:
-      POSTGRES_PRIMARY_HOST: ${POSTGRES_PRIMARY_HOST:-postgres}
       POSTGRES_API_PASSWORD: ${POSTGRES_API_PASSWORD:?run infra/init.sh first}
       RABBITMQ_PUBLISHER_PASSWORD: ${RABBITMQ_PUBLISHER_PASSWORD:?run infra/init.sh first}
     tmpfs: [/run, /var/run]
@@ -28,7 +27,8 @@ services:
       - metrics-reader:/metrics-reader
       - pod-logs:/var/log/pods
     post_start:
-      - command: ["timeout", "120", "sh", "/opt/api.sh"]
+      # Resolve the current primary on each Compose start, including after promotion.
+      - command: ["timeout", "120", "sh", "/opt/api.sh", "${POSTGRES_PRIMARY_HOST:-postgres}"]
       - command: ["timeout", "120", "sh", "/opt/monitoring.sh"]
     networks:
       public: {ipv4_address: 10.10.1.4}

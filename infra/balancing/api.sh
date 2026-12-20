@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run inside the K3s node. Only the two application passwords reach the pods.
-set -eu
-case "${1:-$POSTGRES_PRIMARY_HOST}" in
+set -eu -o pipefail
+case "$1" in
     postgres) primary=10.10.2.3 ;;
     postgres-standby) primary=10.10.2.5 ;;
     *) echo 'Invalid PostgreSQL primary' >&2; exit 1 ;;

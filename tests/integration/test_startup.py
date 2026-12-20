@@ -21,7 +21,7 @@ class Startup(unittest.TestCase):
             config = compose("config", "--format", "json", env={"POSTGRES_PRIMARY_HOST": node})
             services = json.loads(config)["services"]
             api = services["k3s"]
-            self.assertEqual(api["environment"]["POSTGRES_PRIMARY_HOST"], node)
+            self.assertEqual(api["post_start"][0]["command"][-1], node)
             for name in ("prometheus", "grafana", "frontend", node):
                 self.assertFalse(services[name].get("depends_on"), name)
             self.assertEqual(set(api["depends_on"]), {"postgres-init"})
