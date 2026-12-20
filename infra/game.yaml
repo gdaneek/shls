@@ -37,73 +37,6 @@ x-rabbitmq-node: &rabbitmq-node
     retries: 10
 
 services:
-  frontend:
-    <<: *restricted
-    build: ./frontend
-    image: mini-checkers-frontend:latest
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:${API_PORT:-8000}:8080"
-    volumes:
-      - type: bind
-        source: ./.local/tls/frontend/server.crt
-        target: /etc/mini-checkers/tls/server.crt
-        read_only: true
-        bind: {create_host_path: false}
-      - type: bind
-        source: ./.local/tls/frontend/server.key
-        target: /etc/mini-checkers/tls/server.key
-        read_only: true
-        bind: {create_host_path: false}
-      - type: bind
-        source: ./.local/tls/ca.crl
-        target: /etc/mini-checkers/ca.crl
-        read_only: true
-        bind: {create_host_path: false}
-      - type: bind
-        source: ./.local/tls/ca.crt
-        target: /etc/mini-checkers/ca.crt
-        read_only: true
-        bind: {create_host_path: false}
-      - type: bind
-        source: ${FRONTEND_ACL_DIR:-./frontend/access}
-        target: /etc/nginx/mini-checkers/access
-        read_only: true
-        bind: {create_host_path: false}
-    networks:
-      public:
-        ipv4_address: 10.10.1.3
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8081/health/live"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-
-  event-worker:
-    <<: *restricted
-    restart: unless-stopped
-    stop_grace_period: 20s
-    build:
-      context: .
-      target: event-worker
-    image: mini-checkers-event-worker:latest
-    environment:
-      RABBITMQ_HOST: rabbitmq,rabbitmq-2,rabbitmq-3
-      EVENTS_QUEUE: game.events.quorum
-      RABBITMQ_USER: consumer
-      RABBITMQ_PASSWORD: ${RABBITMQ_CONSUMER_PASSWORD:?run infra/init.sh first}
-    networks:
-      messaging:
-        ipv4_address: 10.10.3.4
-    depends_on:
-      rabbitmq-init: {condition: service_completed_successfully}
-    healthcheck:
-      test: ["CMD", "/usr/local/bin/event-worker", "--healthcheck"]
-      interval: 5s
-      timeout: 3s
-      retries: 3
-      start_period: 20s
-
   postgres:
     restart: unless-stopped
     stop_grace_period: 30s
@@ -271,6 +204,7 @@ networks:
       config:
         - subnet: 10.10.1.0/24
           gateway: 10.10.1.1
+          aux_addresses: {ingress: 10.10.1.20}
   data:
     internal: true
     driver_opts:

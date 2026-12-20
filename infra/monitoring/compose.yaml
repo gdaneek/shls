@@ -84,13 +84,6 @@ services:
     networks:
       monitoring: {ipv4_address: 10.10.4.4}
 
-  nginx-exporter:
-    <<: *exporter
-    image: nginx/nginx-prometheus-exporter:1.5.1
-    command: [--nginx.scrape-uri=http://frontend:8082/stub_status]
-    networks:
-      public: {ipv4_address: 10.10.1.6}
-
   postgres:
     environment: &monitor-secret
       POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?set POSTGRES_EXPORTER_PASSWORD in .env}

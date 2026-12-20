@@ -17,10 +17,10 @@ scrape_configs:
       - targets: ['node-exporter:9100']
   - job_name: nginx
     static_configs:
-      - targets: ['nginx-exporter:9113']
+      - targets: ['10.10.1.9:30083', '10.10.1.10:30083']
   - job_name: haproxy
     static_configs:
-      - targets: ['haproxy:8405']
+      - targets: ['10.10.1.8:8405', '10.10.1.13:8405']
   - job_name: k3s
     scheme: https
     authorization:
@@ -45,8 +45,5 @@ scrape_configs:
       ca_file: /etc/prometheus/ca.crt
       server_name: game-api
     static_configs:
-      # Each NodePort points to one StatefulSet pod. Scrape both independently.
-      - targets: ['10.10.1.4:30080']
-        labels: {pod: game-api-0}
-      - targets: ['10.10.1.4:30081']
-        labels: {pod: game-api-1}
+      # Local NodePorts only route to the API replica on that worker.
+      - targets: ['10.10.1.9:30081', '10.10.1.10:30081']

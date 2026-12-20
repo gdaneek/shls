@@ -3,11 +3,13 @@ x-small: &small {cpus: 0.5, mem_limit: 128m}
 x-node: &node {cpus: 1, mem_limit: 512m}
 
 services:
-  frontend: *small
-  haproxy: {cpus: 0.25, mem_limit: 64m}
-  # Includes the control plane and both pods. The pods also have individual limits.
-  k3s: {cpus: 3, mem_limit: 3g}
-  event-worker: *small
+  keepalived: *small
+  keepalived-backup: *small
+  haproxy: &proxy {cpus: 0.25, mem_limit: 64m}
+  haproxy-backup: *proxy
+  k3s: {cpus: 2, mem_limit: 2g}
+  k3s-a: &agent {cpus: 2, mem_limit: 1536m}
+  k3s-b: *agent
   postgres: *node
   postgres-standby: *node
   postgres-init: *small
@@ -21,7 +23,6 @@ services:
   prometheus: {cpus: 1, mem_limit: 768m}
   grafana: {cpus: 1, mem_limit: 768m}
   node-exporter: *small
-  nginx-exporter: *small
   postgres-exporter: *small
   postgres-standby-exporter: *small
   redis-exporter: *small

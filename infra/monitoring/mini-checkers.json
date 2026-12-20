@@ -322,14 +322,14 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (server) (rate(haproxy_server_http_responses_total{proxy=\"replicas\"}[1m]))",
+          "expr": "sum by (server) (rate(haproxy_server_sessions_total{proxy=\"replicas\"}[1m]))",
           "instant": false,
           "legendFormat": "{{server}}",
           "range": true,
           "refId": "B"
         }
       ],
-      "title": "Запросы к Nginx и ответы реплик API за секунду",
+      "title": "Запросы Nginx и TCP-соединения HAProxy за секунду",
       "type": "timeseries"
     },
     {

@@ -10,7 +10,11 @@ services:
   graylog: *source
   mongodb: *source
   opensearch: *source
-  frontend: *source
+  keepalived: *source
+  keepalived-backup: *source
+  haproxy-backup: *source
+  k3s-a: *source
+  k3s-b: *source
   haproxy: *source
   k3s: *source
   pod-logs:
@@ -24,7 +28,6 @@ services:
     # Read the pod log backlog only once Graylog can receive it.
     depends_on:
       graylog-setup: {condition: service_completed_successfully}
-  event-worker: *source
   postgres: *source
   postgres-standby: *source
   postgres-init: *source
@@ -37,7 +40,6 @@ services:
   prometheus: *source
   grafana: *source
   node-exporter: *source
-  nginx-exporter: *source
   postgres-exporter: *source
   postgres-standby-exporter: *source
   redis-exporter: *source
