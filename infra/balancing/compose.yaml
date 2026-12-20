@@ -48,8 +48,6 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    cpus: 0.25
-    mem_limit: 64m
     volumes:
       - ./infra/balancing/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
       - ./.local/tls/runtime/server.pem:/etc/mini-checkers/tls/server.pem:ro

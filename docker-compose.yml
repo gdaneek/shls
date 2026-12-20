@@ -9,3 +9,4 @@ include:
       - infra/monitoring/compose.yaml
       - infra/security/compose.yaml
       - infra/security/logging.yaml
+      - infra/limits.yaml
