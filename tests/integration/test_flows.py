@@ -43,11 +43,12 @@ class Flows(unittest.TestCase):
         self.assertEqual((status, moved["current_turn"], moved["version"]), (200, "black", 3))
         self.assertEqual(sql(f"SELECT from_cell, to_cell FROM moves WHERE game_id = '{self.game}'"), "40|33")
 
-        def move_black(target):
-            return request("POST", moves, black, {"from": [2, 1], "to": target})[0]
+        def move_black(index):
+            target = [3, 2 * index]
+            return request("POST", moves, black, {"from": [2, 1], "to": target}, pod=f"game-api-{index}")[0]
 
         with ThreadPoolExecutor(2) as pool:
-            self.assertCountEqual(pool.map(move_black, ([3, 0], [3, 2])), [200, 409])
+            self.assertCountEqual(pool.map(move_black, range(2)), [200, 409])
         status, _, final = request("POST", self.path + "/finish", self.white)
         self.assertEqual((status, final["status"], final["winner"]), (200, "finished", "black"))
         self.assertEqual(request("POST", moves, black, move)[0], 409)
@@ -60,7 +61,7 @@ class Flows(unittest.TestCase):
         events = wait_for(lambda: worker_events(self.game, "game.finished"))
         self.assertEqual(json.loads(events[0]["payload"])["data"]["winner"], "black")
         types = {e["event_id"]: e["event_type"] for e in worker_events(self.game)}
-        self.assertCountEqual(types.values(), ["game.created", "player.joined", "move.made", "move.made", "game.finished"])
+        self.assertEqual(list(types.values()), ["game.created", "player.joined", "move.made", "move.made", "game.finished"])
 
     def test_chat_invalidates_snapshot_without_changing_board_version(self):
         chat = self.path + "/messages"

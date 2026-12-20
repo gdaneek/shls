@@ -41,13 +41,14 @@ class PostgresFailover(unittest.TestCase):
                 run(str(ROOT / "infra/postgres/promote-postgres.sh"), candidate, timeout=120)
                 wait_for(lambda: request("GET", "/health/ready")[0] == 200, seconds=60)
                 self.assertEqual(primary(), candidate)
+                self.assertEqual(request("GET", "/health/ready", pod="game-api-1")[0], 200)
                 self.assertFalse(inspect(old)["State"]["Running"])
                 self.assertEqual(redis("GET", sentinel), "preserve")
                 self.assertEqual(redis("EXISTS", f"game:{game}"), "0")
                 status, headers, state = request("GET", f"/games/{game}")
                 self.assertEqual((status, headers["x-cache"], state["version"]), (200, "MISS", 3))
                 status, _, state = request("POST", f"/games/{game}/moves", black,
-                                           {"from": [2, 1], "to": [3, 0]})
+                                           {"from": [2, 1], "to": [3, 0]}, pod="game-api-1")
                 self.assertEqual((status, state["version"]), (200, 4))
                 self.assertEqual(sql(f"SELECT count(*) FROM moves WHERE game_id = '{game}'", node=candidate), "2")
                 elapsed = time.monotonic() - start

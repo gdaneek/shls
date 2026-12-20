@@ -7,10 +7,12 @@ import os
 import re
 import unittest
 
-from support import compose, run
+from concurrent.futures import ThreadPoolExecutor
+
+from support import api_exec, compose, run
 
 PG, PG2, REDIS = "10.10.2.3", "10.10.2.5", "10.10.2.4"
-API_PUBLIC, API_DATA, API_MSG = "10.10.1.2", "10.10.2.2", "10.10.3.2"
+NODE, NODE_DATA, NODE_MSG = "10.10.1.4", "10.10.2.2", "10.10.3.2"
 FRONTEND = "10.10.1.3"
 BROKERS = {"rabbitmq": "10.10.3.3", "rabbitmq-2": "10.10.3.5", "rabbitmq-3": "10.10.3.6"}
 
@@ -21,7 +23,10 @@ def probe(service, ip, port):
         output = compose("exec", "-T", service, "sh", "-c", command)
     else:
         command = f"timeout 3 bash -c 'exec 3<>/dev/tcp/{ip}/{port}' 2>&1; echo \"code=$?\""
-        output = compose("exec", "-T", service, "bash", "-c", command)
+        if service.startswith("game-api-"):
+            output = api_exec("bash", "-c", command, pod=service)
+        else:
+            output = compose("exec", "-T", service, "bash", "-c", command)
     code = output.rsplit("code=", 1)[-1].strip()
     if code == "0":
         return "OPEN"
@@ -44,41 +49,47 @@ def drop_counter():
 
 class Network(unittest.TestCase):
     def check_pairs(self, pairs, expected):
-        for service, ip, port in pairs:
-            with self.subTest(source=service, destination=f"{ip}:{port}"):
-                actual = probe(service, ip, port)
-                self.assertEqual(actual, expected)
-                print(f"PASS {service} -> {ip}:{port} {actual}", flush=True)
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            jobs = [(pair, pool.submit(probe, *pair)) for pair in pairs]
+            for (service, ip, port), job in jobs:
+                with self.subTest(source=service, destination=f"{ip}:{port}"):
+                    actual = job.result()
+                    self.assertEqual(actual, expected)
+                    print(f"PASS {service} -> {ip}:{port} {actual}", flush=True)
 
     def test_allowed_connections(self):
-        pairs = [
-            ("frontend", "10.10.1.8", 8080), ("game-api", PG, 5432),
-            ("game-api", PG2, 5432), ("postgres", PG2, 5432),
-            ("postgres-standby", PG, 5432), ("game-api", REDIS, 6379),
-        ]
-        pairs += [(source, ip, 5672) for ip in BROKERS.values() for source in ("game-api", "event-worker")]
+        pairs = [("frontend", "10.10.1.8", 8080), ("postgres", PG2, 5432), ("postgres-standby", PG, 5432)]
+        for pod in ("game-api-0", "game-api-1"):
+            pairs += [(pod, PG, 5432), (pod, PG2, 5432), (pod, REDIS, 6379)]
+            pairs += [(pod, ip, 5672) for ip in BROKERS.values()]
+        pairs += [("event-worker", ip, 5672) for ip in BROKERS.values()]
         pairs += [(source, ip, port) for source in BROKERS for name, ip in BROKERS.items()
                   if source != name for port in (4369, 25672)]
         self.check_pairs(pairs, "OPEN")
-        for pod, port in (("frontend-0", 30080), ("frontend-1", 30081)):
+        for pod, port in (("game-api-0", 30080), ("game-api-1", 30081)):
             with self.subTest(pod=pod):
                 response = compose("exec", "-T", "haproxy", "wget", "-T", "3", "-qO-",
-                                   f"http://10.10.1.4:{port}/api/hello")
+                                   f"http://10.10.1.4:{port}/hello")
                 self.assertIn("hello-world", response)
+
+    def test_pod_isolation(self):
+        # K3s rejects these connections even when the bridge firewall is off.
+        for pod in ("game-api-0", "game-api-1"):
+            self.check_pairs([(pod, FRONTEND, 8080), (pod, BROKERS["rabbitmq"], 4369)], "REFUSED")
 
     def test_denied_connections(self):
         pairs = [
-            ("frontend", API_PUBLIC, 8000), ("frontend", "10.10.1.4", 30080), ("frontend", "10.10.1.4", 30081),
-            ("game-api", FRONTEND, 8080), ("event-worker", API_MSG, 8000),
-            ("rabbitmq", API_MSG, 8000), ("redis", PG, 5432),
-            ("postgres", REDIS, 6379), ("postgres", API_DATA, 8000),
-            ("postgres-standby", REDIS, 6379), ("postgres-standby", API_DATA, 8000),
-            ("rabbitmq-2", API_MSG, 8000), ("rabbitmq-3", API_MSG, 8000),
+            ("frontend", NODE, 6443), ("event-worker", NODE_MSG, 6443),
+            ("redis", PG, 5432), ("postgres", REDIS, 6379),
+            ("postgres", NODE_DATA, 6443), ("postgres-standby", REDIS, 6379),
         ]
-        pairs += [(source, ip, port) for ip in BROKERS.values()
-                  for source in ("game-api", "event-worker") for port in (4369, 25672)]
+        pairs += [("event-worker", ip, port) for ip in BROKERS.values() for port in (4369, 25672)]
         firewall = os.environ.get("FIREWALL", "on")
         self.assertIn(firewall, {"on", "off"})
+        if firewall == "on":
+            pairs += [("frontend", NODE, port) for port in (30080, 30081)]
+        else:
+            self.check_pairs([("frontend", NODE, port) for port in (30080, 30081)], "REFUSED")
         before = drop_counter() if firewall == "on" else None
         self.check_pairs(pairs, "FILTERED" if firewall == "on" else "OPEN")
         after = drop_counter() if firewall == "on" else None
@@ -93,7 +104,7 @@ class Network(unittest.TestCase):
             ("event-worker", PG, 5432), ("event-worker", PG2, 5432),
             ("event-worker", REDIS, 6379), ("rabbitmq", PG, 5432),
             ("rabbitmq-2", PG, 5432), ("rabbitmq-3", REDIS, 6379),
-            ("redis", BROKERS["rabbitmq"], 5672), ("postgres", API_PUBLIC, 8000),
+            ("redis", BROKERS["rabbitmq"], 5672), ("postgres", FRONTEND, 8080),
         ]
         self.check_pairs(pairs, "UNREACHABLE")
 
