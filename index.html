@@ -101,8 +101,8 @@
 <section id="id1">
 <h2>Быстрый старт<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h2>
 <p>Для локального запуска нужны Linux, Docker Engine с Compose, <code class="docutils literal notranslate"><span class="pre">nftables</span></code>,
-<code class="docutils literal notranslate"><span class="pre">sudo</span></code>, <code class="docutils literal notranslate"><span class="pre">flock</span></code> и <code class="docutils literal notranslate"><span class="pre">openssl</span></code>. Compose запускает узел K3s в привилегированном
-контейнере. <a class="reference external" href="https://gdaneek.github.io/shls/development/setup.html">Требования и проверка запуска</a>.</p>
+<code class="docutils literal notranslate"><span class="pre">sudo</span></code>, <code class="docutils literal notranslate"><span class="pre">flock</span></code> и <code class="docutils literal notranslate"><span class="pre">openssl</span></code>. Compose запускает три узла K3s в привилегированных
+контейнерах. <a class="reference external" href="https://gdaneek.github.io/shls/development/setup.html">Требования и проверка запуска</a>.</p>
 <p>Запустите игру из корня проекта.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>infra/init.sh
 infra/firewall/firewall.sh<span class="w"> </span>apply
@@ -110,10 +110,10 @@ docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> 
 </pre></div>
 </div>
 <p>Добавьте <code class="docutils literal notranslate"><span class="pre">.local/tls/ca.crt</span></code> в доверенные центры сертификации тестового
-профиля браузера и откройте <a class="reference external" href="https://localhost:8000/">https://localhost:8000/</a>.</p>
+профиля браузера и откройте <a class="reference external" href="https://10.10.1.20:8000/">https://10.10.1.20:8000/</a>.</p>
 <p>Если администратора ещё нет, создайте его командой
 <code class="docutils literal notranslate"><span class="pre">infra/postgres/bootstrap-admin.sh</span> <span class="pre">admin</span></code>. Сохраните выданный ключ,
-войдите с ним в <a class="reference external" href="https://localhost:8000/admin">панель управления</a>
+войдите с ним в <a class="reference external" href="https://10.10.1.20:8000/admin">панель управления</a>
 и создайте двух пользователей с ролью <strong>«Игрок»</strong>. Каждый ключ показывается один раз.</p>
 </section>
 <section id="id2">
@@ -152,8 +152,8 @@ docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> 
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="architecture/overview.html">Архитектура и компоненты</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="architecture/overview.html#c1">C1: контекст</a></li>
-<li class="toctree-l2"><a class="reference internal" href="architecture/overview.html#c2">C2: контейнеры</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/overview.html#c1">C1. Контекст</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/overview.html#c2">C2. Контейнеры</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/overview.html#kubernetes">Балансировка в Kubernetes</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/overview.html#id2">Где реализовано</a></li>
 </ul>
@@ -178,35 +178,40 @@ docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> 
 <li class="toctree-l2"><a class="reference internal" href="architecture/storage.html#id2">Атомарная запись</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/storage.html#id3">История ходов</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/storage.html#cache-aside">Cache-aside</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/storage.html#redis">Доступ к Redis</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="architecture/events.html">События, outbox и worker</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="architecture/events.html#id1">Путь события</a></li>
-<li class="toctree-l2"><a class="reference internal" href="architecture/events.html#id2">Сообщение и очередь</a></li>
-<li class="toctree-l2"><a class="reference internal" href="architecture/events.html#id3">Гарантии и ограничения</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/events.html#id2">Как реплики делят очередь</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/events.html#id3">Сообщение и очередь</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/events.html#id4">Гарантии и ограничения</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="architecture/security.html">Сегментация и firewall</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="architecture/security.html#id1">Сети и правила</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/security.html#id2">Границы доверия и потеря связи</a></li>
-<li class="toctree-l2"><a class="reference internal" href="architecture/security.html#id3">Прикладные ограничения доступа</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/security.html#id3">Применение и откат правил</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/security.html#id4">Проверка связности</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/security.html#id5">Прикладные ограничения доступа</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/security.html#waf">Правила WAF</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="architecture/reliability.html">Надёжность и резервные копии</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="architecture/reliability.html#id2">Изоляция отказов</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/reliability.html#id3">Переключение входного адреса</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/reliability.html#id4">Проверка отказа одной реплики</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/reliability.html#postgresql-primary-standby">PostgreSQL: primary и standby</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/reliability.html#rabbitmq-quorum">RabbitMQ: quorum и переподключение</a></li>
-<li class="toctree-l2"><a class="reference internal" href="architecture/reliability.html#id3">Политика резервного копирования</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/reliability.html#id5">Политика резервного копирования</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="architecture/service-levels.html">Уровень обслуживания и наблюдаемость</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#sla-sli-slo">SLA, SLI и SLO</a></li>
-<li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#waf">Результаты измерений до включения WAF</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#id2">Качество чтения и доставки</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#mtbf-mttr">MTBF и MTTR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#rto-rpo">RTO и RPO</a></li>
-<li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#id3">Наблюдаемость</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/service-levels.html#id4">Наблюдаемость</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="architecture/monitoring.html">Технический мониторинг</a><ul>
@@ -218,7 +223,7 @@ docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> 
 </li>
 <li class="toctree-l1"><a class="reference internal" href="architecture/security-monitoring.html">Журналы и уведомления в Graylog</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="architecture/security-monitoring.html#id1">Вход в Graylog</a></li>
-<li class="toctree-l2"><a class="reference internal" href="architecture/security-monitoring.html#id2">Что видно на стенде</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/security-monitoring.html#id2">Поиск событий</a></li>
 <li class="toctree-l2"><a class="reference internal" href="architecture/security-monitoring.html#id3">Откуда приходят записи</a></li>
 </ul>
 </li>

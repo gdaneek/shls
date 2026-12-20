@@ -1,0 +1,14 @@
+.. _exhale_function_namespacemini__checkers_1ab5938ad7248a9f620384749d01aed461:
+
+Function mini_checkers::OpenRabbitChannel
+=========================================
+
+- Defined in :ref:`file_shls_rabbitmq.h`
+
+
+Function Documentation
+----------------------
+
+
+.. doxygenfunction:: mini_checkers::OpenRabbitChannel(amqp_connection_state_t_ *, std::uint16_t, const RabbitMqConfig&, int)
+   :project: Mini Checkers

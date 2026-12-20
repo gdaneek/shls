@@ -131,37 +131,12 @@
 <dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi7GameApiEN6drogon3orm11DbClientPtrEN6drogon5nosql14RedisClientPtrEi">
 <span id="_CPPv3N13mini_checkers7GameApi7GameApiEN6drogon3orm11DbClientPtrEN6drogon5nosql14RedisClientPtrEi"></span><span id="_CPPv2N13mini_checkers7GameApi7GameApiEN6drogon3orm11DbClientPtrEN6drogon5nosql14RedisClientPtrEi"></span><span id="mini_checkers::GameApi::GameApi__drogon::orm::DbClientPtr.drogon::nosql::RedisClientPtr.i"></span><span class="target" id="classmini__checkers_1_1GameApi_1a61abc3f740d153a2dfe04fdf4765e0d8"></span><span class="sig-name descname"><span class="n"><span class="pre">GameApi</span></span></span><span class="sig-paren">(</span><span class="n"><span class="pre">drogon</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">orm</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">DbClientPtr</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">db</span></span>, <span class="n"><span class="pre">drogon</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">nosql</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">RedisClientPtr</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">redis</span></span>, <span class="kt"><span class="pre">int</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">cache_ttl_seconds</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi7GameApiEN6drogon3orm11DbClientPtrEN6drogon5nosql14RedisClientPtrEi" title="Ссылка на это определение"></a><br /></dt>
 <dd><p>Задаёт клиенты хранилищ и время жизни кеша в секундах. </p>
-<div class="admonition note">
-<p class="admonition-title">Примечание</p>
-<p>Конструктор не создаёт схему и не регистрирует маршруты. </p>
-</div>
 <dl class="field-list simple">
 <dt class="field-odd">Параметры<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>db</strong> – <strong>[in]</strong> Ненулевой клиент PostgreSQL для партий и outbox. </p></li>
 <li><p><strong>redis</strong> – <strong>[in]</strong> Клиент Redis; nullptr отключает кеширование. </p></li>
 <li><p><strong>cache_ttl_seconds</strong> – <strong>[in]</strong> Положительное время жизни записи кеша. </p></li>
-</ul>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="cpp function">
-<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi12CreateSchemaERKNSt6stringE">
-<span id="_CPPv3N13mini_checkers7GameApi12CreateSchemaERKNSt6stringE"></span><span id="_CPPv2N13mini_checkers7GameApi12CreateSchemaERKNSt6stringE"></span><span id="mini_checkers::GameApi::CreateSchema__ssCR"></span><span class="target" id="classmini__checkers_1_1GameApi_1a35752e07b36d0c2c4e690cbd511d48bb"></span><span class="kt"><span class="pre">void</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">CreateSchema</span></span></span><span class="sig-paren">(</span><span class="k"><span class="pre">const</span></span><span class="w"> </span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="p"><span class="pre">&amp;</span></span><span class="n sig-param"><span class="pre">path</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi12CreateSchemaERKNSt6stringE" title="Ссылка на это определение"></a><br /></dt>
-<dd><p>Применяет файл SQL-схемы; передаёт ошибки чтения и БД вызывающему коду. </p>
-<div class="admonition note">
-<p class="admonition-title">Примечание</p>
-<p>Выполняет блокирующий запрос; вызывается при запуске до обслуживания HTTP. </p>
-</div>
-<dl class="field-list simple">
-<dt class="field-odd">Параметры<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>path</strong> – <strong>[in]</strong> Путь к непустому SQL-файлу; относительный путь считается от рабочего каталога. </p>
-</dd>
-<dt class="field-even">Бросает исключение<span class="colon">:</span></dt>
-<dd class="field-even"><ul class="simple">
-<li><p><span><span class="cpp-expr sig sig-inline cpp"><span class="n">std</span><span class="p">::</span><span class="n">runtime_error</span></span></span> – Если файл не открывается, не читается или пуст. </p></li>
-<li><p><span><span class="cpp-expr sig sig-inline cpp"><span class="n">drogon</span><span class="p">::</span><span class="n">orm</span><span class="p">::</span><span class="n">DrogonDbException</span></span></span> – Если выполнение SQL завершилось ошибкой. </p></li>
 </ul>
 </dd>
 </dl>
@@ -489,8 +464,8 @@
 </dd></dl>
 
 <dl class="cpp function">
-<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi12LoadSnapshotERKNSt6stringERN4Json5ValueE">
-<span id="_CPPv3N13mini_checkers7GameApi12LoadSnapshotERKNSt6stringERN4Json5ValueE"></span><span id="_CPPv2N13mini_checkers7GameApi12LoadSnapshotERKNSt6stringERN4Json5ValueE"></span><span id="mini_checkers::GameApi::LoadSnapshot__ssCR.Json::ValueR"></span><span class="target" id="classmini__checkers_1_1GameApi_1afddff0709814a626db7220a529b9b86a"></span><span class="n"><span class="pre">drogon</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">Task</span></span><span class="p"><span class="pre">&lt;</span></span><span class="kt"><span class="pre">bool</span></span><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">LoadSnapshot</span></span></span><span class="sig-paren">(</span><span class="k"><span class="pre">const</span></span><span class="w"> </span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="p"><span class="pre">&amp;</span></span><span class="n sig-param"><span class="pre">game_id</span></span>, <span class="n"><span class="pre">Json</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">Value</span></span><span class="w"> </span><span class="p"><span class="pre">&amp;</span></span><span class="n sig-param"><span class="pre">body</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi12LoadSnapshotERKNSt6stringERN4Json5ValueE" title="Ссылка на это определение"></a><br /></dt>
+<dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers7GameApi12LoadSnapshotERKNSt6stringERN4Json5ValueERNSt6stringE">
+<span id="_CPPv3N13mini_checkers7GameApi12LoadSnapshotERKNSt6stringERN4Json5ValueERNSt6stringE"></span><span id="_CPPv2N13mini_checkers7GameApi12LoadSnapshotERKNSt6stringERN4Json5ValueERNSt6stringE"></span><span id="mini_checkers::GameApi::LoadSnapshot__ssCR.Json::ValueR.ssR"></span><span class="target" id="classmini__checkers_1_1GameApi_1a32f6eb053649d0dce72439ac7de2433b"></span><span class="n"><span class="pre">drogon</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">Task</span></span><span class="p"><span class="pre">&lt;</span></span><span class="kt"><span class="pre">bool</span></span><span class="p"><span class="pre">&gt;</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">LoadSnapshot</span></span></span><span class="sig-paren">(</span><span class="k"><span class="pre">const</span></span><span class="w"> </span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="p"><span class="pre">&amp;</span></span><span class="n sig-param"><span class="pre">game_id</span></span>, <span class="n"><span class="pre">Json</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">Value</span></span><span class="w"> </span><span class="p"><span class="pre">&amp;</span></span><span class="n sig-param"><span class="pre">body</span></span>, <span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">string</span></span><span class="w"> </span><span class="p"><span class="pre">&amp;</span></span><span class="n sig-param"><span class="pre">timeline</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers7GameApi12LoadSnapshotERKNSt6stringERN4Json5ValueERNSt6stringE" title="Ссылка на это определение"></a><br /></dt>
 <dd><p>Читает доску, последние ходы и сообщения в одном снимке PostgreSQL. </p>
 </dd></dl>
 

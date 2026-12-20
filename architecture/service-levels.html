@@ -59,11 +59,13 @@
 <li class="toctree-l1"><a class="reference internal" href="reliability.html">Надёжность и резервные копии</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Уровень обслуживания и наблюдаемость</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#sla-sli-slo">SLA, SLI и SLO</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#waf">Результаты измерений до включения WAF</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#id2">Качество чтения и доставки</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#mtbf-mttr">MTBF и MTTR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#mtbf-mttr">MTBF и MTTR</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#id3">Цели для отдельных отказов</a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="#rto-rpo">RTO и RPO</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id3">Наблюдаемость</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id4">Наблюдаемость</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="monitoring.html">Технический мониторинг</a></li>
@@ -106,52 +108,6 @@
 корректность ответа, задержка, время доставки события.
 <strong>SLO (Service Level Objective)</strong> — целевое значение SLI с определёнными
 условиями и окном оценки. Ниже заданы внутренние цели проекта.</p>
-<p>В формулировке задания 5 использовано обозначение <code class="docutils literal notranslate"><span class="pre">CLI</span></code> без расшифровки.
-В проекте показатели и цели качества описаны отдельно как SLI и SLO.</p>
-</section>
-<section id="waf">
-<h2>Результаты измерений до включения WAF<a class="headerlink" href="#waf" title="Ссылка на этот заголовок"></a></h2>
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>Показатель</p></th>
-<th class="head"><p>Результат</p></th>
-<th class="head"><p>Цель и итог</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>Корректные чтения за 180 с</p></td>
-<td><p><strong>180/180 — 100%</strong></p></td>
-<td><p>≥99% за запуск — выполнено</p></td>
-</tr>
-<tr class="row-odd"><td><p>p95 времени успешного чтения</p></td>
-<td><p><strong>2,99 мс</strong></p></td>
-<td><p>≤500 мс за запуск — выполнено</p></td>
-</tr>
-<tr class="row-even"><td><p>Среднее время восстановления API, 5 испытаний</p></td>
-<td><p><strong>1,83 с</strong></p></td>
-<td><p>≤30 с — выполнено</p></td>
-</tr>
-<tr class="row-odd"><td><p>Максимальное время восстановления API</p></td>
-<td><p><strong>1,95 с</strong></p></td>
-<td><p>Все 5 восстановлений уложились в 30 с</p></td>
-</tr>
-<tr class="row-even"><td><p>Наблюдавшиеся отказы чтения за 180 с</p></td>
-<td><p><strong>0</strong></p></td>
-<td><p>MTBF не вычислен: отказов не зарегистрировано</p></td>
-</tr>
-</tbody>
-</table>
-<p>Чтения выполнялись примерно раз в секунду с хоста через HTTP-вход frontend
-(<code class="docutils literal notranslate"><span class="pre">/api</span></code>) с проверкой состояния одной неизменяемой партии. Задержка включает
-прохождение Nginx. Сейчас маршрут включает входной Nginx, HAProxy и реплику
-сайта. Внешний вход работает по HTTPS, а <a class="reference internal" href="security.html"><span class="std std-doc">WAF</span></a>
-пропускает до 20 запросов в минуту с одного IP. При повторе с той же частотой
-часть запросов получит HTTP 429.</p>
-<p>Для восстановления процесс API завершался сигналом SIGTERM. Измерялось время
-от начала команды сигнала до трёх подряд успешных чтений и проверок readiness
-после подтверждённого автоматического рестарта. Время включает накладные
-расходы Docker и опроса. Redis и worker продолжали работать. Результаты пяти
-испытаний: <strong>1,796; 1,791; 1,950; 1,771; 1,830 с</strong>.</p>
 </section>
 <section id="id2">
 <h2>Качество чтения и доставки<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
@@ -169,7 +125,7 @@
 </tr>
 <tr class="row-odd"><td><p>p95 задержки корректных чтений</p></td>
 <td><p>≤0,5 с в том же окне</p></td>
-<td><p>HTTP-время внутри API-контейнера; без запуска Docker exec, Nginx и браузера. Неуспешные ответы учитываются отдельно.</p></td>
+<td><p>HTTP-время внутри каждого пода по <code class="docutils literal notranslate"><span class="pre">curl</span> <span class="pre">time_total</span></code>. Запуск <code class="docutils literal notranslate"><span class="pre">kubectl</span> <span class="pre">exec</span></code>, Nginx, HAProxy и браузер в замер не входят.</p></td>
 </tr>
 <tr class="row-even"><td><p>Своевременно обработанные <code class="docutils literal notranslate"><span class="pre">game.created</span></code> / созданные события</p></td>
 <td><p>100% в окне 5 событий, каждое ≤15 с</p></td>
@@ -179,12 +135,13 @@
 </table>
 <p>Для проверки этих целей задайте <code class="docutils literal notranslate"><span class="pre">CHECKERS_ACCESS_TOKEN</span></code> с ключом игрока
 и выполните <code class="docutils literal notranslate"><span class="pre">python3</span> <span class="pre">-B</span> <span class="pre">tests/integration/test_slo.py</span> <span class="pre">-v</span></code>. Тест создаёт
-партии в основной БД стенда и измеряет чтения внутри контейнера Game API.</p>
-<p>Условия: один локальный Compose-стек, работающие зависимости и отсутствие
-параллельной нагрузки. Полсекунды оставляют запас для интерактивного чтения;
-15 секунд — для фонового опроса outbox и переподключения к брокеру.
-Эти окна характеризуют отдельные операции; месячный SLO доступности
-и сквозной SLO задержки от браузера не заданы.</p>
+партии в основной БД стенда. Для расчёта общей доли успешных чтений и p95
+он делает по 50 запросов к одной партии внутри каждого из двух подов.</p>
+<p>Измерения проводят при доступных зависимостях и без параллельной нагрузки.
+Для проверки всего пути от клиента через HAProxy и Nginx используйте
+<a class="reference internal" href="monitoring.html#id2"><span class="std std-ref">тест балансировки</span></a>. На этом пути
+действует <a class="reference internal" href="security.html#waf"><span class="std std-ref">общая квота WAF</span></a> в 20 запросов
+за 60 секунд с одного IP.</p>
 <p>Своевременная доставка и сохранность — разные свойства. Во время отказа
 брокера событие может нарушить цель 15 с, но сохраниться в outbox и быть
 доставлено позже. Аналогично readiness API не означает, что очередь уже обработана.</p>
@@ -192,17 +149,27 @@
 <section id="mtbf-mttr">
 <h2>MTBF и MTTR<a class="headerlink" href="#mtbf-mttr" title="Ссылка на этот заголовок"></a></h2>
 <p><strong>MTBF (Mean Time Between Failures)</strong> — суммарное время штатной работы
-компонента, делённое на число незапланированных отказов. Цель — <strong>≥8 ч</strong>:
-непрерывная работа в течение рабочего дня. Плановые остановки исключаются.
-За 180 секунд наблюдения отказов чтения не зарегистрировано; этого недостаточно
-для определения MTBF или подтверждения цели ≥8 ч. Искусственные завершения
-процесса из теста восстановления в эксплуатационный MTBF не включаются.</p>
+компонента, делённое на число незапланированных отказов. Цель — не менее
+восьми часов. Плановые остановки и искусственные сбои из тестов исключают
+из расчёта. Если за время наблюдения отказов не было, MTBF не вычисляют.</p>
 <p><strong>MTTR (Mean Time To Recover)</strong> — суммарное время восстановления, делённое
-на число отказов. <strong>В сценарии SIGTERM и автоматического рестарта API измерено
-1,83 с по пяти испытаниям</strong>; границы измерения приведены выше. Для переключения
-БД признак восстановления — успешная запись на новом primary; для брокера —
-возобновление обработки событий. Эти сценарии в указанные пять испытаний не входят.</p>
-<p>Цели длительности отдельного восстановления:</p>
+на число отказов одного типа. Для API измеряем время до возврата двух
+работающих реплик. Пока K3s заменяет один под, второй может обслуживать игру.
+Для БД признак восстановления — успешная запись на новом primary, для
+брокера — возобновление обработки событий.</p>
+<p>На отдельном стенде с ключом игрока в <code class="docutils literal notranslate"><span class="pre">CHECKERS_ACCESS_TOKEN</span></code> выполните
+команду при свободной квоте WAF.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">CHECKERS_DISRUPTIVE</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/measure_service.py<span class="w"> </span>mttr<span class="w"> </span>--repeats<span class="w"> </span><span class="m">5</span>
+</pre></div>
+</div>
+<p>В каждом испытании скрипт удаляет один под, чередуя <code class="docutils literal notranslate"><span class="pre">game-api-0</span></code> и
+<code class="docutils literal notranslate"><span class="pre">game-api-1</span></code>. Отсчёт начинается с команды удаления. Скрипт ждёт новый UID
+и состояние Ready у обеих реплик, затем проверяет три успешных чтения
+партии подряд по HTTPS. Среди ответов должны быть оба значения заголовка
+<code class="docutils literal notranslate"><span class="pre">X-API-Pod</span></code>. Если испытание не завершилось за 60 с, среднее не вычисляется.
+Пробы и сводка сохраняются в <code class="docutils literal notranslate"><span class="pre">build/service-metrics/*.jsonl</span></code>.</p>
+<section id="id3">
+<h3>Цели для отдельных отказов<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h3>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Отказ</p></th>
@@ -211,36 +178,50 @@
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>Процесс API, worker или Redis</p></td>
+<tr class="row-even"><td><p>Удаление пода API</p></td>
 <td><p>≤30 с</p></td>
-<td><p>Запас на restart policy, сетевые таймауты и healthcheck.</p></td>
+<td><p>Восстановление двух готовых реплик. Среднюю цель проверяет <code class="docutils literal notranslate"><span class="pre">measure_service.py</span></code>, отдельную замену пода — <code class="docutils literal notranslate"><span class="pre">test_failure.py</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p>Процесс PostgreSQL или RabbitMQ</p></td>
+<tr class="row-odd"><td><p>Рабочий узел K3s</p></td>
+<td><p>≤60 с</p></td>
+<td><p>От остановки узла до следующего принятого хода через общий IP. Для измерения нужны доступные управляющий узел и второй агент.</p></td>
+</tr>
+<tr class="row-even"><td><p>Удаление пода Event Worker</p></td>
+<td><p>≤30 с</p></td>
+<td><p>Kubernetes запускает замену. Оба пода должны вернуться в состояние Ready.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Остановка процесса Redis</p></td>
+<td><p>≤30 с</p></td>
+<td><p>Docker перезапускает контейнер, проверка готовности получает ответ <code class="docutils literal notranslate"><span class="pre">PONG</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p>Процесс PostgreSQL или RabbitMQ</p></td>
 <td><p>≤60 с</p></td>
 <td><p>Восстановление хранилища и клиентских соединений.</p></td>
 </tr>
-<tr class="row-even"><td><p>PostgreSQL primary с promotion standby</p></td>
-<td><p>≤60 с от аварии до новой записи при немедленном действии оператора</p></td>
-<td><p>Включает promotion и пересоздание API; возврат старого узла выполняется позже.</p></td>
+<tr class="row-odd"><td><p>Автоматическое переключение PostgreSQL</p></td>
+<td><p>≤60 с от аварии до новой записи при готовой реплике</p></td>
+<td><p>Включает обнаружение отказа, изоляцию старого узла, повышение реплики, обновление EndpointSlice и переподключение API. Возврат старого узла измеряется отдельно.</p></td>
 </tr>
-<tr class="row-odd"><td><p>Лидер очереди или узел подключения RabbitMQ</p></td>
+<tr class="row-even"><td><p>Лидер очереди или узел подключения RabbitMQ</p></td>
 <td><p>≤60 с до обработки события при оставшихся 2/3 узлах</p></td>
 <td><p>Выбор лидера и перебор адресов клиентами.</p></td>
 </tr>
-<tr class="row-even"><td><p>Создание backup и восстановление контрольных данных</p></td>
+<tr class="row-odd"><td><p>Создание backup и восстановление контрольных данных</p></td>
 <td><p>≤300 с для небольшой БД</p></td>
-<td><p>Логический dump и restore; не восстановление всего хоста.</p></td>
+<td><p>Проверяется восстановление партии, игроков и хода в отдельной БД.</p></td>
 </tr>
 </tbody>
 </table>
+</section>
 </section>
 <section id="rto-rpo">
 <h2>RTO и RPO<a class="headerlink" href="#rto-rpo" title="Ссылка на этот заголовок"></a></h2>
 <p><strong>RTO (Recovery Time Objective)</strong> — допустимое время до восстановления
 функции, <strong>RPO (Recovery Point Objective)</strong> — допустимая потеря данных,
 выраженная временем. Цели переключения выше относятся к доступным репликам
-на работающем хосте. Полный простой при ручном promotion также включает
-обнаружение отказа и реакцию оператора; предел 60 с их не гарантирует.</p>
+на работающем хосте. Для <a class="reference internal" href="reliability.html#postgresql-primary-standby"><span class="std std-ref">переключения PostgreSQL</span></a>
+нужны работающая служба наблюдения и доступ к Kubernetes API. Если невозможно подтвердить безопасность
+повышения реплики, вмешательство оператора может занять больше 60 секунд.</p>
 <p>У PostgreSQL асинхронная репликация: потенциальная потеря определяется
 отставанием WAL на standby. Численный RPO для аварийного переключения не задан;
 нулевая потеря подтверждённых транзакций не гарантируется.
@@ -248,8 +229,8 @@
 успешного dump. При непрерывном выполнении расписания интервал между снимками
 около суток; пропуски увеличивают его. Для потери всего хоста RTO не задан.</p>
 </section>
-<section id="id3">
-<h2>Наблюдаемость<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
+<section id="id4">
+<h2>Наблюдаемость<a class="headerlink" href="#id4" title="Ссылка на этот заголовок"></a></h2>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Сигнал</p></th>

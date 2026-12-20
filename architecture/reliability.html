@@ -58,9 +58,14 @@
 <li class="toctree-l1"><a class="reference internal" href="security.html">Сегментация и firewall</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Надёжность и резервные копии</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#id2">Изоляция отказов</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id3">Переключение входного адреса</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id4">Проверка отказа одной реплики</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#postgresql-primary-standby">PostgreSQL: primary и standby</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#rabbitmq-quorum">RabbitMQ: quorum и переподключение</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id3">Политика резервного копирования</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id5">Политика резервного копирования</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#id6">Дополнительная копия на другой диск</a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="service-levels.html">Уровень обслуживания и наблюдаемость</a></li>
@@ -104,62 +109,160 @@
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>Входной Nginx, HAProxy, K3s, Game API</p></td>
-<td><p>По одному экземпляру. При остановке входного Nginx, HAProxy или узла K3s сайт недоступен. При остановке API статика остаётся доступной, игровые операции прерываются.</p></td>
+<tr class="row-even"><td><p>Активный HAProxy</p></td>
+<td><p>Keepalived передаёт общий адрес резервному экземпляру. Открытые соединения могут оборваться. Для нового подключения остаётся тот же адрес сайта.</p></td>
 </tr>
-<tr class="row-odd"><td><p>Реплики сайта</p></td>
-<td><p>HAProxy проверяет каждую реплику запросом <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/</span></code>. Если одна вышла из строя, новые запросы обслуживает вторая. Открытый поток партии может оборваться, браузер подключится заново.</p></td>
+<tr class="row-odd"><td><p>Nginx</p></td>
+<td><p>Оба балансировщика исключают из выбора недоступный веб-под. Второй обслуживает новые соединения.</p></td>
 </tr>
-<tr class="row-even"><td><p>Worker</p></td>
-<td><p>Перезапускается и переподключается; события ждут в очереди. Игровая запись не зависит от его доступности.</p></td>
+<tr class="row-even"><td><p>Game API</p></td>
+<td><p>Kubernetes направляет новые запросы к готовой реплике. Поток партии может оборваться, браузер подключится заново.</p></td>
 </tr>
-<tr class="row-odd"><td><p>Redis</p></td>
-<td><p>API читает PostgreSQL; кеш заполняется заново. Потеря кеша увеличивает нагрузку на БД.</p></td>
+<tr class="row-odd"><td><p>Рабочий узел K3s</p></td>
+<td><p>На другом узле остаётся по одному Nginx, Game API и Event Worker. До обновления списка адресов возможны ошибки. Для возврата двух реплик нужны оба узла.</p></td>
 </tr>
-<tr class="row-even"><td><p>PostgreSQL</p></td>
-<td><p>Том сохраняет данные после рестарта; асинхронный standby позволяет выполнить ручное переключение.</p></td>
+<tr class="row-even"><td><p>Управляющий узел K3s</p></td>
+<td><p>Работающие поды могут продолжать обслуживать игру. Обновление маршрутов, в том числе переключение трафика на новый primary, ждёт возврата Kubernetes API.</p></td>
 </tr>
-<tr class="row-odd"><td><p>RabbitMQ</p></td>
+<tr class="row-odd"><td><p>Event Worker</p></td>
+<td><p>Второй потребитель продолжает обработку. Если недоступны оба, сообщения ждут в очереди.</p></td>
+</tr>
+<tr class="row-even"><td><p>Redis</p></td>
+<td><p>API читает PostgreSQL. У Nginx остаются локальные счётчики. Общая квота на IP временно может быть превышена.</p></td>
+</tr>
+<tr class="row-odd"><td><p>PostgreSQL</p></td>
+<td><p>При устойчивом отказе primary служба на хосте автоматически повышает готовую реплику. Возврат старого узла выполняет оператор.</p></td>
+</tr>
+<tr class="row-even"><td><p>RabbitMQ</p></td>
 <td><p>Quorum 2/3 сохраняет работу при отказе одного узла; без большинства публикация ждёт в outbox.</p></td>
 </tr>
-<tr class="row-even"><td><p>Prometheus и Grafana</p></td>
+<tr class="row-odd"><td><p>Prometheus и Grafana</p></td>
 <td><p>При остановке Prometheus образуется пропуск в истории метрик. Если недоступна только Grafana, сбор продолжается.</p></td>
 </tr>
-<tr class="row-odd"><td><p>Graylog</p></td>
-<td><p>При холодном запуске ошибка настройки блокирует зависимые сервисы. Во время работы потеря приёмника может привести к потере журналов и уведомлений.</p></td>
+<tr class="row-even"><td><p>Graylog</p></td>
+<td><p>Игра и сбор метрик запускаются независимо от Graylog. При недоступности приёмника возможна потеря журналов и уведомлений.</p></td>
 </tr>
 </tbody>
 </table>
-<p><code class="docutils literal notranslate"><span class="pre">restart:</span> <span class="pre">unless-stopped</span></code> реагирует на завершение процесса. Статус <code class="docutils literal notranslate"><span class="pre">unhealthy</span></code>
-сам по себе не перезапускает контейнер. Readiness API требует PostgreSQL/outbox,
-но допускает отказ Redis и RabbitMQ. Холодный запуск Compose ждёт
-готовности обоих узлов PostgreSQL, Redis и трёх брокеров перед стартом API.</p>
-<p>На отдельном учебном стенде можно проверить работу с одной репликой сайта.</p>
+<p>Все контейнеры работают на одном Linux-хосте. Потеря хоста, диска
+или Docker может прервать работу всего стенда.</p>
+<p>В <code class="docutils literal notranslate"><span class="pre">infra/limits.yaml</span></code> заданы верхние границы CPU и памяти контейнеров.
+Серверу K3s выделено до 2 CPU и 2 ГиБ, каждому рабочему узлу вместе с
+подами — до 2 CPU и 1,5 ГиБ. Внутри узла каждый под API ограничен
+0,5 CPU и 128 МиБ. Для Redis действует лимит 128 МиБ и политика
+<code class="docutils literal notranslate"><span class="pre">noeviction</span></code>. При нехватке памяти Redis отклоняет запись, требующую
+дополнительного места. Просроченные ключи удаляются по TTL.
+Для контейнера Redis предусмотрено 256 МиБ с учётом накладных расходов.</p>
+<p>В Compose <code class="docutils literal notranslate"><span class="pre">restart:</span> <span class="pre">unless-stopped</span></code> реагирует на завершение процесса.
+Статус <code class="docutils literal notranslate"><span class="pre">unhealthy</span></code> сам по себе не перезапускает контейнер.
+В K3s за количество подов Game API отвечает StatefulSet. При сбое процесса
+его перезапускает kubelet. Для готовности каждого пода нужен
+текущий primary PostgreSQL с доступной таблицей <code class="docutils literal notranslate"><span class="pre">outbox_events</span></code>.
+При запуске Compose сервер K3s ждёт обе задачи подготовки — <code class="docutils literal notranslate"><span class="pre">postgres-init</span></code>
+и <code class="docutils literal notranslate"><span class="pre">rabbitmq-init</span></code>. Если одна из них не завершилась успешно, проверьте
+<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">logs</span> <span class="pre">postgres-init</span> <span class="pre">rabbitmq-init</span></code>. Реплика БД и Redis
+могут подключиться позже.</p>
+<p>При настройке <code class="docutils literal notranslate"><span class="pre">rabbitmq-init</span></code> ждёт все три узла, чтобы при создании очереди
+сразу появились три реплики. После запуска уже созданной очереди достаточно
+двух узлов. При потере большинства API продолжает сохранять события
+в PostgreSQL, а обработчики повторяют подключение.</p>
+</section>
+<section id="id3">
+<h2>Переключение входного адреса<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
+<p>Keepalived проверяет локальный HAProxy. Для успешной проверки нужен хотя бы
+один готовый Nginx. При отказе активного балансировщика резервный получает
+адрес <code class="docutils literal notranslate"><span class="pre">10.10.1.20</span></code>. Если недоступны оба веб-пода, переключать трафик некуда.</p>
+<p>На отдельном стенде с ключом игрока в <code class="docutils literal notranslate"><span class="pre">CHECKERS_ACCESS_TOKEN</span></code> проверьте
+передачу адреса. Первый сценарий останавливает активный HAProxy, отправляет ход
+через резервный, возвращает основной и сверяет число ходов в БД. Два других
+сценария проверяют игру при остановке сервера K3s и при поочерёдной
+остановке рабочих узлов. После каждого отказа тест возвращает узел в работу.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">CHECKERS_DISRUPTIVE</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/test_edge_failover.py<span class="w"> </span>-v
+</pre></div>
+</div>
+</section>
+<section id="id4">
+<h2>Проверка отказа одной реплики<a class="headerlink" href="#id4" title="Ссылка на этот заголовок"></a></h2>
+<p>На отдельном учебном стенде задайте <code class="docutils literal notranslate"><span class="pre">CHECKERS_ACCESS_TOKEN</span></code> с ключом игрока.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">CHECKERS_DISRUPTIVE</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/test_startup.py<span class="w"> </span>Startup.test_replica_recovery<span class="w"> </span>-v
 </pre></div>
 </div>
-<p>Тест временно уменьшает число подов до одного, проверяет ответы <code class="docutils literal notranslate"><span class="pre">frontend-0</span></code>,
-возвращает <code class="docutils literal notranslate"><span class="pre">frontend-1</span></code> и повторяет запросы. Для проверки оставьте свободными
-восемь запросов в минутной квоте WAF.</p>
+<p>Тест начинает партию и временно уменьшает число подов до одного. После
+исключения <code class="docutils literal notranslate"><span class="pre">game-api-1</span></code> из балансировки он отправляет ход через Nginx
+и проверяет ответ <code class="docutils literal notranslate"><span class="pre">game-api-0</span></code>, событие и снимок доски в потоке зрителя. После возврата
+<code class="docutils literal notranslate"><span class="pre">game-api-1</span></code> тест сверяет версию партии на нём и число ходов в PostgreSQL.
+Отдельно можно <a class="reference internal" href="service-levels.html#mtbf-mttr"><span class="std std-ref">измерить время замены пода</span></a>.</p>
 </section>
 <section id="postgresql-primary-standby">
 <h2>PostgreSQL: primary и standby<a class="headerlink" href="#postgresql-primary-standby" title="Ссылка на этот заголовок"></a></h2>
-<p>Primary принимает запись, standby получает WAL по асинхронной потоковой
-репликации. У узлов отдельные тома; их имена не определяют текущие роли.
-При потере primary запись останавливается до его восстановления или promotion.</p>
-<p>Переключение состоит из четырёх действий:</p>
+<p>Primary принимает запись и асинхронно передаёт журнал изменений (WAL)
+на standby. У узлов отдельные тома. После переключения роли <code class="docutils literal notranslate"><span class="pre">postgres</span></code>
+и <code class="docutils literal notranslate"><span class="pre">postgres-standby</span></code> меняются местами.</p>
+<p>Наблюдатель <code class="docutils literal notranslate"><span class="pre">infra/postgres/watch-postgres.sh</span></code> проверяет контейнеры с хоста
+и выполняет SQL через локальный сокет БД. Контейнеры не получают доступ
+к сокету Docker. Если доступен пользовательский systemd, <code class="docutils literal notranslate"><span class="pre">infra/init.sh</span></code>
+устанавливает и запускает службу наблюдения. Без systemd запустите
+<code class="docutils literal notranslate"><span class="pre">infra/postgres/watch-postgres.sh</span></code> в отдельном терминале.</p>
+<p>Для проверки службы выполните</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>systemctl<span class="w"> </span>--user<span class="w"> </span>status<span class="w"> </span>mini-checkers-postgres.service
+journalctl<span class="w"> </span>--user<span class="w"> </span>-u<span class="w"> </span>mini-checkers-postgres.service<span class="w"> </span>-n<span class="w"> </span><span class="m">20</span>
+infra/postgres/postgres-primary.sh
+</pre></div>
+</div>
+<p>После установки потоковой репликации в журнале появляется <code class="docutils literal notranslate"><span class="pre">Monitoring</span> <span class="pre">postgres</span> <span class="pre">-&gt;</span> <span class="pre">postgres-standby</span></code>
+или обратное направление. На хосте с другим именем проекта Compose служба
+называется <code class="docutils literal notranslate"><span class="pre">&lt;имя-проекта&gt;-postgres.service</span></code>.</p>
 <ol class="arabic simple">
-<li><p>Старый primary остановлен и ограждён от повторного запуска: два writable-узла
-не должны одновременно принимать изменения.</p></li>
-<li><p>Standby повышается до primary. Адрес сохраняется в <code class="docutils literal notranslate"><span class="pre">.env</span></code>, API пересоздаётся
-с новым подключением.</p></li>
-<li><p>Ключи <code class="docutils literal notranslate"><span class="pre">game:*</span></code> в Redis удаляются: кеш мог содержать версии, не дошедшие до standby.</p></li>
-<li><p>Старый узел архивируется, приводится к истории нового primary через <code class="docutils literal notranslate"><span class="pre">pg_rewind</span></code>
-и возвращается как standby.</p></li>
+<li><p>Наблюдатель запоминает работающую пару, идентификатор кластера и позицию
+WAL при потоковой репликации. Между проверками проходит три секунды.</p></li>
+<li><p>После трёх последовательных признаков аварии одного primary служба
+проверяет состояние реплики. Обычная остановка с кодом 0,
+сбой связи API с БД или недоступный Docker не запускают переключение.
+Реплика должна сохранить на диск WAL до последней известной позиции
+primary. Если применение WAL приостановлено, повышение откладывается.
+<a class="reference external" href="https://www.postgresql.org/docs/17/warm-standby.html#STANDBY-SERVER-OPERATION">При повышении PostgreSQL применяет доступные записи WAL</a>.</p></li>
+<li><p>Скрипт <code class="docutils literal notranslate"><span class="pre">promote-postgres.sh</span></code> подтверждает остановку старого primary,
+отключает его перезапуск и ставит в томе маркер <code class="docutils literal notranslate"><span class="pre">.mini-checkers-fenced</span></code>.
+<a class="reference external" href="https://www.postgresql.org/docs/17/warm-standby-failover.html">Изоляция прежнего primary</a>
+предотвращает одновременную запись на двух узлах.</p></li>
+<li><p>Скрипт сохраняет направление переключения и ID обоих контейнеров в
+<code class="docutils literal notranslate"><span class="pre">.local/security/postgres.pending</span></code>. После <code class="docutils literal notranslate"><span class="pre">pg_ctl</span> <span class="pre">promote</span></code> он записывает
+имя нового primary в <code class="docutils literal notranslate"><span class="pre">POSTGRES_PRIMARY_HOST</span></code> в файле <code class="docutils literal notranslate"><span class="pre">.env</span></code>.</p></li>
+<li><p>Скрипт <code class="docutils literal notranslate"><span class="pre">infra/balancing/primary.sh</span></code> устанавливает адрес нового primary
+в EndpointSlice сервиса <code class="docutils literal notranslate"><span class="pre">postgres-primary</span></code>. Пулы Game API переподключаются
+к тому же <code class="docutils literal notranslate"><span class="pre">10.43.0.81:5432</span></code> без перезапуска подов. API проверяет
+<a class="reference internal" href="storage.html#cache-aside"><span class="std std-ref">снимки в Redis</span></a> по истории WAL и версии партии.</p></li>
 </ol>
-<p>Эту последовательность реализуют <code class="docutils literal notranslate"><span class="pre">promote-postgres.sh</span></code> и <code class="docutils literal notranslate"><span class="pre">rejoin-postgres.sh</span></code>
-в <code class="docutils literal notranslate"><span class="pre">infra/postgres/</span></code>. Promotion ручной, с простоем API. Последние непереданные
-транзакции могут потеряться; автоматического failover и синхронного RPO=0 нет.</p>
+<p>Пока Kubernetes API недоступен, БД может уже работать в новой роли,
+а трафик приложения по-прежнему идти на остановленный узел. Наблюдатель
+сохраняет <code class="docutils literal notranslate"><span class="pre">postgres.pending</span></code> и повторяет попытку для той же пары контейнеров.
+После успешного обновления EndpointSlice он удаляет файл. При изменении
+ID контейнеров проверьте журнал и роли БД.</p>
+<p>Чтобы сверить адрес назначения с текущим primary, выполните</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>infra/postgres/postgres-primary.sh
+docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-T<span class="w"> </span>k3s<span class="w"> </span>kubectl<span class="w"> </span>get<span class="w"> </span>endpointslice<span class="w"> </span>postgres-primary<span class="w"> </span>-o<span class="w"> </span>wide
+</pre></div>
+</div>
+<p>Для <code class="docutils literal notranslate"><span class="pre">postgres</span></code> ожидается <code class="docutils literal notranslate"><span class="pre">10.10.2.3</span></code>, для <code class="docutils literal notranslate"><span class="pre">postgres-standby</span></code> — <code class="docutils literal notranslate"><span class="pre">10.10.2.5</span></code>.</p>
+<p>При асинхронной репликации последние записи после замера WAL могут потеряться.
+Оба узла работают на одном хосте. После переключения остаётся один экземпляр
+с актуальными данными. Перед обычным запуском верните остановленный узел
+в качестве реплики. Следующая команда подходит, если новым primary стал
+<code class="docutils literal notranslate"><span class="pre">postgres-standby</span></code> и <code class="docutils literal notranslate"><span class="pre">postgres</span></code> остановлен.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>infra/postgres/postgres-primary.sh
+infra/postgres/rejoin-postgres.sh<span class="w"> </span>postgres
+</pre></div>
+</div>
+<p>Скрипт архивирует старый том и выполняет <code class="docutils literal notranslate"><span class="pre">pg_rewind</span></code>. Эта операция меняет
+содержимое тома, поэтому её запускает оператор. Фоновая служба снова
+готова к переключению после восстановления потоковой репликации.</p>
+<p>Для обслуживания можно остановить службу командой
+<code class="docutils literal notranslate"><span class="pre">systemctl</span> <span class="pre">--user</span> <span class="pre">stop</span> <span class="pre">mini-checkers-postgres.service</span></code>, затем запустить
+её через <code class="docutils literal notranslate"><span class="pre">systemctl</span> <span class="pre">--user</span> <span class="pre">start</span> <span class="pre">mini-checkers-postgres.service</span></code>.
+Если переключение требуется вручную, сначала подтвердите остановку
+старого primary и готовность standby. Передайте имя реплики в
+<code class="docutils literal notranslate"><span class="pre">infra/postgres/promote-postgres.sh</span></code>. Параллельное выполнение
+переключения и возврата узла исключает общая блокировка.</p>
 </section>
 <section id="rabbitmq-quorum">
 <h2>RabbitMQ: quorum и переподключение<a class="headerlink" href="#rabbitmq-quorum" title="Ссылка на этот заголовок"></a></h2>
@@ -168,12 +271,13 @@
 Узел клиентского подключения и лидер очереди могут быть разными: при разрыве
 API/worker перебирают три адреса, независимо от выбора лидера.</p>
 <p>После возврата узел догоняет реплики. При потере двух узлов большинство
-недоступно: брокер не подтверждает новые сообщения, API сохраняет события
-в outbox. После восстановления publisher продолжает доставку. Повторная
-доставка допустима; подробности — в <a class="reference internal" href="events.html"><span class="std std-doc">модели событий</span></a>.</p>
+недоступно. Брокер не подтверждает новые сообщения, API сохраняет события
+в outbox. После возврата большинства оба пода могут продолжить отправку.
+Транзакционная блокировка в PostgreSQL позволяет им разбирать накопленные
+события по одному. Условия повторной доставки описаны в <a class="reference internal" href="events.html"><span class="std std-doc">модели событий</span></a>.</p>
 </section>
-<section id="id3">
-<h2>Политика резервного копирования<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
+<section id="id5">
+<h2>Политика резервного копирования<a class="headerlink" href="#id5" title="Ссылка на этот заголовок"></a></h2>
 <p>Из корня проекта создайте архив и подставьте выведенный путь в команду
 восстановления. Скрипт восстановит данные в отдельную базу.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>infra/backups/backup.sh
@@ -193,10 +297,10 @@ infra/backups/restore.sh<span class="w"> </span>backups/имя.dump
 <td><p>Полный логический <code class="docutils literal notranslate"><span class="pre">pg_dump</span> <span class="pre">-Fc</span></code> текущего writable-узла.</p></td>
 </tr>
 <tr class="row-odd"><td><p>Расписание</p></td>
-<td><p>Ежедневно в 02:00 по локальному времени, после установки пользовательского systemd timer. Нужен работающий user manager; <code class="docutils literal notranslate"><span class="pre">Persistent=true</span></code> догоняет пропуски.</p></td>
+<td><p>Ежедневно в 02:00 по времени хоста. Если пользовательская служба systemd пропустила запуск, таймер с <code class="docutils literal notranslate"><span class="pre">Persistent=true</span></code> выполнит его при следующей активации.</p></td>
 </tr>
 <tr class="row-even"><td><p>Хранение</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">backups/</span></code> на хосте, вне основного тома БД; каталог 700, архив 600.</p></td>
+<td><p>Каталог <code class="docutils literal notranslate"><span class="pre">backups/</span></code> на хосте вне основного тома БД. Права каталога 700, архива 600.</p></td>
 </tr>
 <tr class="row-odd"><td><p>Ротация</p></td>
 <td><p>Удаление архивов старше 7 дней только после успешного нового dump.</p></td>
@@ -204,8 +308,8 @@ infra/backups/restore.sh<span class="w"> </span>backups/имя.dump
 <tr class="row-even"><td><p>Проверка формата</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">pg_restore</span> <span class="pre">--list</span></code> перед публикацией готового архива.</p></td>
 </tr>
-<tr class="row-odd"><td><p>Restore</p></td>
-<td><p>Новая БД, одна транзакция, остановка при ошибке; существующая БД не перезаписывается.</p></td>
+<tr class="row-odd"><td><p>Восстановление</p></td>
+<td><p>Скрипт создаёт новую БД и загружает данные в одной транзакции. При ошибке восстановление останавливается. Существующая БД не перезаписывается.</p></td>
 </tr>
 </tbody>
 </table>
@@ -218,8 +322,25 @@ infra/backups/restore.sh<span class="w"> </span>backups/имя.dump
 Тест создаёт партию и делает ход, затем восстанавливает архив в отдельную
 БД и сверяет позицию, обе стороны и ход. Временная БД удаляется,
 тестовая партия остаётся в основной базе.</p>
+<section id="id6">
+<h3>Дополнительная копия на другой диск<a class="headerlink" href="#id6" title="Ссылка на этот заголовок"></a></h3>
+<p>Для ежедневного копирования подключите носитель и задайте в <code class="docutils literal notranslate"><span class="pre">.env</span></code>
+переменную <code class="docutils literal notranslate"><span class="pre">BACKUP_COPY_MOUNT</span></code>. Укажите абсолютный путь к точке монтирования
+без кавычек. Для разового запуска передайте путь через одноимённую
+переменную окружения. Она имеет приоритет над <code class="docutils literal notranslate"><span class="pre">.env</span></code>.
+По умолчанию дополнительная копия отключена.</p>
+<p>Скрипт проверяет, что носитель смонтирован и файловая система отличается
+от локальной. Другой раздел того же диска тоже пройдёт проверку.
+Убедитесь, что выбран отдельный носитель с поддержкой прав Unix.
+Файл получает имя архива после проверки содержимого через <code class="docutils literal notranslate"><span class="pre">cmp</span></code>.
+Старые копии в <code class="docutils literal notranslate"><span class="pre">mini-checkers-backups/</span></code> сохраняются без автоматической ротации.</p>
+<p>При ошибке внешнего копирования локальный архив остаётся на месте.
+Скрипт возвращает код 3. Таймер пропускает повтор через пять минут
+и ждёт следующего планового запуска. Для ранее установленного таймера
+обновите сервис командой <code class="docutils literal notranslate"><span class="pre">infra/backups/backup-timer.sh</span> <span class="pre">install</span></code>.</p>
 <p>Цели времени восстановления и допустимой потери данных описаны в
 <a class="reference internal" href="service-levels.html"><span class="std std-doc">параметрах обслуживания</span></a>.</p>
+</section>
 </section>
 </section>
 

@@ -58,6 +58,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#id2">Атомарная запись</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#id3">История ходов</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#cache-aside">Cache-aside</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#redis">Доступ к Redis</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="events.html">События, outbox и worker</a></li>
@@ -97,9 +98,20 @@
 <h1>PostgreSQL и кеш<a class="headerlink" href="#postgresql" title="Ссылка на этот заголовок"></a></h1>
 <section id="id1">
 <h2>Схема и владение данными<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h2>
-<p>Game API применяет <code class="docutils literal notranslate"><span class="pre">infra/postgres/schema.sql</span></code> при запуске. Один <code class="docutils literal notranslate"><span class="pre">DO</span></code>-блок
-атомарно создаёт таблицы и обновляет старую схему; повторное применение
-допустимо. В образе путь задан через <code class="docutils literal notranslate"><span class="pre">POSTGRES_SCHEMA_FILE</span></code>.</p>
+<p>Перед стартом Game API одноразовый контейнер <code class="docutils literal notranslate"><span class="pre">postgres-init</span></code> подключается
+к текущему primary. Он использует тот же образ, что и узлы PostgreSQL.
+Скрипт <code class="docutils literal notranslate"><span class="pre">infra/postgres/init-api.sh</span></code> применяет <code class="docutils literal notranslate"><span class="pre">schema.sql</span></code> и настраивает
+права по <code class="docutils literal notranslate"><span class="pre">api-role.sql</span></code>. Изменения схемы и прав применяются в одной транзакции.
+Подготовку БД можно повторить с сохранением партий и учётных записей.</p>
+<p>Game API подключается к базе <code class="docutils literal notranslate"><span class="pre">mini_checkers</span></code> под ролью <code class="docutils literal notranslate"><span class="pre">mini_checkers_api</span></code>.
+Скрипт <code class="docutils literal notranslate"><span class="pre">infra/init.sh</span></code> генерирует для неё отдельный пароль <code class="docutils literal notranslate"><span class="pre">POSTGRES_API_PASSWORD</span></code>.
+Роль не владеет схемой и не может менять структуру таблиц, создавать роли
+или удалять пользователей и партии. Право <code class="docutils literal notranslate"><span class="pre">DELETE</span></code> есть только для
+<code class="docutils literal notranslate"><span class="pre">outbox_events</span></code>, откуда API удаляет события после подтверждения брокера.
+Проверить роль подключённого API и код выхода <code class="docutils literal notranslate"><span class="pre">postgres-init</span></code> можно командой</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/test_startup.py<span class="w"> </span>Startup.test_api_database_role<span class="w"> </span>-v
+</pre></div>
+</div>
 <div class="graphviz"><object data="../_images/graphviz-dc22aba28bc2674e6e0cc35e4d9ba97c2606cd84.svg" type="image/svg+xml" class="graphviz">
 <p class="warning">Учётные записи, блокировки, партии, участники, ходы, чат и события outbox</p></object></div>
 <table class="docutils align-default">
@@ -182,10 +194,14 @@ outbox-события. Удаление партии через публичны
 </section>
 <section id="cache-aside">
 <h2>Cache-aside<a class="headerlink" href="#cache-aside" title="Ссылка на этот заголовок"></a></h2>
-<div class="graphviz"><object data="../_images/graphviz-8de6dfc49934994ccd8972f0ece689af872f9646.svg" type="image/svg+xml" class="graphviz">
+<div class="graphviz"><object data="../_images/graphviz-35d0e42dc902d3be2f5383301cdba6b284a85f37.svg" type="image/svg+xml" class="graphviz">
 <p class="warning">Попадание в Redis, заполнение при промахе и обход недоступного кеша</p></object></div>
-<p>Ключ — <code class="docutils literal notranslate"><span class="pre">game:{uuid}</span></code> в нижнем регистре, TTL в Compose — <strong>60 с</strong>.
-<code class="docutils literal notranslate"><span class="pre">X-Cache</span></code> показывает путь чтения:</p>
+<p>Ключ — <code class="docutils literal notranslate"><span class="pre">game:{uuid}</span></code> в нижнем регистре, TTL по умолчанию <strong>60 с</strong>.
+API хранит номер истории WAL (timeline) перед JSON-снимком партии.
+Для ответа из кеша он сверяет этот номер и версию доски с текущим primary.
+При повышении реплики меняется timeline. Даже если в Redis осталась запись
+с прежнего primary с той же версией партии, API запросит свежий снимок.</p>
+<p>Заголовок <code class="docutils literal notranslate"><span class="pre">X-Cache</span></code> показывает путь чтения.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Значение</p></th>
@@ -194,13 +210,13 @@ outbox-события. Удаление партии через публичны
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">HIT</span></code></p></td>
-<td><p>В кеше есть позиция с <code class="docutils literal notranslate"><span class="pre">rules_version=2</span></code>, именами игроков, последними шагами и сообщениями.</p></td>
+<td><p>Снимок актуален. Из PostgreSQL достаточно получить timeline и версию, без полной загрузки ходов и чата.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MISS</span></code></p></td>
-<td><p>Нет актуальной записи: чтение PostgreSQL и попытка заполнить Redis.</p></td>
+<td><p>API загружает снимок из PostgreSQL и пытается заполнить Redis.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">BYPASS</span></code></p></td>
-<td><p>Ошибка Redis или отключённый клиент: чтение PostgreSQL без кеша.</p></td>
+<td><p>При недоступности Redis API читает PostgreSQL без кеша.</p></td>
 </tr>
 </tbody>
 </table>
@@ -211,10 +227,52 @@ Lua заменяет метку или запись старого формат�
 но после успешного <code class="docutils literal notranslate"><span class="pre">DEL</span></code> уже не запишет его в кеш.</p>
 <p>Новое сообщение сбрасывает кеш без изменения версии доски. Ранние страницы
 чата API читает по индексу <code class="docutils literal notranslate"><span class="pre">game_messages</span> <span class="pre">(game_id,</span> <span class="pre">id)</span></code>.</p>
-<p>Сбой Redis не откатывает запись в PostgreSQL. Если удалить ключ не удалось,
-старый ответ может оставаться в кеше до истечения TTL. Для игровых событий
-publisher повторяет инвалидацию. При <a class="reference internal" href="reliability.html"><span class="std std-doc">promotion</span></a> очищаются
-только ключи <code class="docutils literal notranslate"><span class="pre">game:*</span></code>.</p>
+<p>Сбой Redis не откатывает запись в PostgreSQL. Если удалить ключ после
+публикации сообщения не удалось, чат в снимке может устареть вплоть
+до истечения TTL. Для игровых событий publisher повторяет инвалидацию.
+При <a class="reference internal" href="reliability.html"><span class="std std-doc">переключении PostgreSQL</span></a> очистка кеша не требуется.</p>
+</section>
+<section id="redis">
+<h2>Доступ к Redis<a class="headerlink" href="#redis" title="Ссылка на этот заголовок"></a></h2>
+<p>При запуске <code class="docutils literal notranslate"><span class="pre">infra/init.sh</span></code> создаёт отдельные пароли для четырёх пользователей.
+Скрипт <code class="docutils literal notranslate"><span class="pre">infra/redis/start.sh</span></code> записывает правила <a class="reference external" href="https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/">Redis ACL</a>
+с хешами паролей во временную файловую систему контейнера. Вход через
+<code class="docutils literal notranslate"><span class="pre">default</span></code> отключён.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Пользователь</p></th>
+<th class="head"><p>Пароль в <code class="docutils literal notranslate"><span class="pre">.env</span></code></p></th>
+<th class="head"><p>Разрешённые операции</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">api</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">REDIS_API_PASSWORD</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">GET</span></code>, <code class="docutils literal notranslate"><span class="pre">SET</span></code>, <code class="docutils literal notranslate"><span class="pre">DEL</span></code> и Lua-скрипт заполнения через <code class="docutils literal notranslate"><span class="pre">EVAL</span></code> для <code class="docutils literal notranslate"><span class="pre">game:*</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">waf</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">REDIS_WAF_PASSWORD</span></code></p></td>
+<td><p>Счётчик <code class="docutils literal notranslate"><span class="pre">waf:*</span></code> через <code class="docutils literal notranslate"><span class="pre">EVAL</span></code>, серверное время, операции с упорядоченным множеством и TTL</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">exporter</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">REDIS_EXPORTER_PASSWORD</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">PING</span></code>, <code class="docutils literal notranslate"><span class="pre">INFO</span></code> и статистика задержек без доступа к ключам</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">maintenance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">REDIS_MAINTENANCE_PASSWORD</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">PING</span></code>, перебор имён ключей через <code class="docutils literal notranslate"><span class="pre">SCAN</span></code>, проверка наличия, TTL и удаление через <code class="docutils literal notranslate"><span class="pre">UNLINK</span></code> для <code class="docutils literal notranslate"><span class="pre">game:*</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>Для проверки смены primary у <code class="docutils literal notranslate"><span class="pre">maintenance</span></code> есть отдельное разрешение на
+<code class="docutils literal notranslate"><span class="pre">SET</span></code>, <code class="docutils literal notranslate"><span class="pre">GET</span></code> и <code class="docutils literal notranslate"><span class="pre">DEL</span></code> тестовой метки <code class="docutils literal notranslate"><span class="pre">test:postgres-failover:*</span></code>.
+Из учётных данных Redis поды API получают только пароль <code class="docutils literal notranslate"><span class="pre">api</span></code>, Nginx —
+только пароль <code class="docutils literal notranslate"><span class="pre">waf</span></code>. Если Redis недоступен, API обращается к PostgreSQL,
+а Nginx <a class="reference internal" href="security.html#waf"><span class="std std-ref">ограничивает запросы локально</span></a>.</p>
+<p>Проверить запрет анонимного входа и права клиентов можно на работающем стенде.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/test_startup.py<span class="w"> </span>Startup.test_redis_permissions<span class="w"> </span>-v
+</pre></div>
+</div>
 </section>
 </section>
 

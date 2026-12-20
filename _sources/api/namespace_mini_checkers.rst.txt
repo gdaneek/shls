@@ -77,7 +77,7 @@ Functions
 
 - :ref:`exhale_function_namespacemini__checkers_1ad01cd7b268c57eb7bb811516571a0c0e`
 
-- :ref:`exhale_function_namespacemini__checkers_1abd28217bdcc1e769066a02fc9ea64ee4`
+- :ref:`exhale_function_namespacemini__checkers_1ab5938ad7248a9f620384749d01aed461`
 
 - :ref:`exhale_function_namespacemini__checkers_1af03744b0f99e2457222bb4e2e134b35a`
 

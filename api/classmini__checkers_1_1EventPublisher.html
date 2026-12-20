@@ -120,10 +120,10 @@
 <dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers14EventPublisherE">
 <span id="_CPPv3N13mini_checkers14EventPublisherE"></span><span id="_CPPv2N13mini_checkers14EventPublisherE"></span><span id="mini_checkers::EventPublisher"></span><span class="target" id="classmini__checkers_1_1EventPublisher"></span><span class="k"><span class="pre">class</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">EventPublisher</span></span></span><a class="headerlink" href="#_CPPv4N13mini_checkers14EventPublisherE" title="Ссылка на это определение"></a><br /></dt>
 <dd><p>Доставляет события outbox в отдельном потоке и удаляет их после подтверждения брокера. </p>
-<p>Читает события по sequence, повторяет инвалидацию кеша и отправляет persistent-сообщения в кворумную очередь. Строка outbox удаляется после ACK брокера. </p>
+<p>Читает события по sequence, повторяет инвалидацию кеша и отправляет persistent-сообщения в кворумную очередь. Если брокер вернул сообщение из-за отсутствия маршрута, событие остаётся в outbox до следующей попытки. </p>
 <div class="admonition note">
 <p class="admonition-title">Примечание</p>
-<p>Рассчитан на одного издателя для общей таблицы outbox. Сбой между подтверждением публикации и удалением строки может привести к повторной доставке. </p>
+<p>Реплики выбирают и отправляют одно событие под общей транзакционной блокировкой PostgreSQL. Сбой после подтверждения публикации и до фиксации удаления строки может привести к повторной доставке. </p>
 </div>
 <div class="breathe-sectiondef docutils container">
 <p class="breathe-sectiondef-title rubric" id="breathe-section-title-public-types">Public Types</p>
@@ -233,7 +233,7 @@
 <dl class="cpp function">
 <dt class="sig sig-object cpp" id="_CPPv4N13mini_checkers14EventPublisher7ConnectEv">
 <span id="_CPPv3N13mini_checkers14EventPublisher7ConnectEv"></span><span id="_CPPv2N13mini_checkers14EventPublisher7ConnectEv"></span><span id="mini_checkers::EventPublisher::Connect"></span><span class="target" id="classmini__checkers_1_1EventPublisher_1acb24fd8f188df552d755a04bc487a6fe"></span><span class="kt"><span class="pre">bool</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">Connect</span></span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N13mini_checkers14EventPublisher7ConnectEv" title="Ссылка на это определение"></a><br /></dt>
-<dd><p>Подключается к следующему брокеру и настраивает очередь и подтверждения. </p>
+<dd><p>Подключается к следующему брокеру и включает подтверждения публикаций. </p>
 <div class="admonition note">
 <p class="admonition-title">Примечание</p>
 <p>Одна попытка проверяет один адрес. Следующая попытка использует следующий адрес списка; при ошибке созданное соединение освобождается. </p>
@@ -243,7 +243,7 @@
 <dd class="field-odd"><p>Активного соединения нет; вызывается только из потока издателя. </p>
 </dd>
 <dt class="field-even">Результат<span class="colon">:</span></dt>
-<dd class="field-even"><p>true при готовности соединения, очереди и publisher confirms; false при ошибке подключения, входа или настройки. </p>
+<dd class="field-even"><p>true, когда канал издателя готов принимать подтверждения. </p>
 </dd>
 </dl>
 </dd></dl>
@@ -264,7 +264,7 @@
 <dd><p>Публикует сохраняемое событие и возвращает признак подтверждения брокером. </p>
 <div class="admonition note">
 <p class="admonition-title">Примечание</p>
-<p>Использует обменник по умолчанию и имя очереди как ключ маршрутизации. Подтверждение брокера не означает обработку потребителем; false не исключает фактическую доставку, если подтверждение было потеряно. </p>
+<p>Использует обменник game.events и имя очереди как ключ маршрутизации. Если подтверждение потеряно, повторная отправка может дать дубликат. </p>
 </div>
 <dl class="field-list simple">
 <dt class="field-odd">Параметры<span class="colon">:</span></dt>
@@ -274,7 +274,7 @@
 <dd class="field-even"><p><a class="reference internal" href="#classmini__checkers_1_1EventPublisher_1acb24fd8f188df552d755a04bc487a6fe"><span class="std std-ref">Connect()</span></a> успешно завершён; вызов выполняется из потока издателя. </p>
 </dd>
 <dt class="field-odd">Результат<span class="colon">:</span></dt>
-<dd class="field-odd"><p>true только после ACK брокера; false при ошибке, таймауте или NACK. </p>
+<dd class="field-odd"><p>true только при ACK без предшествующего возврата сообщения. </p>
 </dd>
 </dl>
 </dd></dl>

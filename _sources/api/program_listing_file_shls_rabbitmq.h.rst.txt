@@ -36,7 +36,7 @@ Program Listing for File rabbitmq.h
    bool OpenRabbitSocket(amqp_connection_state_t_* connection,
                          const std::string& host, int port);
    
-   bool OpenEventQueue(amqp_connection_state_t_* connection, std::uint16_t channel,
-                       const RabbitMqConfig& config, int heartbeat_seconds);
+   bool OpenRabbitChannel(amqp_connection_state_t_* connection, std::uint16_t channel,
+                          const RabbitMqConfig& config, int heartbeat_seconds);
    
    }  // namespace mini_checkers

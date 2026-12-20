@@ -52,8 +52,8 @@
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../development/setup.html">Локальный запуск на Linux</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Архитектура и компоненты</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="#c1">C1: контекст</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#c2">C2: контейнеры</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#c1">C1. Контекст</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#c2">C2. Контейнеры</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#kubernetes">Балансировка в Kubernetes</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#id2">Где реализовано</a></li>
 </ul>
@@ -99,7 +99,7 @@
 состояние партии, Redis ускоряет чтение, а отдельный worker обрабатывает
 игровые события асинхронно.</p>
 <section id="c1">
-<h2>C1: контекст<a class="headerlink" href="#c1" title="Ссылка на этот заголовок"></a></h2>
+<h2>C1. Контекст<a class="headerlink" href="#c1" title="Ссылка на этот заголовок"></a></h2>
 <div class="graphviz"><object data="../_images/graphviz-50d7db18a8949849a096cf83f4a0d06f1c164db4.svg" type="image/svg+xml" class="graphviz">
 <p class="warning">Игроки, зритель и служебные роли в Mini Checkers</p></object></div>
 <p>Игрок получает ключ учётной записи от администратора или регистратора.
@@ -110,9 +110,12 @@
 API подключаются по HTTPS.</p>
 </section>
 <section id="c2">
-<h2>C2: контейнеры<a class="headerlink" href="#c2" title="Ссылка на этот заголовок"></a></h2>
-<div class="graphviz"><object data="../_images/graphviz-c7743e417ce4fbca857e2aaa5b632e4d07c174b0.svg" type="image/svg+xml" class="graphviz">
-<p class="warning">Входной Nginx, HAProxy, два пода Nginx в K3s, API, данные, очередь и мониторинг</p></object></div>
+<h2>C2. Контейнеры<a class="headerlink" href="#c2" title="Ссылка на этот заголовок"></a></h2>
+<div class="graphviz"><object data="../_images/graphviz-e0479f5f69f0a7e6506c88c901500c36efce200e.svg" type="image/svg+xml" class="graphviz">
+<p class="warning">Виртуальный IP, два HAProxy, узлы K3s, хранилища и мониторинг</p></object></div>
+<p>Число с точкой рядом с именем — последний октет IP в указанной подсети.
+Сети рабочих узлов и разрешённые направления трафика перечислены в
+<a class="reference internal" href="security.html"><span class="std std-doc">матрице доступа</span></a>.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Компонент</p></th>
@@ -120,29 +123,35 @@ API подключаются по HTTPS.</p>
 </tr>
 </thead>
 <tbody>
+<tr class="row-even"><td><p>Keepalived</p></td>
+<td><p>Назначает общий IP <code class="docutils literal notranslate"><span class="pre">10.10.1.20</span></code> одному из двух балансировщиков и следит за доступностью HAProxy.</p></td>
+</tr>
+<tr class="row-odd"><td><p>HAProxy</p></td>
+<td><p>Принимает TCP-соединения на порту 8000 и распределяет их между готовыми Nginx.</p></td>
+</tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">frontend</span></code></p></td>
-<td><p>Nginx принимает HTTPS на <code class="docutils literal notranslate"><span class="pre">127.0.0.1:${API_PORT:-8000}</span></code>, проверяет адрес клиента и правила WAF, затем передаёт запрос в HAProxy по TLS.</p></td>
+<td><p>Nginx завершает TLS, проверяет адрес клиента и применяет WAF. Отдаёт сайт и страницу управления. Передаёт <code class="docutils literal notranslate"><span class="pre">/api/*</span></code> и <code class="docutils literal notranslate"><span class="pre">/hello</span></code> в Game API по HTTPS.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">haproxy</span></code></p></td>
-<td><p>Распределяет запросы по кругу между двумя подами Nginx и проверяет их работоспособность.</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">frontend-0</span></code>, <code class="docutils literal notranslate"><span class="pre">frontend-1</span></code></p></td>
-<td><p>В каждом поде Kubernetes Nginx отдаёт HTML, CSS и JavaScript. Запросы к <code class="docutils literal notranslate"><span class="pre">/api/</span></code> и <code class="docutils literal notranslate"><span class="pre">/hello</span></code> направляет в Game API.</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">game-api</span></code></p></td>
-<td><p>C++20/Drogon: правила, авторизация, SQL, Redis и фоновая публикация событий. Единственный прикладной владелец игровых таблиц.</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">game-api-0</span></code>, <code class="docutils literal notranslate"><span class="pre">game-api-1</span></code></p></td>
+<td><p>Два пода одного сервиса на C++20 и Drogon. Проверяют права игроков и ходы, сохраняют изменения в PostgreSQL, работают с кешем и публикуют события в фоне.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">event-worker</span></code></p></td>
-<td><p>Отдельный C++20-процесс: получает событие, пишет JSON-лог, подтверждает обработку. Не обращается к БД или кешу.</p></td>
+<td><p>Два потребителя общей очереди. Каждый пишет JSON в журнал и подтверждает обработку своего сообщения. У них нет доступа к БД и кешу.</p></td>
 </tr>
-<tr class="row-odd"><td><p>PostgreSQL 17</p></td>
-<td><p>Источник истины; два узла с отдельными томами, primary и асинхронный standby.</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">postgres-init</span></code></p></td>
+<td><p>Перед стартом Game API применяет <a class="reference internal" href="storage.html#id1"><span class="std std-ref">схему и права</span></a> на текущем primary и завершает работу.</p></td>
 </tr>
-<tr class="row-even"><td><p>Redis</p></td>
-<td><p>Восстанавливаемый кеш состояния с TTL.</p></td>
+<tr class="row-even"><td><p>PostgreSQL 17</p></td>
+<td><p>Партии и учётные записи хранятся на основном узле. Резервный узел получает изменения асинхронно. За <a class="reference internal" href="reliability.html#postgresql-primary-standby"><span class="std std-ref">автоматическое переключение</span></a> отвечает служба на хосте.</p></td>
 </tr>
-<tr class="row-odd"><td><p>RabbitMQ</p></td>
+<tr class="row-odd"><td><p>Redis</p></td>
+<td><p>Кеш партий и общая квота WAF. Доступ к ключам разделён по ролям.</p></td>
+</tr>
+<tr class="row-even"><td><p>RabbitMQ</p></td>
 <td><p>Три узла, реплицированная quorum-очередь событий.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rabbitmq-init</span></code></p></td>
+<td><p>После объединения трёх узлов настраивает <a class="reference internal" href="events.html"><span class="std std-doc">права клиентов и маршрут сообщений</span></a>.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="monitoring.html"><span class="std std-doc">Мониторинг</span></a></p></td>
 <td><p>Prometheus собирает метрики инфраструктуры и приложения. Grafana открывает оператору доступ к ним по HTTPS.</p></td>
@@ -153,29 +162,45 @@ API подключаются по HTTPS.</p>
 </tbody>
 </table>
 <p>После <a class="reference internal" href="../development/setup.html"><span class="std std-doc">подготовки окружения</span></a> команда
-<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span></code> запускает 25 постоянных контейнеров.
-Сначала поднимаются получатель уведомлений, MongoDB, OpenSearch и Graylog.
-Одноразовый <code class="docutils literal notranslate"><span class="pre">graylog-setup</span></code> настраивает приём журналов и два правила
-уведомлений. После его выхода с кодом 0 стартуют остальные сервисы.
-<code class="docutils literal notranslate"><span class="pre">postgres-maintenance</span></code> из профиля <code class="docutils literal notranslate"><span class="pre">tools</span></code> запускается отдельно для обслуживания БД.
-API подключается к текущему primary. Узлы PostgreSQL могут меняться ролями.</p>
-<p>Балансировка охватывает сайт. При отказе одной реплики HAProxy отправляет
-новые запросы второй. Входной Nginx, сам HAProxy и Game API работают в одном
-экземпляре каждый.</p>
+<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span></code> запускает контейнеры K3s, балансировщиков, хранилищ
+и мониторинга. Веб-сервер, Game API и обработчик событий запускает Kubernetes.
+Одноразовые контейнеры настраивают PostgreSQL, RabbitMQ и Graylog. Сборщик
+журналов <code class="docutils literal notranslate"><span class="pre">pod-logs</span></code> ждёт завершения <code class="docutils literal notranslate"><span class="pre">graylog-setup</span></code>. Для обслуживания БД
+предусмотрен отдельный профиль <code class="docutils literal notranslate"><span class="pre">tools</span></code> и контейнер <code class="docutils literal notranslate"><span class="pre">postgres-maintenance</span></code>.</p>
 </section>
 <section id="kubernetes">
 <h2>Балансировка в Kubernetes<a class="headerlink" href="#kubernetes" title="Ссылка на этот заголовок"></a></h2>
-<p>Compose запускает один узел K3s. Внутри него StatefulSet поддерживает два
-пода Nginx с постоянными именами. Сервис <code class="docutils literal notranslate"><span class="pre">frontend-0</span></code> направляет запросы
-на порт 30080 узла в первый под, <code class="docutils literal notranslate"><span class="pre">frontend-1</span></code> на порту 30081 — во второй.
-HAProxy чередует поды по алгоритму <code class="docutils literal notranslate"><span class="pre">static-rr</span></code> и проверяет каждый запросом <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/</span></code>.
-Порты доступны внутри сети проекта. Оба пода зависят от одного узла K3s.</p>
-<p><a class="reference internal" href="monitoring.html#id2"><span class="std std-ref">Нагрузочная проверка</span></a> считает ответы
-каждого пода по заголовку <code class="docutils literal notranslate"><span class="pre">X-Frontend-Pod</span></code>.</p>
-<p>При старте входной Nginx ждёт готовности HAProxy и Game API.
-Worker зависит от брокеров. Если worker остановится, API продолжит сохранять
-партии, а обработка событий задержится. За доставку из PostgreSQL
-в RabbitMQ отвечает <a class="reference internal" href="events.html"><span class="std std-doc">outbox</span></a>.</p>
+<p>После успешного завершения <code class="docutils literal notranslate"><span class="pre">postgres-init</span></code> и <code class="docutils literal notranslate"><span class="pre">rabbitmq-init</span></code> стартует
+управляющий узел <code class="docutils literal notranslate"><span class="pre">k3s</span></code>. Он создаёт отдельные Secret для приложений
+и применяет манифесты. После готовности Kubernetes API
+подключаются рабочие узлы <code class="docutils literal notranslate"><span class="pre">k3s-a</span></code> и <code class="docutils literal notranslate"><span class="pre">k3s-b</span></code>. На каждом работают три пода.</p>
+<ul class="simple">
+<li><p>DaemonSet размещает по одному Nginx на рабочем узле. Рядом с Nginx
+в том же поде работает экспортёр его метрик.</p></li>
+<li><p>StatefulSet сохраняет имена <code class="docutils literal notranslate"><span class="pre">game-api-0</span></code> и <code class="docutils literal notranslate"><span class="pre">game-api-1</span></code>. Реплики API
+работают на разных узлах и используют одну БД.</p></li>
+<li><p>Deployment разносит два Event Worker по тем же узлам. Оба читают
+<a class="reference internal" href="events.html"><span class="std std-doc">одну очередь</span></a>.</p></li>
+</ul>
+<p>HAProxy работает в режиме TCP. Алгоритм <code class="docutils literal notranslate"><span class="pre">static-rr</span></code> чередует новые
+соединения между <code class="docutils literal notranslate"><span class="pre">10.10.1.9:30080</span></code> и <code class="docutils literal notranslate"><span class="pre">10.10.1.10:30080</span></code>. Запрос
+<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/health/ready</span></code> на отдельном порту <code class="docutils literal notranslate"><span class="pre">30082</span></code> проверяет местный Nginx.
+В пределах одного соединения клиент продолжает обращаться к тому же поду.</p>
+<p>Nginx снимает префикс <code class="docutils literal notranslate"><span class="pre">/api</span></code> и передаёт запрос по HTTPS на постоянный адрес
+сервиса <code class="docutils literal notranslate"><span class="pre">game-api</span></code> внутри кластера, <code class="docutils literal notranslate"><span class="pre">10.43.0.80:8000</span></code>. Настройка
+<a class="reference external" href="https://v1-35.docs.kubernetes.io/docs/reference/networking/virtual-ips/#traffic-distribution"><code class="docutils literal notranslate"><span class="pre">trafficDistribution:</span> <span class="pre">PreferSameNode</span></code></a>
+отдаёт предпочтение готовому поду API на том же рабочем узле. Когда местный
+под недоступен, запрос может принять реплика на соседнем узле.
+Nginx проверяет сертификат по имени <code class="docutils literal notranslate"><span class="pre">game-api</span></code>, цепочку CA и список отзыва.
+Для этого маршрута не нужен DNS.</p>
+<p>Оба пода Game API обращаются к PostgreSQL через <code class="docutils literal notranslate"><span class="pre">postgres-primary</span></code>
+на <code class="docutils literal notranslate"><span class="pre">10.43.0.81:5432</span></code>. В объекте EndpointSlice хранится один адрес
+текущего primary. При <a class="reference internal" href="reliability.html#postgresql-primary-standby"><span class="std std-ref">смене ролей</span></a>
+обновляется этот адрес. Настройки подключения в подах остаются прежними.</p>
+<p><a class="reference internal" href="monitoring.html#id2"><span class="std std-ref">Нагрузочная проверка</span></a> различает веб-поды
+по заголовку <code class="docutils literal notranslate"><span class="pre">X-Frontend-Pod</span></code>. В ответах API есть также <code class="docutils literal notranslate"><span class="pre">X-API-Pod</span></code>.
+При обрыве соединения браузер открывает поток партии заново.
+Условия восстановления описаны в разделе <a class="reference internal" href="reliability.html"><span class="std std-doc">«Надёжность»</span></a>.</p>
 </section>
 <section id="id2">
 <h2>Где реализовано<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
@@ -189,11 +214,29 @@ Worker зависит от брокеров. Если worker остановит�
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">frontend/</span></code></p></td>
 <td><p>Интерфейс игры, страница управления и Nginx с WAF. Видимая вкладка открытой партии получает доску, последние ходы и чат каждые 3 секунды по одному соединению.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">frontend/replay.js</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">infra/balancing/edge.yaml</span></code>, <code class="docutils literal notranslate"><span class="pre">infra/balancing/keepalived/</span></code></p></td>
+<td><p>Пара балансировщиков и передача адреса по VRRP.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">infra/balancing/haproxy.cfg</span></code></p></td>
+<td><p>Выбор Nginx, проверка готовности, передача IP клиента через PROXY v2.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">infra/balancing/workloads.yaml</span></code></p></td>
+<td><p>Поды приложений, сервисы, порты и сетевые политики.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">infra/balancing/api.sh</span></code></p></td>
+<td><p>Подготовка учётных данных и сертификатов через Kubernetes Secret, применение манифеста.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">infra/balancing/primary.sh</span></code></p></td>
+<td><p>Настройка сервиса <code class="docutils literal notranslate"><span class="pre">postgres-primary</span></code> и адреса БД в EndpointSlice.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">frontend/replay.js</span></code></p></td>
 <td><p>Восстановление позиций по истории ходов и переход к текущей позиции.</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">infra/postgres/init-api.sh</span></code></p></td>
+<td><p>Подготовка БД по <code class="docutils literal notranslate"><span class="pre">schema.sql</span></code> и настройка роли API по <code class="docutils literal notranslate"><span class="pre">api-role.sql</span></code>.</p></td>
+</tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/main.cc</span></code></p></td>
-<td><p>Клиенты БД/кеша, применение схемы, health, запуск HTTP и publisher.</p></td>
+<td><p>Клиенты БД и кеша, проверки работоспособности, запуск HTTP-сервера и публикации событий.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/game_api.cc</span></code></p></td>
 <td><p>Маршруты, игровые запросы, кеш Redis и метрики.</p></td>
@@ -219,27 +262,30 @@ Worker зависит от брокеров. Если worker остановит�
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/game-api/event_publisher.cc</span></code></p></td>
 <td><p>Чтение outbox и публикация с confirm.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/common/rabbitmq.cc</span></code></p></td>
-<td><p>Настройки RabbitMQ, выбор узла, соединение и объявление очереди.</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">infra/rabbitmq/init-events.sh</span></code></p></td>
+<td><p>Пользователи RabbitMQ, права, обменник и очередь событий.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/main.cc</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/common/rabbitmq.cc</span></code></p></td>
+<td><p>Настройки клиента RabbitMQ, выбор узла, соединение и открытие канала.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/main.cc</span></code></p></td>
 <td><p>Запуск, сигналы остановки и проверка работоспособности.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/consumer.cc</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/consumer.cc</span></code></p></td>
 <td><p>Подписка, подтверждение обработки (ACK), переподключение и обновление heartbeat.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/logger.cc</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/event-worker/logger.cc</span></code></p></td>
 <td><p>Запись событий и диагностических сообщений в JSON.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shls/</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shls/</span></code></p></td>
 <td><p>Публичные заголовки C++.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">infra/</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">infra/</span></code></p></td>
 <td><p>Запуск Compose, балансировка, схема БД, firewall, репликация, резервные копии, метрики и журналы.</p></td>
 </tr>
 </tbody>
 </table>
-<p>HTTP-путь использует корутины Drogon; блокирующий AMQP-клиент <code class="docutils literal notranslate"><span class="pre">rabbitmq-c</span></code>
+<p>HTTP-запросы обрабатывают корутины Drogon. Блокирующий клиент <code class="docutils literal notranslate"><span class="pre">rabbitmq-c</span></code>
 работает в отдельном потоке. CMake закрепляет версии зависимостей,
 многостадийный Dockerfile отделяет сборку от runtime-образа.
 Показатели качества и границы гарантий — в <a class="reference internal" href="service-levels.html"><span class="std std-doc">уровне обслуживания</span></a>.</p>

@@ -97,6 +97,17 @@
 <h1>Технический мониторинг<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h1>
 <p>Prometheus раз в 15 секунд собирает метрики приложения и инфраструктуры.
 Grafana читает их из Prometheus. Оба сервиса входят в обычный запуск игры.</p>
+<p>Prometheus начинает сбор метрик, не дожидаясь K3s. При первом запуске
+узел K3s сохраняет сертификат центра сертификации и токен доступа к метрикам,
+затем публикует адрес в <code class="docutils literal notranslate"><span class="pre">/metrics-reader/k3s.json</span></code>. Prometheus автоматически
+добавляет эту цель без перезапуска.</p>
+<p>На каждом рабочем узле в сети <code class="docutils literal notranslate"><span class="pre">public</span></code> (<code class="docutils literal notranslate"><span class="pre">10.10.1.9</span></code> и <code class="docutils literal notranslate"><span class="pre">10.10.1.10</span></code>)
+Prometheus опрашивает Game API на порту <code class="docutils literal notranslate"><span class="pre">30081</span></code> и экспортёр Nginx
+на <code class="docutils literal notranslate"><span class="pre">30083</span></code>. NodePort направляет запрос к поду на том же узле.
+Метка <code class="docutils literal notranslate"><span class="pre">instance</span></code> указывает адрес узла и порт. Чтобы сопоставить
+реплику с узлом, выполните <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">exec</span> <span class="pre">-T</span> <span class="pre">k3s</span> <span class="pre">kubectl</span> <span class="pre">get</span> <span class="pre">pods</span> <span class="pre">-o</span> <span class="pre">wide</span></code>.
+Метрики обоих HAProxy доступны Prometheus на порту <code class="docutils literal notranslate"><span class="pre">8405</span></code>, в том числе
+у резервного экземпляра.</p>
 <section id="grafana">
 <h2>Вход в Grafana<a class="headerlink" href="#grafana" title="Ссылка на этот заголовок"></a></h2>
 <p>При <a class="reference internal" href="../development/setup.html"><span class="std std-doc">запуске</span></a> PostgreSQL использует роль
@@ -112,26 +123,20 @@ loopback хоста. Команда <code class="docutils literal notranslate"><
 показывает версию Grafana и состояние её базы. Prometheus и экспортёры обслуживают внутренние адреса. При ротации
 сертификата пересоздайте также Grafana командой
 <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span> <span class="pre">-d</span> <span class="pre">--no-deps</span> <span class="pre">--force-recreate</span> <span class="pre">grafana</span></code>.</p>
-<p>Если соединение с опубликованным портом сбрасывается, Grafana доступна через
-локальный TCP-туннель. Запустите его в отдельном терминале.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>socat<span class="w"> </span>TCP-LISTEN:13000,bind<span class="o">=</span><span class="m">127</span>.0.0.1,reuseaddr,fork<span class="w"> </span><span class="s1">'EXEC:docker compose exec -T grafana nc 127.0.0.1 3000'</span>
-</pre></div>
-</div>
-<p>Откройте <code class="docutils literal notranslate"><span class="pre">https://localhost:13000</span></code> с тем же CA. Для проверки через этот адрес
-передайте тесту <code class="docutils literal notranslate"><span class="pre">GRAFANA_PORT=13000</span></code>. Туннель работает до Ctrl+C.</p>
 </section>
 <section id="mini-checkers">
 <h2>Дашборд Mini Checkers<a class="headerlink" href="#mini-checkers" title="Ссылка на этот заголовок"></a></h2>
 <p>Grafana автоматически загружает источник Prometheus и
 <a class="reference external" href="https://localhost:3000/d/mini-checkers/mini-checkers">дашборд Mini Checkers</a>
-из <code class="docutils literal notranslate"><span class="pre">infra/monitoring/</span></code>. График запросов показывает входной Nginx и ответы
-каждой реплики за секунду. Счётчик входа включает запросы, которые WAF
-отклонил до HAProxy, и служебные обращения к Nginx. Поэтому сумма ответов
-реплик может отличаться от числа входящих запросов.</p>
+из <code class="docutils literal notranslate"><span class="pre">infra/monitoring/</span></code>. На графике трафика показаны суммарное число
+HTTP-запросов в секунду на двух Nginx и частота TCP-соединений с каждым
+веб-подом по данным HAProxy. Одно соединение может обслужить несколько
+HTTP-запросов. Счётчик Nginx учитывает также статику, служебные проверки
+и запросы, отклонённые WAF.</p>
 <p>По умолчанию видны последние 7 дней. Данные обновляются раз в 15 секунд. Для наблюдения за одной
 партией выберите в правом верхнем углу последние 15 минут.</p>
 <p>Карточки «Партии за период» и «Ходы за период» показывают прирост счётчиков
-за выбранное время. В расчёт входят и партии, у которых ещё нет соперника.
+обеих реплик за выбранное время. В расчёт входят и партии, у которых ещё нет соперника.
 Каждое взятие в серии считается отдельным шагом. Функция <code class="docutils literal notranslate"><span class="pre">increase</span></code> учитывает
 видимые сбросы счётчиков после перезапуска API. Итоги приблизительные,
 поскольку Prometheus опрашивает API с интервалом в 15 секунд.</p>
@@ -148,43 +153,45 @@ loopback хоста. Команда <code class="docutils literal notranslate"><
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sum(up)</span></code></p></td>
-<td><p>Число доступных целей. В штатной конфигурации ожидается 15.</p></td>
+<td><p>Число доступных целей. В штатной конфигурации ожидается 16.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">count</span> <span class="pre">by</span> <span class="pre">(job)</span> <span class="pre">(up</span> <span class="pre">==</span> <span class="pre">1)</span></code></p></td>
-<td><p>Доступные цели по группам. По три для Nginx и RabbitMQ, две для PostgreSQL, по одной для Linux, HAProxy, K3s, Game API, Prometheus, Grafana и Redis.</p></td>
+<td><p>Доступные цели по группам. Три для RabbitMQ, по две для PostgreSQL, Game API, Nginx и HAProxy, по одной для Linux, K3s, Prometheus, Grafana и Redis.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">up{job=&quot;k3s&quot;}</span></code></p></td>
 <td><p>Доступность метрик Kubernetes. Prometheus получает их по HTTPS с правом чтения <code class="docutils literal notranslate"><span class="pre">/metrics</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">haproxy_server_status{proxy=&quot;replicas&quot;,</span> <span class="pre">state=&quot;UP&quot;}</span></code></p></td>
-<td><p>По одной единице для каждой работающей реплики.</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">up{job=&quot;game-api&quot;}</span></code></p></td>
+<td><p>Успешность последнего сбора с каждого пода.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">node_memory_MemAvailable_bytes</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">haproxy_server_status{proxy=&quot;replicas&quot;,</span> <span class="pre">state=&quot;UP&quot;}</span></code></p></td>
+<td><p>Готовность обоих веб-подов с точки зрения каждого HAProxy. Значение 1 означает успешную проверку <code class="docutils literal notranslate"><span class="pre">/health/ready</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">node_memory_MemAvailable_bytes</span></code></p></td>
 <td><p>Доступная память Linux-хоста. Node Exporter читает хостовые файловые системы и <code class="docutils literal notranslate"><span class="pre">/proc/1/net</span></code> только для чтения. Его HTTP-порт доступен внутри сети мониторинга.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pg_replication_is_replica</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pg_replication_is_replica</span></code></p></td>
 <td><p>Текущий primary возвращает 0, standby — 1.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">redis_memory_used_bytes</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">redis_memory_used_bytes</span></code></p></td>
 <td><p>Объём памяти, занятый Redis.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">nginx_connections_active</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">nginx_connections_active</span></code></p></td>
 <td><p>Активные соединения Nginx по данным <code class="docutils literal notranslate"><span class="pre">stub_status</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rabbitmq_queue_consumers</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rabbitmq_queue_consumers</span></code></p></td>
 <td><p>Число потребителей очередей на узлах RabbitMQ, включая Event Worker.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mini_checkers_games_created_total</span></code>, <code class="docutils literal notranslate"><span class="pre">mini_checkers_moves_total</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mini_checkers_games_created_total</span></code>, <code class="docutils literal notranslate"><span class="pre">mini_checkers_moves_total</span></code></p></td>
 <td><p>Созданные партии и сохранённые ходы с момента запуска Game API.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mini_checkers_game_reads_total</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mini_checkers_game_reads_total</span></code></p></td>
 <td><p>Успешные чтения партии по источнику, <code class="docutils literal notranslate"><span class="pre">postgres</span></code> или <code class="docutils literal notranslate"><span class="pre">redis</span></code>.</p></td>
 </tr>
 </tbody>
 </table>
 <p><code class="docutils literal notranslate"><span class="pre">up</span></code> показывает, получил ли Prometheus метрики. Значения <code class="docutils literal notranslate"><span class="pre">pg_up</span></code>, <code class="docutils literal notranslate"><span class="pre">redis_up</span></code>
-и <code class="docutils literal notranslate"><span class="pre">nginx_up</span></code> показывают, смог ли экспортёр опросить свой сервис. У Nginx
-отдельные группы для входа (<code class="docutils literal notranslate"><span class="pre">nginx</span></code>) и реплик (<code class="docutils literal notranslate"><span class="pre">frontend</span></code>). После смены
+и <code class="docutils literal notranslate"><span class="pre">nginx_up</span></code> показывают, смог ли экспортёр опросить свой сервис. После смены
 адресов старые ряды могут оставаться на графике несколько минут. Текущий
 список целей можно проверить напрямую из контейнера Prometheus.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-T<span class="w"> </span>prometheus<span class="w"> </span>wget<span class="w"> </span>-qO-<span class="w"> </span><span class="s1">'http://10.10.4.2:9090/api/v1/targets?state=active'</span><span class="w"> </span><span class="p">|</span>
@@ -195,8 +202,9 @@ loopback хоста. Команда <code class="docutils literal notranslate"><
 <p>Войдите с <a class="reference internal" href="../development/api.html#id4"><span class="std std-ref">ключом игрока</span></a> и создайте
 партию. После следующего сбора счётчик созданных партий вырастет на единицу.
 История хранится в томе Prometheus семь дней.
-Для автоматической проверки базовых целей через Grafana выполните после первого сбора
+Для проверки через Grafana дождитесь двух интервалов сбора и выполните
 <code class="docutils literal notranslate"><span class="pre">CHECKERS_MONITORING=1</span> <span class="pre">python3</span> <span class="pre">-B</span> <span class="pre">tests/integration/test_monitoring.py</span> <span class="pre">-v</span></code>.
+Тест учитывает данные за последние 30 секунд.
 Если порт или пароль администратора менялись, передайте тесту действующие
 значения в переменных окружения <code class="docutils literal notranslate"><span class="pre">GRAFANA_PORT</span></code> и <code class="docutils literal notranslate"><span class="pre">GRAFANA_ADMIN_PASSWORD</span></code>.</p>
 </section>
@@ -205,11 +213,16 @@ loopback хоста. Команда <code class="docutils literal notranslate"><
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/test_balancing.py
 </pre></div>
 </div>
-<p>Проверка отправляет 12 запросов через входной Nginx на порту 8000.
-В <code class="docutils literal notranslate"><span class="pre">reads_by_pod</span></code> видны имена подов из заголовка <code class="docutils literal notranslate"><span class="pre">X-Frontend-Pod</span></code>.
-При равномерной нагрузке без других клиентов ожидаются 6 ответов от
-<code class="docutils literal notranslate"><span class="pre">frontend-0</span></code> и 6 от <code class="docutils literal notranslate"><span class="pre">frontend-1</span></code>. Браузер и тест делят лимит в 20 запросов
-за минуту на один IP.</p>
+<p>Четыре клиента открывают по три HTTPS-соединения к общему адресу
+и запрашивают <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/hello</span></code>. В <code class="docutils literal notranslate"><span class="pre">reads_by_pod</span></code> видны имена веб-подов
+из заголовка <code class="docutils literal notranslate"><span class="pre">X-Frontend-Pod</span></code>. Для успешной проверки нужны 12 корректных
+ответов при участии обоих Nginx. Для внутреннего соединения с Game API
+сервис предпочитает местный под (<code class="docutils literal notranslate"><span class="pre">PreferSameNode</span></code>). Пока он недоступен,
+оба Nginx могут направлять запросы к одной и той же готовой реплике.</p>
+<p>Для проверки чтения партии укажите <code class="docutils literal notranslate"><span class="pre">--scenario</span> <span class="pre">game</span></code> и передайте ключ
+игрока в <code class="docutils literal notranslate"><span class="pre">CHECKERS_ACCESS_TOKEN</span></code>. Создание и завершение партии добавляют
+два запроса к 12 чтениям. Браузер и тест делят лимит в 20 запросов
+за минуту на один IP, поэтому разнесите прогоны по времени.</p>
 <p>Проверить состояние подов и порты сервисов можно внутри узла K3s.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-T<span class="w"> </span>k3s<span class="w"> </span>kubectl<span class="w"> </span>get<span class="w"> </span>pods<span class="w"> </span>-o<span class="w"> </span>wide
 docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-T<span class="w"> </span>k3s<span class="w"> </span>kubectl<span class="w"> </span>get<span class="w"> </span>services

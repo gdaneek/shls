@@ -36,8 +36,6 @@ Program Listing for File game_api.h
      GameApi(drogon::orm::DbClientPtr db, drogon::nosql::RedisClientPtr redis,
              int cache_ttl_seconds);
    
-     void CreateSchema(const std::string& path);
-   
      void RegisterRoutes();
    
      void RegisterMetrics(const std::string& prometheus_ip);
@@ -117,7 +115,7 @@ Program Listing for File game_api.h
          const std::string& username, const std::string& token, const std::string& request_id);
      drogon::Task<JoinResult> AddOpponent(GameState& game, const std::string& username,
                                           const std::string& token, const std::string& request_id);
-     drogon::Task<bool> LoadSnapshot(const std::string& game_id, Json::Value& body);
+     drogon::Task<bool> LoadSnapshot(const std::string& game_id, Json::Value& body, std::string& timeline);
      drogon::Task<bool> LoadGame(const std::string& game_id, GameState& game);
      drogon::Task<Json::Value> LoadLeaderboard();
      drogon::Task<std::optional<int>> SaveMove(const GameState& game, Side mover, Move move,

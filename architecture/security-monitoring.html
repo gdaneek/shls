@@ -61,7 +61,7 @@
 <li class="toctree-l1"><a class="reference internal" href="monitoring.html">Технический мониторинг</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Журналы и уведомления в Graylog</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#id1">Вход в Graylog</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id2">Что видно на стенде</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id2">Поиск событий</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#id3">Откуда приходят записи</a></li>
 </ul>
 </li>
@@ -106,26 +106,18 @@ OpenSearch — индексы. Их порты доступны только в�
 Если в <code class="docutils literal notranslate"><span class="pre">.env</span></code> задан <code class="docutils literal notranslate"><span class="pre">GRAYLOG_ROOT_PASSWORD_SHA2</span></code>, перед вызовом <code class="docutils literal notranslate"><span class="pre">infra/init.sh</span></code>
 проверьте, что в файле с правами <code class="docutils literal notranslate"><span class="pre">600</span></code> сохранён соответствующий пароль.
 Сам хеш для входа в веб-интерфейс не подходит.</p>
-<p>Контейнер <code class="docutils literal notranslate"><span class="pre">graylog-setup</span></code> дожидается HTTPS-интерфейса, настраивает вход
-syslog, извлечение полей Nginx и два правила уведомлений. Код выхода 0
-означает успешную настройку. После этого Compose запускает приложение.
+<p>Контейнер <code class="docutils literal notranslate"><span class="pre">graylog-setup</span></code> дожидается HTTPS-интерфейса, настраивает входы
+syslog по TCP и UDP, извлечение полей Nginx и два правила уведомлений.
+При повторном запуске он обновляет правила по названию. Код выхода 0
+означает успешную настройку. После этого <code class="docutils literal notranslate"><span class="pre">pod-logs</span></code> начинает читать журналы подов.
 Журнал настройки доступен по команде <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">logs</span> <span class="pre">graylog-setup</span></code>.
 Настройки и индексы сохраняются в именованных томах.</p>
 <p>Если OpenSearch сообщит о низком <code class="docutils literal notranslate"><span class="pre">vm.max_map_count</span></code>, проверьте параметр
 командой <code class="docutils literal notranslate"><span class="pre">sysctl</span> <span class="pre">vm.max_map_count</span></code>. Документация OpenSearch указывает
 значение 262144 или выше. <a class="reference external" href="https://docs.opensearch.org/2.19/install-and-configure/install-opensearch/index/#important-settings">Настройки OpenSearch</a></p>
-<p>Если VPN блокирует опубликованный порт Docker, задайте в <code class="docutils literal notranslate"><span class="pre">.env</span></code>
-<code class="docutils literal notranslate"><span class="pre">GRAYLOG_HTTP_EXTERNAL_URI=https://localhost:19000/</span></code> до запуска Graylog.
-После изменения параметра выполните <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span> <span class="pre">-d</span> <span class="pre">--wait</span> <span class="pre">--wait-timeout</span> <span class="pre">300</span></code>.
-В отдельном терминале с установленным <code class="docutils literal notranslate"><span class="pre">socat</span></code> откройте локальный TLS-туннель.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>socat<span class="w"> </span>TCP-LISTEN:19000,bind<span class="o">=</span><span class="m">127</span>.0.0.1,reuseaddr,fork<span class="w"> </span><span class="s1">'EXEC:docker compose exec -T notifications nc graylog 9000'</span>
-</pre></div>
-</div>
-<p>Для браузера используйте <code class="docutils literal notranslate"><span class="pre">https://localhost:19000</span></code>, а в терминале настройки
-и проверок задайте <code class="docutils literal notranslate"><span class="pre">GRAYLOG_URL=https://localhost:19000</span></code> и <code class="docutils literal notranslate"><span class="pre">GRAYLOG_ADMIN_PASSWORD</span></code>.</p>
 </section>
 <section id="id2">
-<h2>Что видно на стенде<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
+<h2>Поиск событий<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
 <p>У строки Nginx Graylog сначала отделяет JSON от префикса syslog, затем
 извлекает поля <code class="docutils literal notranslate"><span class="pre">http_method</span></code>, <code class="docutils literal notranslate"><span class="pre">http_path</span></code> и числовой <code class="docutils literal notranslate"><span class="pre">http_status</span></code>.</p>
 <table class="docutils align-default">
@@ -135,16 +127,19 @@ syslog, извлечение полей Nginx и два правила увед�
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">application_name:&quot;mini-checkers-frontend-1&quot;</span> <span class="pre">AND</span> <span class="pre">http_event:http_access</span></code></p></td>
-<td><p>Только запросы на входе. У реплик собственные журналы, включая проверки HAProxy.</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">application_name:frontend*</span> <span class="pre">AND</span> <span class="pre">http_event:http_access</span></code></p></td>
+<td><p>Журнал входного Nginx с HTTP-статусами, включая блокировки WAF.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">application_name:&quot;mini-checkers-event-worker-1&quot;</span></code></p></td>
-<td><p>Сообщения обработчика игровых событий. При другом имени проекта подставьте имя контейнера из <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">ps</span></code>.</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">application_name:event-worker*</span></code></p></td>
+<td><p>Сообщения обоих обработчиков событий. Точное имя пода показывает <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">exec</span> <span class="pre">-T</span> <span class="pre">k3s</span> <span class="pre">kubectl</span> <span class="pre">get</span> <span class="pre">pods</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">http_event:http_access</span> <span class="pre">AND</span> <span class="pre">http_status:(502</span> <span class="pre">OR</span> <span class="pre">504)</span></code></p></td>
-<td><p>Nginx получил ошибку шлюза при обращении к приложению. Правило <strong>Mini Checkers: upstream failure</strong> отправляет POST на <code class="docutils literal notranslate"><span class="pre">/alert</span></code>.</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">application_name:&quot;game-api-0&quot;</span></code></p></td>
+<td><p>Журнал первой реплики API. Для второй укажите <code class="docutils literal notranslate"><span class="pre">game-api-1</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">http_event:http_access</span> <span class="pre">AND</span> <span class="pre">http_status:429</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">http_event:http_access</span> <span class="pre">AND</span> <span class="pre">http_status:(502</span> <span class="pre">OR</span> <span class="pre">503</span> <span class="pre">OR</span> <span class="pre">504)</span></code></p></td>
+<td><p>Ошибка шлюза, недоступность API или истечение времени ожидания. Правило <strong>Mini Checkers: upstream failure</strong> отправляет POST на <code class="docutils literal notranslate"><span class="pre">/alert</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">http_event:http_access</span> <span class="pre">AND</span> <span class="pre">http_status:429</span></code></p></td>
 <td><p>WAF ограничил запрос клиента. Правило <strong>Mini Checkers: WAF rate limit</strong> отправляет POST на <code class="docutils literal notranslate"><span class="pre">/warning</span></code>.</p></td>
 </tr>
 </tbody>
@@ -158,31 +153,38 @@ syslog, извлечение полей Nginx и два правила увед�
 <span class="nv">CHECKERS_SECURITY_MONITORING</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/test_security_monitoring.py<span class="w"> </span>-v
 </pre></div>
 </div>
-<p>На демонстрационном стенде добавьте <code class="docutils literal notranslate"><span class="pre">CHECKERS_DISRUPTIVE=1</span></code> к команде теста,
-чтобы воспроизвести оба условия. Тест останавливает и возвращает Game API,
+<p>На отдельном тестовом стенде добавьте <code class="docutils literal notranslate"><span class="pre">CHECKERS_DISRUPTIVE=1</span></code> к команде теста,
+чтобы воспроизвести оба условия. Тест останавливает обе реплики Game API,
+проверяет ошибку при запросе к приложению, возвращает поды,
 вызывает лимит WAF и дожидается ответов <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/alert</span> <span class="pre">204</span></code> и <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/warning</span> <span class="pre">204</span></code>.</p>
 </section>
 <section id="id3">
 <h2>Откуда приходят записи<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
-<p>Драйвер Docker syslog передаёт записи на <code class="docutils literal notranslate"><span class="pre">10.10.5.2:1514/udp</span></code> в сети
-<code class="docutils literal notranslate"><span class="pre">security</span></code>. Порт syslog не публикуется на хосте. При недоступности
-Graylog возможна потеря датаграмм. Nginx в сервисе <code class="docutils literal notranslate"><span class="pre">notifications</span></code>
+<p>Пока Graylog запускается, <a class="reference external" href="https://docs.docker.com/engine/logging/drivers/fluentd/">драйвер Docker Fluentd</a>
+хранит в памяти до 4096 сообщений на контейнер. Подключение асинхронное,
+поэтому игра не ждёт систему журналирования. После настройки Graylog
+контейнер <code class="docutils literal notranslate"><span class="pre">pod-logs</span></code> принимает эти записи на <code class="docutils literal notranslate"><span class="pre">10.10.5.4:24224/tcp</span></code>.
+Fluent Bit отправляет накопленные журналы в Graylog по syslog на
+<code class="docutils literal notranslate"><span class="pre">10.10.5.2:1514/tcp</span></code>, сохраняя имя контейнера. TCP позволяет приёмнику
+регулировать скорость передачи при одновременном запуске сервисов.
+Эти порты не опубликованы на хосте.</p>
+<p>При переполнении буфера или остановке источника до отправки
+сообщение может не попасть в индекс. Вывод разовых задач
+доступен через <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">logs</span> <span class="pre">postgres-init</span> <span class="pre">rabbitmq-init</span> <span class="pre">graylog-setup</span></code>.</p>
+<p>Nginx в сервисе <code class="docutils literal notranslate"><span class="pre">notifications</span></code>
 принимает уведомления по HTTP и отправляет копию журнала доставки в Graylog.
 Диагностика доступна через <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">logs</span> <span class="pre">notifications</span></code>.</p>
-<p>Fluent Bit в контейнере <code class="docutils literal notranslate"><span class="pre">pod-logs</span></code> читает журналы двух подов Nginx
-из тома <code class="docutils literal notranslate"><span class="pre">/var/log/pods</span></code>. Docker передаёт их в Graylog через syslog.
-Для поиска используйте <code class="docutils literal notranslate"><span class="pre">application_name:&quot;mini-checkers-pod-logs-1&quot;</span></code>.
-Путь <code class="docutils literal notranslate"><span class="pre">pod_log</span></code> в сообщении содержит имя пода.</p>
-<p>Если на машине включены таймер бэкапов или проектный firewall, их сообщения
-пишутся в systemd journal. Чтобы передавать новые записи при демонстрации,
-запустите соответствующую команду на хосте. Для чтения журнала ядра нужны
-права на этот журнал.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>journalctl<span class="w"> </span>--user<span class="w"> </span>-fu<span class="w"> </span>mini-checkers-backup.service<span class="w"> </span>-n<span class="w"> </span><span class="m">0</span><span class="w"> </span>-o<span class="w"> </span>cat<span class="w"> </span><span class="p">|</span>
-<span class="w">  </span>logger<span class="w"> </span>--rfc5424<span class="w"> </span>--udp<span class="w"> </span>--server<span class="w"> </span><span class="m">10</span>.10.5.2<span class="w"> </span>--port<span class="w"> </span><span class="m">1514</span><span class="w"> </span>--tag<span class="w"> </span>checkers-backup
-journalctl<span class="w"> </span>-kf<span class="w"> </span>-n<span class="w"> </span><span class="m">0</span><span class="w"> </span>-o<span class="w"> </span>cat<span class="w"> </span>--grep<span class="o">=</span><span class="s1">'mc-fw-drop:'</span><span class="w"> </span><span class="p">|</span>
-<span class="w">  </span>logger<span class="w"> </span>--rfc5424<span class="w"> </span>--udp<span class="w"> </span>--server<span class="w"> </span><span class="m">10</span>.10.5.2<span class="w"> </span>--port<span class="w"> </span><span class="m">1514</span><span class="w"> </span>--tag<span class="w"> </span>checkers-firewall
-</pre></div>
-</div>
+<p>Fluent Bit читает журналы подов с обоих рабочих узлов. Каждый узел пишет
+в свой том. При первом чтении сборщик забирает записи с начала файла,
+затем продолжает с сохранённого места. Он снимает оболочку CRI, сохраняет
+исходное время и передаёт имя пода в <code class="docutils literal notranslate"><span class="pre">application_name</span></code>. Записи подов
+поступают на тот же вход TCP, что и сообщения Compose. Это позволяет
+Graylog разбирать JSON Nginx и проверять правила 429 и 502/503/504.
+Диагностика самого сборщика и квитанции <code class="docutils literal notranslate"><span class="pre">notifications</span></code> передаются по
+UDP на порт 1514. При этом возможна потеря пакетов.</p>
+<p>Сообщения службы резервного копирования и записи об отброшенных пакетах
+с префиксом <code class="docutils literal notranslate"><span class="pre">mc-fw-drop:</span></code> остаются в журнале хоста. В штатной конфигурации
+они не пересылаются в Graylog.</p>
 </section>
 </section>
 

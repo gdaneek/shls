@@ -56,8 +56,9 @@
 <li class="toctree-l1"><a class="reference internal" href="storage.html">PostgreSQL и кеш</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">События, outbox и worker</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#id1">Путь события</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id2">Сообщение и очередь</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id3">Гарантии и ограничения</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id2">Как реплики делят очередь</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id3">Сообщение и очередь</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id4">Гарантии и ограничения</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="security.html">Сегментация и firewall</a></li>
@@ -96,44 +97,97 @@
 <h1>События, outbox и worker<a class="headerlink" href="#outbox-worker" title="Ссылка на этот заголовок"></a></h1>
 <section id="id1">
 <h2>Путь события<a class="headerlink" href="#id1" title="Ссылка на этот заголовок"></a></h2>
-<div class="graphviz"><object data="../_images/graphviz-96dfaa7226977ae815589064d5019357d9aa7ad3.svg" type="image/svg+xml" class="graphviz">
+<div class="graphviz"><object data="../_images/graphviz-0dccbc8187840bfbce71771897da1cba447fa5f4.svg" type="image/svg+xml" class="graphviz">
 <p class="warning">SQL-коммит, инвалидация Redis, публикация события и обработка worker</p></object></div>
 <ol class="arabic simple">
 <li><p>API фиксирует изменение игры и outbox-событие в одной транзакции.</p></li>
 <li><p>После коммита обработчик пытается удалить <code class="docutils literal notranslate"><span class="pre">game:{id}</span></code> из Redis и отвечает клиенту.</p></li>
-<li><p>Отдельный поток API читает outbox по <code class="docutils literal notranslate"><span class="pre">sequence</span></code>, повторяет инвалидацию
-кеша и публикует persistent message через <code class="docutils literal notranslate"><span class="pre">rabbitmq-c</span></code>.</p></li>
-<li><p>После publisher confirm удаляет строку outbox. Без confirm строка остаётся для повтора.</p></li>
-<li><p>Worker получает сообщение, пишет JSON-лог в stdout и лишь затем отправляет ACK.</p></li>
+<li><p>Фоновый поток одной из реплик API выбирает старейшую запись по <code class="docutils literal notranslate"><span class="pre">sequence</span></code>,
+повторяет инвалидацию кеша и публикует сообщение через <code class="docutils literal notranslate"><span class="pre">rabbitmq-c</span></code>
+с признаком сохранения на диске.</p></li>
+<li><p>API удаляет строку outbox после подтверждения от брокера. Если нет подходящей
+очереди, флаг <code class="docutils literal notranslate"><span class="pre">mandatory</span></code> позволяет получить возврат сообщения и сохранить строку для повтора.</p></li>
+<li><p>Один из двух обработчиков получает сообщение, пишет JSON-лог в stdout и лишь затем отправляет ACK.</p></li>
 </ol>
-<p>Confirm подтверждает приём брокером, а не обработку worker. Удаление outbox
-не ждёт consumer ACK; HTTP-ответ также не ждёт этих действий. Повторная
+<p>Confirm подтверждает приём сообщения брокером. Удаление записи из outbox
+не ждёт consumer ACK. HTTP-ответ также не ждёт этих действий. Повторная
 инвалидация нужна при падении API между SQL-коммитом и первым <code class="docutils literal notranslate"><span class="pre">DEL</span></code>.</p>
 </section>
 <section id="id2">
-<h2>Сообщение и очередь<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
-<p>Типы: <code class="docutils literal notranslate"><span class="pre">game.created</span></code>, <code class="docutils literal notranslate"><span class="pre">player.joined</span></code>, <code class="docutils literal notranslate"><span class="pre">move.made</span></code>, <code class="docutils literal notranslate"><span class="pre">game.finished</span></code>.
-Каждый шаг серии взятий создаёт своё событие <code class="docutils literal notranslate"><span class="pre">move.made</span></code>. Победный ход
-также создаёт <code class="docutils literal notranslate"><span class="pre">game.finished</span></code>. При блокировке игрока это событие
+<h2>Как реплики делят очередь<a class="headerlink" href="#id2" title="Ссылка на этот заголовок"></a></h2>
+<p>Оба пода Game API проверяют общую таблицу <code class="docutils literal notranslate"><span class="pre">outbox_events</span></code>. Пока она пуста,
+потоки делают паузу на секунду. Если есть записи, издатель открывает транзакцию
+и вызывает <code class="docutils literal notranslate"><span class="pre">pg_try_advisory_xact_lock</span></code> с идентификатором таблицы. Проигравший
+попытку поток сразу освобождает соединение и повторяет проверку через секунду.</p>
+<p>Владелец блокировки отдельным запросом читает первую доступную запись.
+Так он видит удаление, которое другая реплика могла успеть зафиксировать.
+Блокировка действует до конца транзакции и координирует только издателей.
+Запись ходов продолжается. При потере соединения с БД незавершённая
+транзакция откатывается, и другая реплика может подобрать событие.</p>
+</section>
+<section id="id3">
+<h2>Сообщение и очередь<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
+<p>После объединения трёх узлов одноразовая задача <code class="docutils literal notranslate"><span class="pre">rabbitmq-init</span></code> применяет
+настройки в <a class="reference external" href="https://www.rabbitmq.com/docs/4.1/definitions">RabbitMQ</a>.
+Она создаёт обменник <code class="docutils literal notranslate"><span class="pre">game.events</span></code> типа <code class="docutils literal notranslate"><span class="pre">direct</span></code> и связывает его с очередью
+<code class="docutils literal notranslate"><span class="pre">game.events.quorum</span></code> по одноимённому ключу. При повторном запуске существующая
+очередь и её сообщения сохраняются.</p>
+<p><code class="docutils literal notranslate"><span class="pre">rabbitmq-init</span></code> работает в сетевом пространстве первого брокера и обращается
+к нему через <code class="docutils literal notranslate"><span class="pre">rabbitmqctl</span></code>. Cookie кластера и файл настроек хранятся
+в памяти контейнера до завершения задачи. Game API и Event Worker
+не получают cookie.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Кто подключается</p></th>
+<th class="head"><p>Пользователь RabbitMQ</p></th>
+<th class="head"><p>Разрешено</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Game API</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">publisher</span></code></p></td>
+<td><p>Публикация в <code class="docutils literal notranslate"><span class="pre">game.events</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Event Worker</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">consumer</span></code></p></td>
+<td><p>Чтение <code class="docutils literal notranslate"><span class="pre">game.events.quorum</span></code> и подтверждение обработки</p></td>
+</tr>
+</tbody>
+</table>
+<p>Оба клиента работают без прав настройки. Административная учётная запись
+<code class="docutils literal notranslate"><span class="pre">mini_checkers</span></code> остаётся на брокерах. Скрипт <code class="docutils literal notranslate"><span class="pre">infra/init.sh</span></code> готовит
+<code class="docutils literal notranslate"><span class="pre">RABBITMQ_PUBLISHER_PASSWORD</span></code> и <code class="docutils literal notranslate"><span class="pre">RABBITMQ_CONSUMER_PASSWORD</span></code>. В каждый
+контейнер приложения передаётся только его пароль под именем <code class="docutils literal notranslate"><span class="pre">RABBITMQ_PASSWORD</span></code>.
+Проверить права на работающем стенде можно командой</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python3<span class="w"> </span>-B<span class="w"> </span>tests/integration/test_rabbitmq_failover.py<span class="w"> </span>RabbitAccess<span class="w"> </span>-v
+</pre></div>
+</div>
+<p>События партии — <code class="docutils literal notranslate"><span class="pre">game.created</span></code>, <code class="docutils literal notranslate"><span class="pre">player.joined</span></code>, <code class="docutils literal notranslate"><span class="pre">move.made</span></code>, <code class="docutils literal notranslate"><span class="pre">game.finished</span></code>.
+Каждый шаг серии взятий создаёт своё событие <code class="docutils literal notranslate"><span class="pre">move.made</span></code>. При победном ходе
+SQL-запрос создаёт <code class="docutils literal notranslate"><span class="pre">game.finished</span></code> после <code class="docutils literal notranslate"><span class="pre">move.made</span></code> в той же транзакции.
+При блокировке игрока событие <code class="docutils literal notranslate"><span class="pre">game.finished</span></code>
 записывается для каждой закрытой партии. Обычные сообщения чата
 сохраняются в PostgreSQL без отправки в RabbitMQ.</p>
 <p>JSON содержит <code class="docutils literal notranslate"><span class="pre">event_id</span></code>, <code class="docutils literal notranslate"><span class="pre">game_id</span></code>, <code class="docutils literal notranslate"><span class="pre">type</span></code>, <code class="docutils literal notranslate"><span class="pre">request_id</span></code>, <code class="docutils literal notranslate"><span class="pre">occurred_at</span></code>, <code class="docutils literal notranslate"><span class="pre">data</span></code>.
 Worker записывает тип, ID, payload и признак повторной доставки в stdout.
 Связь журналов и показателей описана в <a class="reference internal" href="service-levels.html"><span class="std std-doc">наблюдаемости</span></a>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">game.events.quorum</span></code> — долговечная очередь с тремя репликами, работающая при
-большинстве <strong>2/3</strong>. Клиенты перебирают адреса <code class="docutils literal notranslate"><span class="pre">rabbitmq</span></code>, <code class="docutils literal notranslate"><span class="pre">rabbitmq-2</span></code>,
-<code class="docutils literal notranslate"><span class="pre">rabbitmq-3</span></code>. Сетевые операции ограничены таймаутом 5 с; publisher повторяет
+большинстве <strong>2/3</strong>. Оба клиента по кругу перебирают три узла из <code class="docutils literal notranslate"><span class="pre">RABBITMQ_HOST</span></code>.
+Оба API и оба обработчика подключаются по IP-адресам сегмента <code class="docutils literal notranslate"><span class="pre">messaging</span></code>.
+Сетевой таймаут составляет 5 с. Издатель повторяет
 попытку примерно через 1 с, worker — через 2 с после разрыва.</p>
 </section>
-<section id="id3">
-<h2>Гарантии и ограничения<a class="headerlink" href="#id3" title="Ссылка на этот заголовок"></a></h2>
+<section id="id4">
+<h2>Гарантии и ограничения<a class="headerlink" href="#id4" title="Ссылка на этот заголовок"></a></h2>
 <ul class="simple">
-<li><p>Падение после confirm, но до удаления outbox, даёт повтор с тем же <code class="docutils literal notranslate"><span class="pre">event_id</span></code>.
-Worker не дедуплицирует логи: доставка <strong>at-least-once</strong>, не exactly-once.</p></li>
+<li><p>Обработчики могут записать события в журнал в другом порядке. Для разбора
+партии используйте историю ходов и идентификаторы событий.</p></li>
+<li><p>Падение после confirm и до фиксации удаления допускает повтор с тем же
+<code class="docutils literal notranslate"><span class="pre">event_id</span></code>. Worker пишет в журнал каждую доставку (<strong>at-least-once</strong>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">x-delivery-limit=-1</span></code> отключает удаление по лимиту повторных доставок.
 Отдельной dead-letter политики нет.</p></li>
-<li><p>При недоступности брокера или потере quorum события копятся в outbox.
-В стеке один API/publisher; координация нескольких издателей не реализована.</p></li>
+<li><p>За один раз отправляется одно событие. Пока брокер недоступен или у очереди
+нет кворума, следующие события ждут в outbox.</p></li>
 <li><p>Потеря диска/хоста и потеря последних транзакций при асинхронном PostgreSQL
 failover не устраняются очередью. Сценарии отказов — в <a class="reference internal" href="reliability.html"><span class="std std-doc">надёжности</span></a>.</p></li>
 </ul>
