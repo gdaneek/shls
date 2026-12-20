@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Prometheus collects metrics from Graylog, MongoDB and OpenSearch. Grafana shows pending Graylog journal entries, MongoDB connections and OpenSearch JVM heap usage.
+
 ### Fixed
 
 - Both frontend pods now return HTTP 503 when Redis cannot confirm the shared WAF quota. Separate per-pod limits could previously double the number of requests allowed during an outage.
