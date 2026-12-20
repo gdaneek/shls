@@ -33,7 +33,9 @@ else
   printf '\nPOSTGRES_PRIMARY_HOST=%s\n' "$candidate" >> .env
 fi
 if docker compose exec -T redis bash -o pipefail -c \
-  'redis-cli --scan --pattern "game:*" | while IFS= read -r key; do redis-cli UNLINK "$key" >/dev/null || exit 1; done'; then
+  'export REDISCLI_AUTH="$REDIS_MAINTENANCE_PASSWORD"
+   redis-cli --user maintenance -e --scan --pattern "game:*" |
+     while IFS= read -r key; do redis-cli --user maintenance -e UNLINK "$key" >/dev/null || exit 1; done'; then
   echo 'Game cache invalidated after promotion (unrelated Redis keys retained).'
 else
   echo 'WARNING: Redis unavailable; ensure the disposable cache is empty when it returns.' >&2

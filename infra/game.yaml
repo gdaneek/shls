@@ -176,15 +176,22 @@ services:
         ipv4_address: 10.10.2.6
 
   redis:
+    <<: *restricted
     restart: unless-stopped
     image: redis:7.4-bookworm
-    # Cache only: PostgreSQL is the source of truth, so no persistence.
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    user: redis
+    entrypoint: ["sh", "/opt/start-redis.sh"]
+    volumes:
+      - ./infra/redis/start.sh:/opt/start-redis.sh:ro
+    environment:
+      REDIS_API_PASSWORD: ${REDIS_API_PASSWORD:?run infra/init.sh first}
+      REDIS_EXPORTER_PASSWORD: ${REDIS_EXPORTER_PASSWORD:?run infra/init.sh first}
+      REDIS_MAINTENANCE_PASSWORD: ${REDIS_MAINTENANCE_PASSWORD:?run infra/init.sh first}
     networks:
       data:
         ipv4_address: 10.10.2.4
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_MAINTENANCE_PASSWORD redis-cli --user maintenance -e ping | grep -qx PONG"]
       interval: 10s
       timeout: 3s
       retries: 5
