@@ -4,8 +4,8 @@ import json
 import os
 import unittest
 
-from support import (DISRUPTIVE, SERVICES, compose, inspect, measure_request,
-                     queue, redis, request, sql, wait_for)
+from support import (DISRUPTIVE, SERVICES, compose, inspect, joined_game, kubectl, measure_request,
+                     queue, ready_api_uids, redis, request, sql, wait_for, worker_events)
 
 
 class Startup(unittest.TestCase):
@@ -20,11 +20,9 @@ class Startup(unittest.TestCase):
         for node in ("postgres", "postgres-standby"):
             config = compose("config", "--format", "json", env={"POSTGRES_PRIMARY_HOST": node})
             services = json.loads(config)["services"]
-            api = services["game-api"]
-            self.assertEqual(api["environment"]["POSTGRES_HOST"], node)
-            redis_ip = services["redis"]["networks"]["data"]["ipv4_address"]
-            self.assertEqual(api["environment"]["REDIS_HOST"], redis_ip)
-            for name in ("prometheus", "grafana", node):
+            api = services["k3s"]
+            self.assertEqual(api["environment"]["POSTGRES_PRIMARY_HOST"], node)
+            for name in ("prometheus", "grafana", "frontend", node):
                 self.assertFalse(services[name].get("depends_on"), name)
             self.assertEqual(set(api["depends_on"]), {"postgres-init"})
             self.assertEqual(api["depends_on"]["postgres-init"]["condition"], "service_completed_successfully")
@@ -54,12 +52,8 @@ class Startup(unittest.TestCase):
         state = queue()
         self.assertEqual((state["type"], len(state["members"]), len(state["online"])), ("quorum", 3, 3))
 
-    def test_frontend_pods(self):
-        pods = json.loads(compose("exec", "-T", "k3s", "kubectl", "get", "pods",
-                                  "-l", "app=frontend", "-o", "json"))["items"]
-        self.assertCountEqual([p["metadata"]["name"] for p in pods], ["frontend-0", "frontend-1"])
-        for pod in pods:
-            self.assertTrue(pod["status"]["containerStatuses"][0]["ready"])
+    def test_api_pods(self):
+        self.assertEqual(set(ready_api_uids()), {"game-api-0", "game-api-1"})
 
     def serving_replicas(self):
         address = compose("port", "frontend", "8080")
@@ -73,25 +67,35 @@ class Startup(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("CHECKERS_HOST_TEST") == "1", "set CHECKERS_HOST_TEST=1")
     def test_frontend_from_host(self):
-        self.assertEqual(self.serving_replicas(), {"frontend-0", "frontend-1"})
+        self.assertEqual(self.serving_replicas(), {"game-api-0", "game-api-1"})
 
     @DISRUPTIVE
     def test_replica_recovery(self):
         def scale(count):
-            compose("exec", "-T", "k3s", "kubectl", "scale", "statefulset/frontend", f"--replicas={count}")
+            kubectl("scale", "statefulset/game-api", f"--replicas={count}")
             # HAProxy checks the pod independently of Kubernetes readiness.
             state = "UP" if count == 2 else "DOWN"
-            metric = 'haproxy_server_status{proxy="replicas",server="frontend-1",state="' + state + '"} 1'
+            metric = 'haproxy_server_status{proxy="replicas",server="game-api-1",state="' + state + '"} 1'
             wait_for(lambda: metric in compose(
                 "exec", "-T", "prometheus", "wget", "-qO-", "http://10.10.1.8:8405/metrics"
             ).splitlines(), seconds=60)
 
+        game, white, _ = joined_game()
         try:
             scale(1)
-            self.assertEqual(self.serving_replicas(), {"frontend-0"})
+            status, headers, state = request("POST", f"/games/{game}/moves", white,
+                                             {"from": [5, 0], "to": [4, 1]}, via_frontend=True)
+            self.assertEqual((status, headers["x-api-pod"], state["version"]), (200, "game-api-0", 3))
+            wait_for(lambda: worker_events(game, "move.made"))
+            # A 200 with an empty NDJSON stream would leave spectators on the old board.
+            stream = compose("exec", "-T", "frontend", "sh", "-c",
+                             "curl -fsSN --max-time 6 --cacert /etc/mini-checkers/ca.crt "
+                             f"https://127.0.0.1:8080/api/games/{game}/updates | head -n 1")
+            self.assertEqual(json.loads(stream)["version"], 3)
         finally:
             scale(2)
-        self.assertEqual(self.serving_replicas(), {"frontend-0", "frontend-1"})
+        self.assertEqual(request("GET", f"/games/{game}", pod="game-api-1")[2]["version"], 3)
+        self.assertEqual(sql(f"SELECT count(*) FROM moves WHERE game_id = '{game}'"), "1")
 
 
 if __name__ == "__main__":
