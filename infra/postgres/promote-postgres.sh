@@ -21,23 +21,24 @@ if [[ "$role" == t ]]; then
 elif [[ "$role" != f ]]; then
   echo 'Cannot determine the candidate role' >&2; exit 1
 fi
-# The installed Drogon/libpq event-loop adapter does not reliably recover a
-# multi-host connection. Keep the student setup simple: explicitly redirect
-# and recreate the stateless API rather than patch the driver or add a proxy.
+# Stop both old clients before clearing cached states that may be ahead of the replica.
+node=(docker compose exec -T k3s)
+"${node[@]}" kubectl scale statefulset/game-api --replicas=0
+"${node[@]}" kubectl wait --for=delete pod -l app=game-api --timeout=40s
+
 [[ -f .env ]] || { echo '.env is required to persist the selected primary' >&2; exit 1; }
 if grep -q '^POSTGRES_PRIMARY_HOST=' .env; then
   sed -i "s/^POSTGRES_PRIMARY_HOST=.*/POSTGRES_PRIMARY_HOST=$candidate/" .env
 else
   printf '\nPOSTGRES_PRIMARY_HOST=%s\n' "$candidate" >> .env
 fi
-POSTGRES_PRIMARY_HOST="$candidate" docker compose up --no-deps -d --force-recreate \
-  --wait --wait-timeout 60 game-api >/dev/null
-# Old cached states may be ahead of an asynchronously replicated standby.
-# Clear only disposable game keys AFTER the old API is gone, not FLUSHALL.
 if docker compose exec -T redis bash -o pipefail -c \
   'redis-cli --scan --pattern "game:*" | while IFS= read -r key; do redis-cli UNLINK "$key" >/dev/null || exit 1; done'; then
   echo 'Game cache invalidated after promotion (unrelated Redis keys retained).'
 else
   echo 'WARNING: Redis unavailable; ensure the disposable cache is empty when it returns.' >&2
 fi
+# Update the shared Secret before the StatefulSet recreates its two replicas.
+"${node[@]}" timeout 30 sh /opt/api.sh "$candidate"
+"${node[@]}" kubectl rollout status statefulset/game-api --timeout=45s
 echo "Primary: $candidate; $old is stopped and fenced. Rejoin it before normal compose up."
