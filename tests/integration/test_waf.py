@@ -122,17 +122,19 @@ class Waf(unittest.TestCase):
 
     def test_redis_outage_and_recovery(self):
         ip = "127.0.0.40"
-        for _ in range(9):
-            self.assert_proxied(self.request(ip, "/hello"))
-        self.assertEqual(self.redis("waf", "zcard", "waf:" + ip), "9")
-        self.compose("stop", "redis")
+        for i in range(10):
+            self.assert_proxied(self.request(ip, "/hello", node=1 + i % 2))
+        self.compose("pause", "redis")
         try:
-            self.assert_proxied(self.request(ip, "/hello"))
-            self.assert_blocked(self.request(ip, "/hello"), 429)
+            for node in (1, 2):
+                self.assert_blocked(self.request(ip, "/hello", node=node), 503)
+                self.assert_blocked(self.request("127.0.0.41", "/", node=node), 503)
         finally:
-            self.compose("up", "-d", "--wait", "redis")
-        self.assert_proxied(self.request(ip, "/hello"))
-        self.assertEqual(self.redis("waf", "zcard", "waf:" + ip), "1")
+            self.compose("unpause", "redis")
+        for node in (1, 2):
+            self.assert_blocked(self.request(ip, "/hello", node=node), 429)
+            self.assert_proxied(self.request("127.0.0.41", "/hello", node=node))
+        self.assertEqual(self.redis("waf", "zcard", "waf:" + ip), "10")
 
 
 if __name__ == "__main__":
