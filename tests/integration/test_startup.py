@@ -9,6 +9,21 @@ from support import (DISRUPTIVE, SERVICES, compose, inspect, measure_request,
 
 
 class Startup(unittest.TestCase):
+    def test_startup_dependencies(self):
+        for node in ("postgres", "postgres-standby"):
+            config = compose("config", "--format", "json", env={"POSTGRES_PRIMARY_HOST": node})
+            services = json.loads(config)["services"]
+            api = services["game-api"]
+            self.assertEqual(api["environment"]["POSTGRES_HOST"], node)
+            redis_ip = services["redis"]["networks"]["data"]["ipv4_address"]
+            self.assertEqual(api["environment"]["REDIS_HOST"], redis_ip)
+            for name in ("prometheus", "grafana", node):
+                self.assertFalse(services[name].get("depends_on"), name)
+            if "postgres-init" in services:
+                self.assertEqual(set(api["depends_on"]), {"postgres-init"})
+            db_client = services.get("postgres-init", api)
+            self.assertEqual(set(db_client["depends_on"]), {node})
+
     def test_health_and_published_ports(self):
         ports = {"frontend": "8080/tcp", "grafana": "3000/tcp", "graylog": "9000/tcp"}
         for service in (*SERVICES, "haproxy", "k3s", "graylog",
