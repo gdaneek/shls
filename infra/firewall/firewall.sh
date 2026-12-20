@@ -39,9 +39,11 @@ case "${1:-}" in
     check_files
     if [[ -f $service ]]; then
       "${root[@]}" systemctl disable --now "$unit"
-      "${root[@]}" rm -f -- "$service" "$rules"
+      "${root[@]}" rm -f -- "$service"
       "${root[@]}" systemctl daemon-reload
     fi
+    # The rules may have been installed before an interrupted unit install.
+    if [[ -f $rules ]]; then "${root[@]}" rm -f -- "$rules"; fi
     if "${root[@]}" nft list table bridge mini_checkers >/dev/null 2>&1; then
       "${root[@]}" nft delete table bridge mini_checkers
     fi
