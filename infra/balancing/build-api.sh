@@ -26,7 +26,7 @@ prepare() {
 
 prepare game-api --target game-api .
 prepare event-worker --target event-worker .
-prepare frontend frontend
+prepare frontend --network="${CHECKERS_BUILD_NETWORK:-default}" frontend
 exporter=nginx/nginx-prometheus-exporter:1.5.1
 docker image inspect "$exporter" >/dev/null 2>&1 || docker pull "$exporter"
 docker image save -o "$work/exporter.tar" "$exporter"

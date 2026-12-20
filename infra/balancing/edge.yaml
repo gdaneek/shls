@@ -1,7 +1,8 @@
 # Keepalived owns the network namespace so restarting HAProxy does not
 # disconnect the VRRP peers. Only Keepalived can change interface addresses.
 x-keepalived: &keepalived
-  build: ./infra/balancing/keepalived
+  image: mini-checkers-keepalived:local
+  pull_policy: never
   restart: unless-stopped
   read_only: true
   tmpfs: [/run]

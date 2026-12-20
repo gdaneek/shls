@@ -76,6 +76,9 @@ fi
 
 infra/tls/pki.sh init
 
+docker build --network="${CHECKERS_BUILD_NETWORK:-default}" \
+  -t mini-checkers-keepalived:local infra/balancing/keepalived
+
 # K3s uses containerd. Preload the application images without sharing the Docker socket.
 images=build/k3s/api-images
 mkdir -p "$images"
