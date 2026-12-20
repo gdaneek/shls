@@ -4,11 +4,15 @@
 
 ### Security
 
+- Kubernetes network policies restrict both API pods to their required connections. The host firewall filters traffic between the K3s node and Compose services.
 - Game API connects to PostgreSQL with a restricted account. A one-off `postgres-init` job applies the schema and grants access. Follow the [startup guide](docs/guide/development/setup.md) to generate the API password and load the updated firewall rules.
 - Game API and Event Worker use separate RabbitMQ accounts. Only the setup job provisions event routing. The API retries unroutable messages from the PostgreSQL outbox.
 
 ### Changed
 
+- Nginx serves the site directly. HAProxy balances game requests between two Game API pods in K3s and checks each pod's readiness.
+- PostgreSQL coordinates event publication across replicas. Promotion redirects both pods to the new primary.
+- Prometheus and Graylog report each API pod separately. Graylog also alerts on HTTP 503 when both pods are unavailable.
 - Game API can start as soon as the primary database is ready and initialized. The replica, cache, broker and logging stack can come online later. Prometheus starts independently of K3s.
 
 ## 3.2.0

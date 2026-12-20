@@ -8,9 +8,9 @@
 
 | Сеть / мост | Подсеть | Узлы: последний октет |
 |---|---|---|
-| `public` / `mc-public` | `10.10.1.0/24` | API `.2`, frontend `.3`, K3s `.4`, Prometheus `.5`, Nginx Exporter `.6`, Grafana `.7`, HAProxy `.8`, экспортёры подов `.11` и `.12` |
-| `data` / `mc-data` | `10.10.2.0/24` | API `.2`, PostgreSQL `.3` и `.5`, Redis `.4`, postgres-maintenance `.6`, postgres-init `.7`, экспортёры PostgreSQL `.8` и `.9`, Redis Exporter `.10` |
-| `messaging` / `mc-msg` | `10.10.3.0/24` | API `.2`, RabbitMQ `.3` / `.5` / `.6`, worker `.4`, Prometheus `.7` |
+| `public` / `mc-public` | `10.10.1.0/24` | frontend `.3`, K3s `.4`, Prometheus `.5`, Nginx Exporter `.6`, Grafana `.7`, HAProxy `.8` |
+| `data` / `mc-data` | `10.10.2.0/24` | K3s `.2`, PostgreSQL `.3` и `.5`, Redis `.4`, postgres-maintenance `.6`, postgres-init `.7`, экспортёры PostgreSQL `.8` и `.9`, Redis Exporter `.10` |
+| `messaging` / `mc-msg` | `10.10.3.0/24` | K3s `.2`, RabbitMQ `.3` / `.5` / `.6`, worker `.4`, Prometheus `.7` |
 | `monitoring` / `mc-monitor` | `10.10.4.0/24` | Prometheus `.2`, Grafana `.3`, Node Exporter `.4`, экспортёры PostgreSQL `.10` и `.11`, Redis Exporter `.12` |
 
 `data`, `messaging` и `monitoring` — внутренние Docker-сети. По умолчанию
@@ -22,8 +22,7 @@
 |---|---|---|
 | frontend → HAProxy | 8080 | ALLOW для HTTPS |
 | HAProxy → K3s | 30080, 30081 | ALLOW |
-| K3s → API | 8000 | ALLOW |
-| frontend → API или напрямую на поды | 8000, 30080, 30081 | DROP |
+| frontend → поды в обход HAProxy | 30080, 30081 | DROP |
 | Prometheus → K3s | 6443 | ALLOW для метрик по HTTPS |
 | Prometheus → HAProxy | 8405 | ALLOW |
 | API → оба PostgreSQL | 5432 | ALLOW |
@@ -34,10 +33,10 @@
 | API / worker → все RabbitMQ | 5672 | ALLOW |
 | RabbitMQ ↔ RabbitMQ | 4369, 25672, 35672–35682 | ALLOW: cluster и CLI |
 | Grafana → Prometheus | 9090 | ALLOW |
-| Prometheus → API, RabbitMQ | 8000, 15692 соответственно | ALLOW |
+| Prometheus → поды API и RabbitMQ | 30080 и 30081, 15692 соответственно | ALLOW |
 | Prometheus → Grafana, Node Exporter | 3000, 9100 соответственно | ALLOW |
 | Prometheus → экспортёры Nginx, PostgreSQL, Redis | 9113, 9187, 9121 соответственно | ALLOW |
-| Экспортёры → свои сервисы | Nginx 8082, поды 30090 и 30091, PostgreSQL 5432, Redis 6379 | ALLOW |
+| Экспортёры → свои сервисы | Nginx 8082, PostgreSQL 5432, Redis 6379 | ALLOW |
 | Остальные связи на четырёх мостах из таблицы выше | любые | DROP |
 
 Матрица описывает действующую политику после `infra/firewall/firewall.sh apply`.
@@ -55,9 +54,22 @@ DROP-счётчиком и логируется с ограничением ча
 
 ## Границы доверия и потеря связи
 
-Входной Nginx передаёт запрос по HTTPS в HAProxy. В сети `public` HAProxy
-обращается по HTTP к репликам сайта, а они по HTTP к Game API.
-Прямых портов реплик и API на хосте нет.
+Входной Nginx сам отдаёт файлы сайта. Для API он подключается по HTTPS к HAProxy.
+Дальше HAProxy обращается по HTTP к одной из двух реплик. Порты подов
+на хост не опубликованы.
+
+На мостах nftables видит исходящий адрес узла K3s. Внутри узла действуют
+[сетевые политики Kubernetes](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+из `infra/balancing/workloads.yaml`. Для подов в пространстве `default`
+входящие и исходящие соединения по умолчанию закрыты. У Game API есть
+разрешения на обращения к PostgreSQL, Redis и AMQP. На порт 8000 поступают
+запросы HAProxy и Prometheus. `externalTrafficPolicy: Local` сохраняет
+их исходные адреса. Проверки с самого узла разрешены Kubernetes.
+
+Контейнер K3s остаётся привилегированным. Оба пода работают от UID 10001,
+без токена Kubernetes и дополнительных Linux capabilities. Скрипт
+`infra/balancing/api.sh` создаёт Secret с адресом primary и двумя
+паролями приложения. Шифрование секретов в хранилище K3s включено.
 API проверяет доменные права и обращается к хранилищам; worker получает только
 события. Сетевая доступность не заменяет авторизацию конкретного игрового действия.
 

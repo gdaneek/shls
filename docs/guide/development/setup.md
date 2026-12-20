@@ -62,6 +62,14 @@ curl -fsS --cacert .local/tls/ca.crt https://localhost:8000/api/hello
 
 ## Остановка и повторный запуск
 
+Если запущен отдельный контейнер `game-api`, он занимает адреса
+`10.10.2.2` и `10.10.3.2`, которые теперь нужны K3s. Запланируйте
+остановку игры. Из корня проекта после `infra/init.sh` проверьте список
+контейнеров проекта и выполните `docker compose down --remove-orphans`
+перед обычным запуском. Команда удалит и контейнеры проекта, которых
+больше нет в конфигурации. Именованные тома с партиями и журналами
+сохранятся. Оставьте на месте `.env` и `.local/`.
+
 ```bash
 docker compose logs -f     # просмотр журналов до Ctrl+C
 docker compose down        # остановка с сохранением именованных томов
@@ -80,7 +88,8 @@ docker compose up -d --no-deps --build frontend
 ```bash
 infra/init.sh
 docker compose up -d --no-deps --force-recreate --wait --wait-timeout 180 k3s
-docker compose exec -T k3s kubectl get pods
+docker compose exec -T k3s kubectl rollout restart statefulset/game-api
+docker compose exec -T k3s kubectl rollout status statefulset/game-api --timeout=90s
 ```
 
 [Резервное копирование PostgreSQL](../architecture/reliability.md#политика-резервного-копирования)

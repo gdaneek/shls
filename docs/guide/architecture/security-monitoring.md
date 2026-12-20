@@ -71,7 +71,8 @@ CHECKERS_SECURITY_MONITORING=1 python3 -B tests/integration/test_security_monito
 Драйвер Docker syslog передаёт записи на `10.10.5.2:1514/udp` в сети
 `security`. Порт syslog не публикуется на хосте. Первые UDP-сообщения
 могут потеряться, если сервисы уже запустились, а Graylog ещё не принимает
-записи. Для диагностики запуска используйте
+записи. При первом запуске в поиске могут отсутствовать сервисы,
+которые пишут только при старте. Для диагностики используйте
 `docker compose logs postgres-init rabbitmq-init graylog-setup`.
 
 Nginx в сервисе `notifications`
