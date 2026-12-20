@@ -27,7 +27,7 @@ class PostgresFailover(unittest.TestCase):
         complete = False
         with interruptible():
             try:
-                redis("SET", sentinel, "preserve")
+                self.assertEqual(redis("SET", sentinel, "preserve", user="maintenance"), "OK")
                 self.assertEqual(request("GET", f"/games/{game}")[0], 200)
                 run(str(ROOT / "infra/backups/backup.sh"), timeout=300)
                 old_id = inspect(old)["Id"]
@@ -43,8 +43,8 @@ class PostgresFailover(unittest.TestCase):
                 self.assertEqual(primary(), candidate)
                 self.assertEqual(request("GET", "/health/ready", pod="game-api-1")[0], 200)
                 self.assertFalse(inspect(old)["State"]["Running"])
-                self.assertEqual(redis("GET", sentinel), "preserve")
-                self.assertEqual(redis("EXISTS", f"game:{game}"), "0")
+                self.assertEqual(redis("GET", sentinel, user="maintenance"), "preserve")
+                self.assertEqual(redis("EXISTS", f"game:{game}", user="maintenance"), "0")
                 status, headers, state = request("GET", f"/games/{game}")
                 self.assertEqual((status, headers["x-cache"], state["version"]), (200, "MISS", 3))
                 status, _, state = request("POST", f"/games/{game}/moves", black,
@@ -63,7 +63,7 @@ class PostgresFailover(unittest.TestCase):
                 complete = True
             finally:
                 try:
-                    redis("DEL", sentinel)
+                    redis("DEL", sentinel, user="maintenance")
                 finally:
                     if not complete:
                         print("Inspect PostgreSQL roles before recovery; do not blindly restart the old primary.")

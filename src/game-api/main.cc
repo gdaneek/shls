@@ -65,7 +65,8 @@ int main() {
              << ", the cache is disabled";
   } else {
     redis = drogon::nosql::RedisClient::newRedisClient(
-        trantor::InetAddress(redis_ip, IntEnv("REDIS_PORT", 6379)), 2);
+        trantor::InetAddress(redis_ip, IntEnv("REDIS_PORT", 6379)), 2,
+        RequiredEnv("REDIS_PASSWORD"), 0, "api");
     redis->setTimeout(1.0);
   }
 

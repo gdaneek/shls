@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run inside the K3s node. Only the two application passwords reach the pods.
+# Run inside the K3s node. Only application credentials reach the pods.
 set -eu -o pipefail
 case "$1" in
     postgres) primary=10.10.2.3 ;;
@@ -9,8 +9,8 @@ esac
 
 until kubectl get --raw=/readyz >/dev/null 2>&1; do sleep 1; done
 # Do not put passwords in process arguments or in the checked-in manifest.
-printf 'POSTGRES_HOST=%s\nPOSTGRES_PASSWORD=%s\nRABBITMQ_PASSWORD=%s\n' \
-    "$primary" "$POSTGRES_API_PASSWORD" "$RABBITMQ_PUBLISHER_PASSWORD" |
+printf 'POSTGRES_HOST=%s\nPOSTGRES_PASSWORD=%s\nRABBITMQ_PASSWORD=%s\nREDIS_PASSWORD=%s\n' \
+    "$primary" "$POSTGRES_API_PASSWORD" "$RABBITMQ_PUBLISHER_PASSWORD" "$REDIS_API_PASSWORD" |
     kubectl create secret generic game-api --from-env-file=/dev/stdin --dry-run=client -o yaml |
     kubectl apply --server-side -f -
 kubectl apply -f /opt/workloads.yaml

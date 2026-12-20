@@ -18,15 +18,15 @@ class Flows(unittest.TestCase):
         wait_for(lambda: outbox_empty(self.game))
 
     def test_database_cache_events_and_concurrent_moves(self):
-        self.assertEqual(redis("EXISTS", self.cache), "0")
+        self.assertEqual(redis("EXISTS", self.cache, user="maintenance"), "0")
         status, headers, state = request("GET", self.path)
         self.assertEqual((status, headers["x-cache"], state["status"]), (200, "MISS", "waiting"))
-        self.assertIn(int(redis("TTL", self.cache)), range(1, 61))
+        self.assertIn(int(redis("TTL", self.cache, user="maintenance")), range(1, 61))
         self.assertEqual(request("GET", self.path)[1]["x-cache"], "HIT")
 
         status, _, joined = request("POST", self.path + "/join")
         self.assertEqual((status, joined["side"]), (200, "black"))
-        self.assertEqual(redis("EXISTS", self.cache), "0")
+        self.assertEqual(redis("EXISTS", self.cache, user="maintenance"), "0")
         self.assertEqual(request("POST", self.path + "/join")[0], 409)
         black = joined["player_token"]
         stored = sql(f"SELECT token_hash FROM game_players WHERE game_id = '{self.game}'")

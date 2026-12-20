@@ -44,6 +44,7 @@ jobs:
           export POSTGRES_DB="$PGDATABASE" POSTGRES_USER="$PGUSER" POSTGRES_PASSWORD="$PGPASSWORD"
           export POSTGRES_HOST="$PGHOST" POSTGRES_PORT="$PGPORT"
           # Exercise PostgreSQL fallback and keep events in the outbox.
+          export REDIS_PASSWORD="$(openssl rand -hex 32)"
           export REDIS_HOST=127.0.0.1 REDIS_PORT=1 RABBITMQ_HOST=127.0.0.1 RABBITMQ_PORT=1
           export RABBITMQ_USER=publisher RABBITMQ_PASSWORD="$(openssl rand -hex 32)"
           build/game-api >build/game-api-test.log 2>&1 &

@@ -121,6 +121,10 @@ services:
     image: oliver006/redis_exporter:v1.80.1
     environment:
       REDIS_ADDR: redis://redis:6379
+      REDIS_USER: exporter
+      REDIS_PASSWORD: ${REDIS_EXPORTER_PASSWORD:?run infra/init.sh first}
+      REDIS_EXPORTER_CONFIG_COMMAND: "-"
+      REDIS_EXPORTER_SET_CLIENT_NAME: "false"
     networks:
       monitoring: {ipv4_address: 10.10.4.12}
       data: {ipv4_address: 10.10.2.10}
