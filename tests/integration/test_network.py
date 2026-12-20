@@ -9,11 +9,13 @@ import unittest
 
 from concurrent.futures import ThreadPoolExecutor
 
-from support import api_exec, compose, run
+from support import api_exec, compose, inspect, run
 
 PG, PG2, REDIS = "10.10.2.3", "10.10.2.5", "10.10.2.4"
 NODE, NODE_DATA, NODE_MSG = "10.10.1.4", "10.10.2.2", "10.10.3.2"
 FRONTEND = "10.10.1.3"
+NOTIFICATIONS, POD_LOGS = "10.10.5.3", "10.10.5.4"
+MONGODB, OPENSEARCH = "10.10.6.3", "10.10.6.4"
 BROKERS = {"rabbitmq": "10.10.3.3", "rabbitmq-2": "10.10.3.5", "rabbitmq-3": "10.10.3.6"}
 
 
@@ -71,6 +73,16 @@ class Network(unittest.TestCase):
                 response = compose("exec", "-T", "haproxy", "wget", "-T", "3", "-qO-",
                                    f"http://10.10.1.4:{port}/hello")
                 self.assertIn("hello-world", response)
+
+    def test_security_networks(self):
+        # The setup job uses Graylog's network namespace and the loopback API.
+        state = inspect("graylog-setup")["State"]
+        self.assertEqual((state["Status"], state["ExitCode"]), ("exited", 0))
+        self.check_pairs([("graylog", NOTIFICATIONS, 8080), ("graylog", MONGODB, 27017),
+                          ("graylog", OPENSEARCH, 9200)], "OPEN")
+        # Only the Docker daemon on the host may send logs to the forward listener.
+        expected = "FILTERED" if os.environ.get("FIREWALL", "on") == "on" else "OPEN"
+        self.check_pairs([("graylog", POD_LOGS, 24224), ("mongodb", OPENSEARCH, 9200)], expected)
 
     def test_pod_isolation(self):
         # K3s rejects these connections even when the bridge firewall is off.

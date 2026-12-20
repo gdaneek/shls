@@ -3,7 +3,7 @@
 ## Сети и правила
 
 Корневой `docker-compose.yml` подключает файлы игры, балансировки, метрик
-и журналов из `infra/`. Правила для четырёх мостов находятся
+и журналов из `infra/`. Правила для шести мостов находятся
 в `infra/firewall/mini-checkers.nft` (таблица `bridge mini_checkers`).
 
 | Сеть / мост | Подсеть | Узлы: последний октет |
@@ -12,16 +12,18 @@
 | `data` / `mc-data` | `10.10.2.0/24` | K3s `.2`, PostgreSQL `.3` и `.5`, Redis `.4`, postgres-maintenance `.6`, postgres-init `.7`, экспортёры PostgreSQL `.8` и `.9`, Redis Exporter `.10` |
 | `messaging` / `mc-msg` | `10.10.3.0/24` | K3s `.2`, RabbitMQ `.3` / `.5` / `.6`, worker `.4`, Prometheus `.7` |
 | `monitoring` / `mc-monitor` | `10.10.4.0/24` | Prometheus `.2`, Grafana `.3`, Node Exporter `.4`, экспортёры PostgreSQL `.10` и `.11`, Redis Exporter `.12` |
+| `security` / `mc-security` | `10.10.5.0/24` | Graylog `.2`, notifications `.3`, Fluent Bit (`pod-logs`) `.4` |
+| `security-data` / `mc-sec-data` | `10.10.6.0/24` | Graylog `.2`, MongoDB `.3`, OpenSearch `.4` |
 
-`data`, `messaging` и `monitoring` — внутренние Docker-сети. По умолчанию
+`data`, `messaging`, `monitoring` и `security-data` — внутренние Docker-сети. По умолчанию
 игра с балансировкой доступна на `https://localhost:8000`. [Grafana](monitoring.md) использует
 `https://localhost:3000`, [Graylog](security-monitoring.md) —
 `https://localhost:9000`. Все эти порты привязаны к `127.0.0.1` хоста.
 
-| Новое соединение | TCP-порт назначения | Решение |
+| Новое соединение | Порт назначения (по умолчанию TCP) | Решение |
 |---|---|---|
 | frontend → HAProxy | 8080 | ALLOW для HTTPS |
-| HAProxy → K3s | 30080, 30081 | ALLOW |
+| HAProxy → K3s | 30080, 30081 | ALLOW для HTTPS |
 | frontend → поды в обход HAProxy | 30080, 30081 | DROP |
 | Prometheus → K3s | 6443 | ALLOW для метрик по HTTPS |
 | Prometheus → HAProxy | 8405 | ALLOW |
@@ -37,7 +39,11 @@
 | Prometheus → Grafana, Node Exporter | 3000, 9100 соответственно | ALLOW |
 | Prometheus → экспортёры Nginx, PostgreSQL, Redis | 9113, 9187, 9121 соответственно | ALLOW |
 | Экспортёры → свои сервисы | Nginx 8082, PostgreSQL 5432, Redis 6379 | ALLOW |
-| Остальные связи на четырёх мостах из таблицы выше | любые | DROP |
+| Graylog → notifications | 8080 | ALLOW для уведомлений |
+| notifications и Fluent Bit → Graylog | 1514/UDP | ALLOW для syslog |
+| Graylog → MongoDB | 27017 | ALLOW |
+| Graylog → OpenSearch | 9200 | ALLOW |
+| Остальные связи между контейнерами на шести мостах | любые | DROP |
 
 Матрица описывает действующую политику после `infra/firewall/firewall.sh apply`.
 Проверить её наличие и счётчики можно командой `infra/firewall/firewall.sh status`.
@@ -46,17 +52,23 @@ ARP и ответы установленных соединений разреш
 DROP-счётчиком и логируется с ограничением частоты. Worker → PostgreSQL/Redis
 не имеет прямого маршрута: это сегментация, а не доказательство срабатывания DROP.
 
-В `infra/security/compose.yaml` для Graylog выделены отдельные сети.
-В `security` (`10.10.5.0/24`) Graylog `.2` принимает syslog от Docker на UDP 1514
-и отправляет уведомления в `notifications` `.3` по HTTP на порт 8080. Во внутренней сети
-`security-data` Graylog связан с MongoDB и OpenSearch. Таблица `bridge mini_checkers`
-на эти две сети не распространяется.
+В [сетях мониторинга ИБ](security-monitoring.md) только Graylog
+обращается к обеим системам хранения журналов и настроек. У `security-data`
+включён [режим isolated](https://docs.docker.com/engine/network/port-publishing/#gateway-modes),
+поэтому мосту не назначается адрес на хосте. MongoDB и OpenSearch
+не могут устанавливать соединения друг с другом.
+
+Контейнер `graylog-setup` разделяет с Graylog сетевое пространство
+и обращается к API по HTTPS через `127.0.0.1:9000`. Docker на хосте
+отправляет сообщения в Fluent Bit на `10.10.5.4:24224`. Оба пути проходят
+вне [цепочки forward мостов](https://wiki.nftables.org/wiki-nftables/index.php/Bridge_filtering).
+Порт 24224 закрыт для других контейнеров в сети `security`.
 
 ## Границы доверия и потеря связи
 
 Входной Nginx сам отдаёт файлы сайта. Для API он подключается по HTTPS к HAProxy.
-Дальше HAProxy обращается по HTTP к одной из двух реплик. Порты подов
-на хост не опубликованы.
+HAProxy проверяет сертификат выбранной реплики API и передаёт запрос
+по HTTPS. Порты подов на хост не опубликованы.
 
 На мостах nftables видит исходящий адрес узла K3s. Внутри узла действуют
 [сетевые политики Kubernetes](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
@@ -68,8 +80,8 @@ DROP-счётчиком и логируется с ограничением ча
 
 Контейнер K3s остаётся привилегированным. Оба пода работают от UID 10001,
 без токена Kubernetes и дополнительных Linux capabilities. Скрипт
-`infra/balancing/api.sh` создаёт Secret с адресом primary и двумя
-паролями приложения. Шифрование секретов в хранилище K3s включено.
+`infra/balancing/api.sh` подготавливает адрес primary и учётные данные
+приложения в Kubernetes Secret. Шифрование секретов в хранилище K3s включено.
 API проверяет доменные права и обращается к хранилищам; worker получает только
 события. Сетевая доступность не заменяет авторизацию конкретного игрового действия.
 
@@ -84,16 +96,46 @@ readiness и запросы, которым нужна БД, возвращаю�
 причина отказа — потеря необходимой связи. После снятия блокировки клиент БД
 восстанавливает соединение.
 
-Проектная политика применяется отдельно через `infra/firewall/firewall.sh`.
-Скрипт заменяет или удаляет только таблицу `bridge mini_checkers`, сохраняя
-правила Docker и других приложений. После перезагрузки хоста политику нужно
-применить заново.
+## Применение и откат правил
+
+Перед запуском контейнеров выполните из корня проекта
+
+```bash
+infra/firewall/firewall.sh apply
+infra/firewall/firewall.sh status
+```
+
+На хосте с systemd команда `apply` проверяет конфигурацию и устанавливает
+две копии под управлением root. Правила лежат в `/etc/mini-checkers.nft`,
+служба — в `/etc/systemd/system/mini-checkers-firewall.service`.
+[Служба](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html)
+запускает `nft` сразу и при старте Docker, до запуска его демона. Содержимое
+рабочей копии при загрузке не читается. После правок повторите `apply`.
+Без systemd повторный вызов нужен также после перезагрузки.
+
+`status` выводит таблицу `bridge mini_checkers` и на хосте с systemd
+статус автозапуска `enabled`. Служба выполняется однократно.
+Если она завершится с ошибкой, Docker всё равно сможет запуститься.
+Проверьте таблицу и журнал до демонстрации.
+
+```bash
+journalctl -b -u mini-checkers-firewall.service -u docker.service
+```
+
+Для отката выполните `infra/firewall/firewall.sh rollback`. Команда
+отключит автозапуск, удалит установленные файлы и таблицу проекта.
+Правила других приложений сохранятся.
+
+## Проверка связности
 
 На запущенном стенде с включённым firewall выполните
 `python3 -B tests/integration/test_network.py -v`. Тест проверяет
 доступность разрешённых портов, таймауты запрещённых соединений и отсутствие
 маршрутов между сегментами. Если доступен `sudo -n nft`, он дополнительно
-проверяет рост DROP-счётчика.
+проверяет рост DROP-счётчика. Сценарий `Network.test_security_networks`
+проверяет доступ Graylog к notifications, MongoDB и OpenSearch и запреты
+Graylog → Fluent Bit и MongoDB → OpenSearch. Доставку UDP-сообщений
+проверяет [поиск по индексам Graylog](security-monitoring.md).
 
 Чтобы проверить отказ нужного соединения, на отдельном тестовом стенде
 задайте `CHECKERS_ACCESS_TOKEN` с ключом игрока. Тесту нужны права на

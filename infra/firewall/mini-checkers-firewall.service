@@ -1,0 +1,11 @@
+[Unit]
+Description=Mini Checkers bridge firewall
+After=nftables.service firewalld.service
+Before=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/nft -f /etc/mini-checkers.nft
+
+[Install]
+WantedBy=docker.service
