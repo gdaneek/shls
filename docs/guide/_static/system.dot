@@ -20,15 +20,17 @@ digraph MiniCheckers {
     control [label="checkers · .2\nУправление K3s\nметрики · 10.10.4.5"];
     agents [label="checkers-a  ·  .3  /  checkers-b  ·  .4\npublic .9 и .10  ·  data .2 и .11  ·  messaging .2 и .8", fillcolor="#dfeffa"];
     web [label="Nginx × 2\nTLS, ACL, WAF, сайт, экспортёр"];
-    service [label="Service game-api\n10.43.0.80:8000"];
+    service [label="Service game-api\n10.43.0.80:8000\nPreferSameNode"];
     api [label="Game API × 2\nC++20 · Drogon"];
+    primary [label="Service postgres-primary\n10.43.0.81:5432"];
     worker [label="Event Worker × 2\nC++20"];
     {rank=same; control; agents;}
     {rank=same; api; worker;}
     control -> agents [dir=back, label=":6443"];
     agents -> web [label="местный под"];
     web -> service [label="HTTPS"];
-    service -> api [label="готовый под"];
+    service -> api [label="местный или соседний под"];
+    api -> primary [label="SQL"];
     agents -> worker [style=dashed,label="по одному на узел"];
   }
   subgraph cluster_data {
@@ -77,7 +79,7 @@ digraph MiniCheckers {
   balancer -> agents [label="TCP :30080 · PROXY v2"];
   web -> redis [label="квота"];
   api -> redis [label="кеш"];
-  api -> pg [label="SQL :5432"];
+  primary -> pg [label="EndpointSlice · текущий primary"];
   api -> mq [label="AMQP :5672"];
   worker -> mq [dir=both, label="доставка / ACK"];
   operator -> grafana [label="HTTPS :3000"];

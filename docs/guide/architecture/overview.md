@@ -69,10 +69,17 @@ HAProxy работает в режиме TCP. Алгоритм `static-rr` че�
 В пределах одного соединения клиент продолжает обращаться к тому же поду.
 
 Nginx снимает префикс `/api` и передаёт запрос по HTTPS на постоянный адрес
-сервиса `game-api` внутри кластера, `10.43.0.80:8000`. Kubernetes выбирает
-готовую реплику API. Она может находиться на другом рабочем узле.
+сервиса `game-api` внутри кластера, `10.43.0.80:8000`. Настройка
+[`trafficDistribution: PreferSameNode`](https://v1-35.docs.kubernetes.io/docs/reference/networking/virtual-ips/#traffic-distribution)
+отдаёт предпочтение готовому поду API на том же рабочем узле. Когда местный
+под недоступен, запрос может принять реплика на соседнем узле.
 Nginx проверяет сертификат по имени `game-api`, цепочку CA и список отзыва.
 Для этого маршрута не нужен DNS.
+
+Оба пода Game API обращаются к PostgreSQL через `postgres-primary`
+на `10.43.0.81:5432`. В объекте EndpointSlice хранится один адрес
+текущего primary. При [смене ролей](reliability.md#postgresql-primary-и-standby)
+обновляется этот адрес. Настройки подключения в подах остаются прежними.
 
 [Нагрузочная проверка](monitoring.md#проверка-балансировки) различает веб-поды
 по заголовку `X-Frontend-Pod`. В ответах API есть также `X-API-Pod`.
@@ -88,6 +95,7 @@ Nginx проверяет сертификат по имени `game-api`, цеп
 | `infra/balancing/haproxy.cfg` | Выбор Nginx, проверка готовности, передача IP клиента через PROXY v2. |
 | `infra/balancing/workloads.yaml` | Поды приложений, сервисы, порты и сетевые политики. |
 | `infra/balancing/api.sh` | Подготовка учётных данных и сертификатов через Kubernetes Secret, применение манифеста. |
+| `infra/balancing/primary.sh` | Настройка сервиса `postgres-primary` и адреса БД в EndpointSlice. |
 | `frontend/replay.js` | Восстановление позиций по истории ходов и переход к текущей позиции. |
 | `infra/postgres/init-api.sh` | Подготовка БД по `schema.sql` и настройка роли API по `api-role.sql`. |
 | `src/game-api/main.cc` | Клиенты БД и кеша, проверки работоспособности, запуск HTTP-сервера и публикации событий. |
