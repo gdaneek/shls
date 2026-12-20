@@ -9,7 +9,7 @@
 | Сеть / мост | Подсеть | Узлы: последний октет |
 |---|---|---|
 | `public` / `mc-public` | `10.10.1.0/24` | API `.2`, frontend `.3`, K3s `.4`, Prometheus `.5`, Nginx Exporter `.6`, Grafana `.7`, HAProxy `.8`, экспортёры подов `.11` и `.12` |
-| `data` / `mc-data` | `10.10.2.0/24` | API `.2`, PostgreSQL `.3` и `.5`, Redis `.4`, maintenance `.6`, экспортёры PostgreSQL `.8` и `.9`, Redis Exporter `.10` |
+| `data` / `mc-data` | `10.10.2.0/24` | API `.2`, PostgreSQL `.3` и `.5`, Redis `.4`, postgres-maintenance `.6`, postgres-init `.7`, экспортёры PostgreSQL `.8` и `.9`, Redis Exporter `.10` |
 | `messaging` / `mc-msg` | `10.10.3.0/24` | API `.2`, RabbitMQ `.3` / `.5` / `.6`, worker `.4`, Prometheus `.7` |
 | `monitoring` / `mc-monitor` | `10.10.4.0/24` | Prometheus `.2`, Grafana `.3`, Node Exporter `.4`, экспортёры PostgreSQL `.10` и `.11`, Redis Exporter `.12` |
 
@@ -27,8 +27,9 @@
 | Prometheus → K3s | 6443 | ALLOW для метрик по HTTPS |
 | Prometheus → HAProxy | 8405 | ALLOW |
 | API → оба PostgreSQL | 5432 | ALLOW |
+| postgres-init → оба PostgreSQL | 5432 | ALLOW для подготовки БД |
 | PostgreSQL ↔ PostgreSQL | 5432 | ALLOW: репликация/rejoin |
-| maintenance → оба PostgreSQL | 5432 | ALLOW: обслуживание |
+| postgres-maintenance → оба PostgreSQL | 5432 | ALLOW для обслуживания |
 | API → Redis | 6379 | ALLOW |
 | API / worker → все RabbitMQ | 5672 | ALLOW |
 | RabbitMQ ↔ RabbitMQ | 4369, 25672, 35672–35682 | ALLOW: cluster и CLI |
@@ -59,6 +60,11 @@ DROP-счётчиком и логируется с ограничением ча
 Прямых портов реплик и API на хосте нет.
 API проверяет доменные права и обращается к хранилищам; worker получает только
 события. Сетевая доступность не заменяет авторизацию конкретного игрового действия.
+
+Оба узла PostgreSQL принимают подключения Game API с `10.10.2.2` только
+к базе `mini_checkers` под ролью `mini_checkers_api`. Это ограничение задаёт
+`infra/postgres/pg_hba.conf`. Для [подготовки схемы](storage.md#схема-и-владение-данными)
+`postgres-init` подключается с отдельного адреса `10.10.2.7`.
 
 Если firewall блокирует API → PostgreSQL, процесс API остаётся живым, но
 readiness и запросы, которым нужна БД, возвращают **503**. Чтение из ещё

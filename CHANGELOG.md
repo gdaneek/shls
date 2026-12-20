@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Security
+
+- Game API connects to PostgreSQL with a restricted account. A one-off `postgres-init` job applies the schema and grants access. Follow the [startup guide](docs/guide/development/setup.md) to generate the API password and load the updated firewall rules.
+
 ## 3.2.0
 
 ### Changed

@@ -26,9 +26,11 @@ digraph MiniCheckers {
     label="data"; labelloc=b;
     color="#a7c1d4"; style="rounded";
     node [fillcolor="#f1f7e8"];
+    init [label="postgres-init\nпри запуске"];
     pg [label="PostgreSQL\nprimary"];
     pg2 [label="PostgreSQL\nstandby"];
     redis [label="Redis\nкеш партий"];
+    init -> pg [label="схема и права", style=dashed];
     pg -> pg2 [label="WAL", style=dashed];
   }
 
