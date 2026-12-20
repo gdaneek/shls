@@ -1,4 +1,4 @@
-# Isolate every pod in this namespace. Only the API may contact the data services.
+# Isolate every pod in this namespace. Only explicitly listed clients can reach each dependency.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -17,7 +17,7 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        - ipBlock: {cidr: 10.10.1.8/32} # HAProxy
+        - podSelector: {matchLabels: {app: frontend}}
         - ipBlock: {cidr: 10.10.1.5/32} # Prometheus
       ports: [{protocol: TCP, port: 8000}]
   egress:
@@ -39,7 +39,7 @@ kind: StatefulSet
 metadata:
   name: game-api
 spec:
-  serviceName: game-api
+  serviceName: game-api-pods
   replicas: 2
   podManagementPolicy: Parallel
   selector:
@@ -48,6 +48,12 @@ spec:
     metadata:
       labels: {app: game-api}
     spec:
+      nodeSelector: {checkers: worker}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector: {matchLabels: {app: game-api}}
+              topologyKey: kubernetes.io/hostname
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
@@ -63,6 +69,8 @@ spec:
           envFrom:
             - secretRef: {name: game-api}
           env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
             - {name: API_TLS_DIR, value: /etc/mini-checkers/tls}
             - {name: POSTGRES_DB, value: mini_checkers}
             - {name: POSTGRES_USER, value: mini_checkers_api}
@@ -100,29 +108,177 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: game-api
+  name: game-api-pods
 spec:
   clusterIP: None
   selector: {app: game-api}
   ports: [{name: https, port: 8000}]
 ---
-# Stable per-pod endpoints let HAProxy check each replica and preserve the source IP.
+# The site uses the ClusterIP. Only Prometheus can use the per-node metrics port.
 apiVersion: v1
 kind: Service
 metadata:
-  name: game-api-0
+  name: game-api
 spec:
   type: NodePort
+  clusterIP: 10.43.0.80
   externalTrafficPolicy: Local
-  selector: {statefulset.kubernetes.io/pod-name: game-api-0}
-  ports: [{name: https, port: 8000, nodePort: 30080}]
+  selector: {app: game-api}
+  ports: [{name: https, port: 8000, nodePort: 30081}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: frontend
+spec:
+  podSelector: {matchLabels: {app: frontend}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - ipBlock: {cidr: 10.10.1.8/32}
+        - ipBlock: {cidr: 10.10.1.13/32}
+      ports: [{port: 8080}, {port: 8082}]
+    - from: [{ipBlock: {cidr: 10.10.1.5/32}}]
+      ports: [{port: 9113}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: game-api}}}]
+      ports: [{port: 8000}]
+    - to: [{ipBlock: {cidr: 10.10.2.4/32}}]
+      ports: [{port: 6379}]
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: frontend
+spec:
+  selector:
+    matchLabels: {app: frontend}
+  template:
+    metadata:
+      labels: {app: frontend}
+    spec:
+      nodeSelector: {checkers: worker}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: nginx
+          image: mini-checkers-frontend:BUILD_ID
+          imagePullPolicy: Never
+          envFrom: [{secretRef: {name: frontend}}]
+          readinessProbe:
+            exec:
+              command: [curl, -fsS, -o, /dev/null, 'http://127.0.0.1:8081/health/live']
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 500m, memory: 128Mi}
+          securityContext:
+            runAsUser: 101
+            runAsGroup: 101
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: tls, mountPath: /etc/mini-checkers/tls, readOnly: true}
+        - name: nginx-exporter
+          image: nginx/nginx-prometheus-exporter:1.5.1
+          imagePullPolicy: Never
+          args: [--nginx.scrape-uri=http://127.0.0.1:8081/stub_status]
+          resources:
+            requests: {cpu: 10m, memory: 8Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          securityContext:
+            runAsUser: 65534
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+      volumes:
+        - name: tls
+          secret: {secretName: frontend-tls, defaultMode: 0440}
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: game-api-1
+  name: frontend
 spec:
   type: NodePort
   externalTrafficPolicy: Local
-  selector: {statefulset.kubernetes.io/pod-name: game-api-1}
-  ports: [{name: https, port: 8000, nodePort: 30081}]
+  selector: {app: frontend}
+  ports:
+    - {name: https, port: 8080, nodePort: 30080}
+    - {name: health, port: 8082, nodePort: 30082}
+    - {name: metrics, port: 9113, nodePort: 30083}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: event-worker
+spec:
+  podSelector: {matchLabels: {app: event-worker}}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - ipBlock: {cidr: 10.10.3.3/32}
+        - ipBlock: {cidr: 10.10.3.5/32}
+        - ipBlock: {cidr: 10.10.3.6/32}
+      ports: [{port: 5672}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: event-worker
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: {maxSurge: 0, maxUnavailable: 1}
+  selector:
+    matchLabels: {app: event-worker}
+  template:
+    metadata:
+      labels: {app: event-worker}
+    spec:
+      nodeSelector: {checkers: worker}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector: {matchLabels: {app: event-worker}}
+              topologyKey: kubernetes.io/hostname
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: event-worker
+          image: mini-checkers-event-worker:BUILD_ID
+          imagePullPolicy: Never
+          envFrom: [{secretRef: {name: event-worker}}]
+          env:
+            - {name: RABBITMQ_HOST, value: "10.10.3.3,10.10.3.5,10.10.3.6"}
+            - {name: RABBITMQ_USER, value: consumer}
+            - {name: EVENTS_QUEUE, value: game.events.quorum}
+          readinessProbe:
+            exec:
+              command: [/usr/local/bin/event-worker, --healthcheck]
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 25m, memory: 16Mi}
+            limits: {cpu: 500m, memory: 128Mi}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepare the local image archive and matching Kubernetes manifest together.
+# Pin each workload to its local image. Publish complete archives for both agents.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
@@ -10,24 +10,39 @@ fi
 mkdir -p build/k3s/{api-images,manifests}
 work="$(mktemp -d build/k3s/build.XXXXXX)"
 trap 'rm -rf -- "$work"' EXIT
+cp infra/balancing/workloads.yaml "$work/workloads.yaml"
 
-docker build --target game-api --provenance=false --iidfile "$work/id" .
-id="$(cat "$work/id")"
-image="mini-checkers-game-api:${id:7:16}"
-docker image tag "$id" "$image"
-docker image save -o "$work/game-api.tar" "$image"
-sed "s/mini-checkers-game-api:BUILD_ID/$image/" infra/balancing/workloads.yaml >"$work/workloads.yaml"
+prepare() {
+    local service=$1 id image
+    shift
+    docker build --provenance=false --iidfile "$work/id" "$@"
+    id="$(cat "$work/id")"
+    image="mini-checkers-$service:${id:7:16}"
+    docker image tag "$id" "$image"
+    docker image save -o "$work/$service.tar" "$image"
+    sed -i "s/mini-checkers-$service:BUILD_ID/$image/" "$work/workloads.yaml"
+    echo "Prepared $image"
+}
 
-# K3s watches the image directory. Never expose a partially written tar.
-mv "$work/game-api.tar" build/k3s/api-images/game-api.tar
-mv "$work/workloads.yaml" build/k3s/manifests/workloads.yaml
-echo "Prepared $image"
+prepare game-api --target game-api .
+prepare event-worker --target event-worker .
+prepare frontend frontend
+exporter=nginx/nginx-prometheus-exporter:1.5.1
+docker image inspect "$exporter" >/dev/null 2>&1 || docker pull "$exporter"
+docker image save -o "$work/exporter.tar" "$exporter"
+mv "$work"/*.tar build/k3s/api-images/
+mv "$work/workloads.yaml" build/k3s/manifests/
 
 if [[ ${1:-} == --deploy ]]; then
-    # A running node may not see a bind-mounted archive change before the
-    # first pod starts. Import it before applying the new image reference.
-    node=(docker compose exec -T k3s)
-    "${node[@]}" ctr -n k8s.io images import /var/lib/rancher/k3s/agent/images/game-api.tar
-    "${node[@]}" kubectl apply -f /opt/checkers/workloads.yaml
-    "${node[@]}" kubectl rollout status statefulset/game-api --timeout=90s
+    for agent in k3s-a k3s-b; do
+        docker compose exec -T "$agent" sh -ec '
+            for tar in /var/lib/rancher/k3s/agent/images/*.tar; do
+                ctr -n k8s.io images import "$tar"
+            done'
+    done
+    node=(docker compose exec -T k3s kubectl)
+    "${node[@]}" apply -f /opt/checkers/workloads.yaml
+    for resource in statefulset/game-api deployment/event-worker daemonset/frontend; do
+        "${node[@]}" rollout status "$resource" --timeout=90s
+    done
 fi

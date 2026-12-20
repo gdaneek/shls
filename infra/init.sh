@@ -52,6 +52,7 @@ for role in API WAF EXPORTER MAINTENANCE; do
   redis_passwords+=("$password")
 done
 unset redis_passwords password other
+set_missing K3S_AGENT_TOKEN "$(openssl rand -hex 32)"
 set_missing LOCAL_UID "$(id -u)"
 set_missing POSTGRES_EXPORTER_PASSWORD "$(openssl rand -hex 32)"
 set_missing GRAFANA_ADMIN_PASSWORD "$(openssl rand -hex 32)"
@@ -75,7 +76,7 @@ fi
 
 infra/tls/pki.sh init
 
-# K3s uses containerd. Preload both images without sharing the Docker socket.
+# K3s uses containerd. Preload the application images without sharing the Docker socket.
 images=build/k3s/api-images
 mkdir -p "$images"
 pause=rancher/mirrored-pause:3.6
