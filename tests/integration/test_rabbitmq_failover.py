@@ -18,6 +18,17 @@ def snapshot(service):
     return state["Id"], state["State"]["StartedAt"], state["RestartCount"]
 
 
+class RabbitAccess(unittest.TestCase):
+    def test_application_permissions(self):
+        rows = json.loads(compose("exec", "-T", "rabbitmq", "rabbitmqctl", "-q",
+                                  "list_permissions", "--formatter", "json"))
+        permissions = {row["user"]: (row["configure"], row["write"], row["read"]) for row in rows}
+        self.assertEqual(permissions["publisher"], ("^$", "^game[.]events$", "^$"))
+        self.assertEqual(permissions["consumer"], ("^$", "^$", "^game[.]events[.]quorum$"))
+        for service, user in (("game-api", "publisher"), ("event-worker", "consumer")):
+            self.assertEqual(compose("exec", "-T", service, "printenv", "RABBITMQ_USER"), user)
+
+
 @DISRUPTIVE
 class RabbitFailover(unittest.TestCase):
     def cluster_ready(self, node="rabbitmq"):
