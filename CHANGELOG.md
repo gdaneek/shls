@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Both frontend pods now return HTTP 503 when Redis cannot confirm the shared WAF quota. Separate per-pod limits could previously double the number of requests allowed during an outage.
+
 ## 3.3.1
 
 ### Changed
