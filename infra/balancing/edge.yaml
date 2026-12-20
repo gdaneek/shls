@@ -27,7 +27,16 @@ x-proxy: &proxy
   volumes:
     - ./infra/balancing/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
   healthcheck:
-    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8405/health/ready"]
+    # A Keepalived restart can leave its proxy in the old namespace with
+    # only loopback. Rejoin the new one without restarting on backend failures.
+    test:
+      - CMD-SHELL
+      - |
+        if [ ! -e /sys/class/net/eth0 ]; then
+          kill -TERM 1
+          exit 1
+        fi
+        exec wget -qO- http://127.0.0.1:8405/health/ready
     interval: 2s
     timeout: 2s
     retries: 5
