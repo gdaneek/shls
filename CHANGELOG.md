@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Both frontend pods share a limit of 10 requests per IP in a rolling 60-second window. The default load test now makes eight reads, leaving two requests to create and finish a game.
+
 ## 3.3.0
 
 ### Changed
