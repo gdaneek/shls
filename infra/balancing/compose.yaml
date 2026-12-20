@@ -52,7 +52,7 @@ services:
     mem_limit: 64m
     volumes:
       - ./infra/balancing/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
-      - ./.local/tls/runtime/server.pem:/etc/mini-checkers/tls/server.pem:ro
+      - ./.local/tls/haproxy/server.pem:/etc/mini-checkers/tls/server.pem:ro
     networks:
       public: {ipv4_address: 10.10.1.8}
     healthcheck:

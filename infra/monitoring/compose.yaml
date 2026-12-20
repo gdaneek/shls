@@ -49,8 +49,8 @@ services:
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     volumes:
-      - ./.local/tls/runtime/server.crt:/etc/grafana/tls/server.crt:ro
-      - ./.local/tls/runtime/server.key:/etc/grafana/tls/server.key:ro
+      - ./.local/tls/grafana/server.crt:/etc/grafana/tls/server.crt:ro
+      - ./.local/tls/grafana/server.key:/etc/grafana/tls/server.key:ro
       - ./.local/tls/ca.crt:/etc/grafana/tls/ca.crt:ro
       - ./infra/monitoring/datasource.yml:/etc/grafana/provisioning/datasources/prometheus.yaml:ro
       - ./infra/monitoring/dashboards.yml:/etc/grafana/provisioning/dashboards/project.yaml:ro

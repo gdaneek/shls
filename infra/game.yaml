@@ -46,13 +46,18 @@ services:
       - "127.0.0.1:${API_PORT:-8000}:8080"
     volumes:
       - type: bind
-        source: ./.local/tls/runtime/server.crt
+        source: ./.local/tls/frontend/server.crt
         target: /etc/mini-checkers/tls/server.crt
         read_only: true
         bind: {create_host_path: false}
       - type: bind
-        source: ./.local/tls/runtime/server.key
+        source: ./.local/tls/frontend/server.key
         target: /etc/mini-checkers/tls/server.key
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./.local/tls/ca.crl
+        target: /etc/mini-checkers/ca.crl
         read_only: true
         bind: {create_host_path: false}
       - type: bind
