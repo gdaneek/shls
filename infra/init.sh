@@ -31,6 +31,14 @@ for name in POSTGRES_PASSWORD POSTGRES_REPLICATION_PASSWORD RABBITMQ_PASSWORD RA
     '') set_missing "$name" "$(openssl rand -hex 32)" ;;
   esac
 done
+set_missing RABBITMQ_PUBLISHER_PASSWORD "$(openssl rand -hex 32)"
+set_missing RABBITMQ_CONSUMER_PASSWORD "$(openssl rand -hex 32)"
+if [[ "$(value RABBITMQ_PUBLISHER_PASSWORD)" == "$(value RABBITMQ_CONSUMER_PASSWORD)" ||
+      "$(value RABBITMQ_PUBLISHER_PASSWORD)" == "$(value RABBITMQ_PASSWORD)" ||
+      "$(value RABBITMQ_CONSUMER_PASSWORD)" == "$(value RABBITMQ_PASSWORD)" ]]; then
+  echo "Use distinct passwords for the RabbitMQ administrator, publisher and consumer" >&2
+  exit 1
+fi
 set_missing LOCAL_UID "$(id -u)"
 set_missing POSTGRES_EXPORTER_PASSWORD "$(openssl rand -hex 32)"
 set_missing GRAFANA_ADMIN_PASSWORD "$(openssl rand -hex 32)"

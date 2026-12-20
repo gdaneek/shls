@@ -24,6 +24,7 @@ services:
   rabbitmq: *source
   rabbitmq-2: *source
   rabbitmq-3: *source
+  rabbitmq-init: *source
   prometheus: *source
   grafana: *source
   node-exporter: *source
