@@ -122,6 +122,7 @@ metadata:
 spec:
   type: NodePort
   clusterIP: 10.43.0.80
+  trafficDistribution: PreferSameNode
   externalTrafficPolicy: Local
   selector: {app: game-api}
   ports: [{name: https, port: 8000, nodePort: 30081}]

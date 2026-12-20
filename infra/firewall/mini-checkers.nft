@@ -60,10 +60,10 @@ table bridge mini_checkers {
     meta ibrname $PUBLIC_BRIDGE ip saddr $HAPROXY ip daddr $HAPROXY ip protocol 112 counter accept comment "ALLOW Keepalived unicast"
     meta ibrname $PUBLIC_BRIDGE ip saddr $HAPROXY ip daddr $K3S tcp dport { 30080, 30082 } ct state new counter accept comment "ALLOW HAProxy -> frontend"
 
-    # K3s control traffic and pod-to-pod HTTPS over the dedicated host-gw bridge.
+    # K3s control traffic and Flannel VXLAN between the two private worker addresses.
     meta ibrname $CLUSTER_BRIDGE ip saddr { 10.10.7.3, 10.10.7.4 } ip daddr 10.10.7.2 tcp dport 6443 ct state new counter accept comment "ALLOW agents -> K3s"
     meta ibrname $CLUSTER_BRIDGE ip saddr 10.10.7.2 ip daddr { 10.10.7.3, 10.10.7.4 } tcp dport 10250 ct state new counter accept comment "ALLOW K3s -> kubelet"
-    meta ibrname $CLUSTER_BRIDGE ip saddr 10.42.0.0/16 ip daddr 10.42.0.0/16 tcp dport 8000 ct state new counter accept comment "ALLOW Nginx -> game-api"
+    meta ibrname $CLUSTER_BRIDGE ip saddr { 10.10.7.3, 10.10.7.4 } ip daddr { 10.10.7.3, 10.10.7.4 } udp dport 8472 counter accept comment "ALLOW Flannel between agents"
 
     meta ibrname $DATA_BRIDGE ip saddr $K3S_DATA ip daddr $POSTGRES tcp dport 5432 ct state new counter accept comment "ALLOW game-api -> postgres"
     meta ibrname $DATA_BRIDGE ip saddr $K3S_DATA ip daddr $POSTGRES_STANDBY tcp dport 5432 ct state new counter accept comment "ALLOW game-api -> postgres-standby"

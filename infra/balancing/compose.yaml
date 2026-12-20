@@ -38,11 +38,12 @@ services:
       - --tls-san=10.10.4.5
       - --node-taint=checkers=control:NoSchedule
       - --secrets-encryption
-      - --flannel-backend=host-gw
+      - --flannel-backend=vxlan
       - --flannel-iface=cluster0
       - --kube-proxy-arg=proxy-mode=nftables
     depends_on:
       postgres-init: {condition: service_completed_successfully}
+      rabbitmq-init: {condition: service_completed_successfully}
     environment:
       K3S_AGENT_TOKEN: ${K3S_AGENT_TOKEN:?run infra/init.sh first}
       REDIS_API_PASSWORD: ${REDIS_API_PASSWORD:?run infra/init.sh first}
@@ -54,6 +55,7 @@ services:
       - k3s-server:/var/lib/rancher/k3s
       - k3s-server-id:/etc/rancher/node
       - ./infra/balancing/api.sh:/opt/api.sh:ro
+      - ./infra/balancing/primary.sh:/opt/primary.sh:ro
       - ./.local/tls/game-api/server.crt:/opt/game-api-tls/server.crt:ro
       - ./.local/tls/game-api/server.key:/opt/game-api-tls/server.key:ro
       - ./.local/tls/ca.crt:/opt/game-api-tls/ca.crt:ro
@@ -66,7 +68,7 @@ services:
       - ./infra/balancing/monitoring.sh:/opt/monitoring.sh:ro
       - metrics-reader:/metrics-reader
     post_start:
-      - command: ["timeout", "120", "sh", "/opt/api.sh"]
+      - command: ["timeout", "120", "sh", "/opt/api.sh", "${POSTGRES_PRIMARY_HOST:-postgres}"]
       - command: ["timeout", "120", "sh", "/opt/monitoring.sh"]
     networks:
       cluster: {ipv4_address: 10.10.7.2, interface_name: cluster0}
