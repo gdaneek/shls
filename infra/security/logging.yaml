@@ -1,17 +1,26 @@
 x-security-source: &source
   logging:
-    driver: syslog
+    driver: fluentd
     options:
-      syslog-address: "udp://10.10.5.2:1514"
-      syslog-format: rfc5424micro
-      tag: "{{.Name}}"
+      fluentd-address: "10.10.5.4:24224"
+      fluentd-async: "true"
+      fluentd-buffer-limit: "4096"
 
 services:
+  graylog: *source
+  mongodb: *source
+  opensearch: *source
   frontend: *source
   haproxy: *source
   k3s: *source
   pod-logs:
-    <<: *source
+    # Never route the collector's own stdout back into its Forward input.
+    logging:
+      driver: syslog
+      options:
+        syslog-address: "udp://10.10.5.2:1514"
+        syslog-format: rfc5424micro
+        tag: "{{.Name}}"
     # Read the pod log backlog only once Graylog can receive it.
     depends_on:
       graylog-setup: {condition: service_completed_successfully}
