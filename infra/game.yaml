@@ -9,10 +9,6 @@ x-restricted: &restricted
   security_opt:
     - no-new-privileges:true
 
-x-rabbitmq-client: &rabbitmq-client
-  RABBITMQ_HOST: rabbitmq,rabbitmq-2,rabbitmq-3
-  EVENTS_QUEUE: game.events.quorum
-
 x-rabbitmq-dependencies: &rabbitmq-dependencies
   rabbitmq:
     condition: service_healthy
@@ -72,49 +68,10 @@ services:
     networks:
       public:
         ipv4_address: 10.10.1.3
-    depends_on:
-      game-api:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8081/health/live"]
       interval: 10s
       timeout: 3s
-      retries: 5
-
-  game-api:
-    <<: *restricted
-    restart: unless-stopped
-    stop_grace_period: 30s
-    build:
-      context: .
-      target: game-api
-    image: mini-checkers-game-api:latest
-    environment:
-      <<: *rabbitmq-client
-      RABBITMQ_USER: publisher
-      RABBITMQ_PASSWORD: ${RABBITMQ_PUBLISHER_PASSWORD:?run infra/init.sh first}
-      POSTGRES_HOST: &primary ${POSTGRES_PRIMARY_HOST:-postgres}
-      POSTGRES_DB: mini_checkers
-      POSTGRES_USER: mini_checkers_api
-      POSTGRES_PASSWORD: ${POSTGRES_API_PASSWORD:?run infra/init.sh first}
-      # Drogon resolves the host once, even if Redis hasn't started yet.
-      REDIS_HOST: 10.10.2.4
-      CACHE_TTL_SECONDS: 60
-    networks:
-      public:
-        ipv4_address: 10.10.1.2
-      data:
-        ipv4_address: 10.10.2.2
-      messaging:
-        ipv4_address: 10.10.3.2
-    depends_on:
-      postgres-init:
-        condition: service_completed_successfully
-    healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "6", "http://127.0.0.1:8000/health/ready"]
-      interval: 10s
-      timeout: 7s
-      start_period: 30s
       retries: 5
 
   event-worker:
@@ -126,7 +83,8 @@ services:
       target: event-worker
     image: mini-checkers-event-worker:latest
     environment:
-      <<: *rabbitmq-client
+      RABBITMQ_HOST: rabbitmq,rabbitmq-2,rabbitmq-3
+      EVENTS_QUEUE: game.events.quorum
       RABBITMQ_USER: consumer
       RABBITMQ_PASSWORD: ${RABBITMQ_CONSUMER_PASSWORD:?run infra/init.sh first}
     networks:
@@ -191,7 +149,7 @@ services:
     entrypoint: ["/usr/local/share/mini-checkers/init-api.sh"]
     user: postgres
     environment:
-      PGHOST: *primary
+      PGHOST: &primary ${POSTGRES_PRIMARY_HOST:-postgres}
       PGDATABASE: mini_checkers
       PGUSER: mini_checkers
       PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}

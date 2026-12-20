@@ -1,107 +1,124 @@
-apiVersion: v1
-kind: ConfigMap
+# Isolate every pod in this namespace. Only the API may contact the data services.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
 metadata:
-  name: frontend-config
-data:
-  api-upstream.conf: |
-    server {
-        listen 8080;
-        allow 127.0.0.1;
-        allow 10.10.1.8;
-        deny all;
-        set $api http://10.10.1.2:8000;
-        add_header X-Frontend-Pod $hostname always;
-        include /etc/nginx/mini-checkers/site.conf;
-    }
-    server {
-        listen 8082;
-        allow 10.10.1.11;
-        allow 10.10.1.12;
-        deny all;
-        access_log off;
-        location = /stub_status { stub_status; }
-        location / { return 404; }
-    }
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: game-api
+spec:
+  podSelector:
+    matchLabels: {app: game-api}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - ipBlock: {cidr: 10.10.1.8/32} # HAProxy
+        - ipBlock: {cidr: 10.10.1.5/32} # Prometheus
+      ports: [{protocol: TCP, port: 8000}]
+  egress:
+    - to:
+        - ipBlock: {cidr: 10.10.2.3/32}
+        - ipBlock: {cidr: 10.10.2.5/32}
+      ports: [{protocol: TCP, port: 5432}]
+    - to:
+        - ipBlock: {cidr: 10.10.2.4/32}
+      ports: [{protocol: TCP, port: 6379}]
+    - to:
+        - ipBlock: {cidr: 10.10.3.3/32}
+        - ipBlock: {cidr: 10.10.3.5/32}
+        - ipBlock: {cidr: 10.10.3.6/32}
+      ports: [{protocol: TCP, port: 5672}]
 ---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: frontend
+  name: game-api
 spec:
-  serviceName: frontend
+  serviceName: game-api
   replicas: 2
   podManagementPolicy: Parallel
   selector:
-    matchLabels: {app: frontend}
+    matchLabels: {app: game-api}
   template:
     metadata:
-      labels: {app: frontend}
+      labels: {app: game-api}
     spec:
       automountServiceAccountToken: false
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: 101
-        runAsGroup: 101
-        fsGroup: 101
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
         seccompProfile: {type: RuntimeDefault}
       containers:
-        - name: nginx
-          image: mini-checkers-frontend:latest
+        - name: game-api
+          image: mini-checkers-game-api:local
           imagePullPolicy: Never
+          envFrom:
+            - secretRef: {name: game-api}
+          env:
+            - {name: POSTGRES_DB, value: mini_checkers}
+            - {name: POSTGRES_USER, value: mini_checkers_api}
+            - {name: REDIS_HOST, value: 10.10.2.4}
+            - {name: RABBITMQ_HOST, value: "10.10.3.3,10.10.3.5,10.10.3.6"}
+            - {name: RABBITMQ_USER, value: publisher}
+            - {name: PROMETHEUS_IP, value: 10.10.1.5}
+          ports:
+            - {name: http, containerPort: 8000}
           readinessProbe:
-            exec:
-              command: [curl, -fsS, -o, /dev/null, http://127.0.0.1:8080/]
+            httpGet: {path: /health/ready, port: http}
             periodSeconds: 3
+            timeoutSeconds: 6
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 2
           resources:
-            requests: {cpu: 25m, memory: 16Mi}
-            limits: {cpu: 250m, memory: 64Mi}
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: 500m, memory: 128Mi}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: ["ALL"]}
           volumeMounts:
-            - name: config
-              mountPath: /etc/nginx/mini-checkers/api-upstream.conf
-              subPath: api-upstream.conf
-              readOnly: true
             - {name: tmp, mountPath: /tmp}
       volumes:
-        - name: config
-          configMap: {name: frontend-config}
         - name: tmp
           emptyDir: {sizeLimit: 16Mi}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: frontend
+  name: game-api
 spec:
   clusterIP: None
-  selector: {app: frontend}
-  ports:
-    - {name: http, port: 8080}
+  selector: {app: game-api}
+  ports: [{name: http, port: 8000}]
 ---
-# Each NodePort points at one pod. HAProxy decides which one gets the request.
+# Stable per-pod endpoints let HAProxy check each replica and preserve the source IP.
 apiVersion: v1
 kind: Service
 metadata:
-  name: frontend-0
+  name: game-api-0
 spec:
   type: NodePort
   externalTrafficPolicy: Local
-  selector: {statefulset.kubernetes.io/pod-name: frontend-0}
-  ports:
-    - {name: http, port: 8080, nodePort: 30080}
-    - {name: status, port: 8082, nodePort: 30090}
+  selector: {statefulset.kubernetes.io/pod-name: game-api-0}
+  ports: [{name: http, port: 8000, nodePort: 30080}]
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: frontend-1
+  name: game-api-1
 spec:
   type: NodePort
   externalTrafficPolicy: Local
-  selector: {statefulset.kubernetes.io/pod-name: frontend-1}
-  ports:
-    - {name: http, port: 8080, nodePort: 30081}
-    - {name: status, port: 8082, nodePort: 30091}
+  selector: {statefulset.kubernetes.io/pod-name: game-api-1}
+  ports: [{name: http, port: 8000, nodePort: 30081}]

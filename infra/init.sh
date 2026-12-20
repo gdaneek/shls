@@ -63,12 +63,12 @@ fi
 infra/tls/pki.sh init
 
 # K3s uses containerd. Preload both images without sharing the Docker socket.
-images=build/k3s/images
+images=build/k3s/api-images
 mkdir -p "$images"
 pause=rancher/mirrored-pause:3.6
 if [[ ! -s "$images/pause.tar" ]]; then
   docker image inspect "$pause" >/dev/null 2>&1 || docker pull "$pause"
   docker image save -o "$images/pause.tar" "$pause"
 fi
-docker compose build frontend
-docker image save -o "$images/frontend.tar" mini-checkers-frontend:latest
+docker build --target game-api -t mini-checkers-game-api:local .
+docker image save -o "$images/game-api.tar" mini-checkers-game-api:local
