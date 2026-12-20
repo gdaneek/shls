@@ -29,6 +29,12 @@ curl -fsS --cacert .local/tls/ca.crt https://localhost:8000/api/hello
 `postgres-init` готовит схему и права API, `rabbitmq-init` настраивает
 очередь и доступ к ней, `graylog-setup` — приём журналов и уведомления.
 Ожидаемый ответ на запрос — `{"message":"hello-world"}`.
+
+Параметр `--wait` проверяет готовность всего стенда. Игра может быть доступна,
+пока Graylog ещё настраивается. Если команда завершилась с ошибкой,
+проверьте состояние сервисов через `docker compose ps --all` и готовность
+игрового API по адресу `https://localhost:8000/api/health/ready`.
+
 Для [проверки распределения запросов](../architecture/monitoring.md#проверка-балансировки)
 выполните `python3 -B tests/integration/test_balancing.py`.
 

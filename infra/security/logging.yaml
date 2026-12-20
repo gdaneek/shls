@@ -1,6 +1,4 @@
 x-security-source: &source
-  depends_on:
-    graylog-setup: {condition: service_completed_successfully}
   logging:
     driver: syslog
     options:
@@ -12,7 +10,11 @@ services:
   frontend: *source
   haproxy: *source
   k3s: *source
-  pod-logs: *source
+  pod-logs:
+    <<: *source
+    # Read the pod log backlog only once Graylog can receive it.
+    depends_on:
+      graylog-setup: {condition: service_completed_successfully}
   frontend-a-exporter: *source
   frontend-b-exporter: *source
   game-api: *source

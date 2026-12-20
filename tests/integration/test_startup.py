@@ -16,6 +16,22 @@ class Startup(unittest.TestCase):
                     "JOIN pg_roles ON rolname = usename WHERE application_name = 'game-api'")
         self.assertEqual(roles, "mini_checkers_api|f")
 
+    def test_startup_dependencies(self):
+        for node in ("postgres", "postgres-standby"):
+            config = compose("config", "--format", "json", env={"POSTGRES_PRIMARY_HOST": node})
+            services = json.loads(config)["services"]
+            api = services["game-api"]
+            self.assertEqual(api["environment"]["POSTGRES_HOST"], node)
+            redis_ip = services["redis"]["networks"]["data"]["ipv4_address"]
+            self.assertEqual(api["environment"]["REDIS_HOST"], redis_ip)
+            for name in ("prometheus", "grafana", node):
+                self.assertFalse(services[name].get("depends_on"), name)
+            self.assertEqual(set(api["depends_on"]), {"postgres-init"})
+            self.assertEqual(api["depends_on"]["postgres-init"]["condition"], "service_completed_successfully")
+            init = services["postgres-init"]
+            self.assertEqual(init["environment"]["PGHOST"], node)
+            self.assertEqual(set(init["depends_on"]), {node})
+
     def test_health_and_published_ports(self):
         ports = {"frontend": "8080/tcp", "grafana": "3000/tcp", "graylog": "9000/tcp"}
         for service in (*SERVICES, "haproxy", "k3s", "graylog",

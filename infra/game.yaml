@@ -93,11 +93,12 @@ services:
       <<: *rabbitmq-client
       RABBITMQ_USER: publisher
       RABBITMQ_PASSWORD: ${RABBITMQ_PUBLISHER_PASSWORD:?run infra/init.sh first}
-      POSTGRES_HOST: ${POSTGRES_PRIMARY_HOST:-postgres}
+      POSTGRES_HOST: &primary ${POSTGRES_PRIMARY_HOST:-postgres}
       POSTGRES_DB: mini_checkers
       POSTGRES_USER: mini_checkers_api
       POSTGRES_PASSWORD: ${POSTGRES_API_PASSWORD:?run infra/init.sh first}
-      REDIS_HOST: redis
+      # Drogon resolves the host once, even if Redis hasn't started yet.
+      REDIS_HOST: 10.10.2.4
       CACHE_TTL_SECONDS: 60
     networks:
       public:
@@ -107,11 +108,8 @@ services:
       messaging:
         ipv4_address: 10.10.3.2
     depends_on:
-      <<: *rabbitmq-dependencies
       postgres-init:
         condition: service_completed_successfully
-      redis:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "--max-time", "6", "http://127.0.0.1:8000/health/ready"]
       interval: 10s
@@ -178,9 +176,7 @@ services:
     networks:
       data:
         ipv4_address: 10.10.2.5
-    depends_on:
-      postgres:
-        condition: service_healthy
+    # start-postgres.sh waits for the source only on the first clone.
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "mini_checkers", "-d", "mini_checkers"]
       interval: 5s
@@ -195,7 +191,7 @@ services:
     entrypoint: ["/usr/local/share/mini-checkers/init-api.sh"]
     user: postgres
     environment:
-      PGHOST: ${POSTGRES_PRIMARY_HOST:-postgres}
+      PGHOST: *primary
       PGDATABASE: mini_checkers
       PGUSER: mini_checkers
       PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -203,9 +199,7 @@ services:
     networks:
       data:
         ipv4_address: 10.10.2.7
-    depends_on:
-      postgres: {condition: service_healthy}
-      postgres-standby: {condition: service_healthy}
+    depends_on: [*primary]
 
   # Explicit one-off administration job, not started by a normal compose up.
   postgres-maintenance:

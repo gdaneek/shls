@@ -9,6 +9,15 @@ if [[ "$POSTGRES_API_PASSWORD" == "${PGPASSWORD:-}" ]]; then
 fi
 export PGTARGETSESSIONATTRS=read-write PGCONNECT_TIMEOUT=5
 
+# Compose starts the selected primary before this job, but it may still be initializing.
+until pg_isready -q -t 2; do
+  if (( SECONDS >= 90 )); then
+    echo "PostgreSQL at $PGHOST is unavailable" >&2
+    exit 1
+  fi
+  sleep 1
+done
+
 # psql hashes the password locally. Keep it out of SQL text and command arguments.
 printf '%s\n%s\n' "$POSTGRES_API_PASSWORD" "$POSTGRES_API_PASSWORD" |
   psql -Xqw -v ON_ERROR_STOP=1 --single-transaction \
