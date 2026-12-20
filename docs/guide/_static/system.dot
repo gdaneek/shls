@@ -78,7 +78,7 @@ digraph MiniCheckers {
   api -> pg [label="SQL :5432"];
   api -> redis [dir=both, label=":6379"];
   api -> mq [label="AMQP :5672"];
-  docker [label="Журналы подов и контейнеров\nFluent Bit и Docker syslog", fillcolor="#ffffff"];
+  docker [label="Fluent Bit · 10.10.5.4\nDocker :24224 и журналы подов", fillcolor="#ffffff"];
   docker -> graylog [label="UDP :1514"];
   graylog -> {mongo search} [minlen=3];
   prom -> nginx_exporter [style=dashed, constraint=false];
