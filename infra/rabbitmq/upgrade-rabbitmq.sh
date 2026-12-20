@@ -15,7 +15,12 @@ printf '\nRABBITMQ_ERLANG_COOKIE=%s\n' "$cookie" >> .env
 unset cookie
 echo 'Existing RabbitMQ cookie preserved in ignored .env (value not displayed).'
 docker compose config -q
-docker compose stop game-api >/dev/null
+# The previous Compose API may still be running as an orphan after switching branches.
+project=$(docker compose config --format json | jq -r .name)
+old_api=$(docker ps -q --filter "label=com.docker.compose.project=$project" \
+  --filter label=com.docker.compose.service=game-api)
+if [[ -n "$old_api" ]]; then docker stop "$old_api" >/dev/null; fi
+docker compose stop k3s >/dev/null
 complete=false
 trap 'if [[ "$complete" == false ]]; then echo "Upgrade interrupted. Volumes and queues retained; inspect logs before continuing." >&2; fi' EXIT
 deadline=$((SECONDS + 60))
